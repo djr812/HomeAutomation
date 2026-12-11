@@ -1,0 +1,51 @@
+# Copy this file to config.yaml and enter your real device details.
+# Keep Tuya local_keys inside TinyTuya's git-ignored devices.json (never here).
+
+app:
+  name: "HA"
+  timezone: "Australia/Brisbane"
+  devices_json: "devices.json"
+
+auth:
+  local_username: "local"
+  session_days: 30
+  reset_token_minutes: 30
+
+aircon:
+  enabled: false
+  mock: true
+  name: "Living / Bar A/C"
+  ip: "192.0.2.10"          # Replace with static DHCP IP
+  port: 3610                # ECHONET Lite UDP port
+
+bar_lights:
+  enabled: false
+  mock: true
+  keepalive_seconds: 45
+  socket_timeout_seconds: 5
+  # Physical order: 1-4 along longer main leg, 5-7 along shorter return leg
+  bulbs:
+    - { slot: 1, name: "Bar 1", dev_id: "REPLACE_ME", ip: "192.0.2.21", version: 3.3 }
+    - { slot: 2, name: "Bar 2", dev_id: "REPLACE_ME", ip: "192.0.2.22", version: 3.3 }
+    - { slot: 3, name: "Bar 3", dev_id: "REPLACE_ME", ip: "192.0.2.23", version: 3.3 }
+    - { slot: 4, name: "Bar 4", dev_id: "REPLACE_ME", ip: "192.0.2.24", version: 3.3 }
+    - { slot: 5, name: "Bar 5", dev_id: "REPLACE_ME", ip: "192.0.2.25", version: 3.3 }
+    - { slot: 6, name: "Bar 6", dev_id: "REPLACE_ME", ip: "192.0.2.26", version: 3.3 }
+    - { slot: 7, name: "Bar 7", dev_id: "REPLACE_ME", ip: "192.0.2.27", version: 3.3 }
+
+plugs:
+  plug_01:
+    enabled: false
+    mock: true
+    label: "Plug 01"
+    name: "Beer Sign 1"
+    dev_id: "REPLACE_ME"
+    ip: "192.0.2.31"
+    version: 3.3
+    dp: 1
+    groups: ["bar", "signs"]
+    locked: false           # True hides toggle and excludes plug from All Off
+
+integrations:
+  weatherwall_url: ""       # Optional local URL for telemetry
+  ntfy_url: ""              # Optional push-alert endpoint

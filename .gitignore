@@ -1,0 +1,49 @@
+# --- Secrets & Environment Variables ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+*.p12
+
+# --- Live Local Config (keep only config.example.yaml tracked) ---
+config.yaml
+config.yml
+
+# --- TinyTuya Local Keys, Cloud Credentials & Raw Dumps ---
+devices.json
+tinytuya.json
+snapshot.json
+tuya-raw.json
+
+# --- Runtime Databases, Backups & Logs ---
+data/*
+!data/.gitkeep
+logs/*
+!logs/.gitkeep
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.log
+*.bak
+
+# --- Python Virtual Environment & Cache ---
+venv/
+.venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# --- Editor & OS Files ---
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+*.tmp

@@ -1,0 +1,21 @@
+# Web server, templates, forms & WebSockets
+fastapi
+uvicorn[standard]
+jinja2
+python-multipart
+
+# Configuration & secrets (.env + config.yaml)
+pyyaml
+python-dotenv
+
+# Password hashing (Argon2id) & signed reset/session tokens
+argon2-cffi
+itsdangerous
+
+# Async HTTP client (WeatherWall, yamaha-remote, ntfy)
+httpx
+
+# Local smart-home device protocols
+cryptography
+tinytuya
+pychonet
