@@ -664,6 +664,24 @@ export const dashboard = {
   refreshAll: () => sendCommand("/api/refresh", {}, { successMessage: "All devices refreshed." }),
 };
 
+function registerServiceWorker() {
+  if (!("serviceWorker" in navigator) || !window.isSecureContext) {
+    return;
+  }
+  const doRegister = () => {
+    navigator.serviceWorker
+      .register("/sw.js", { scope: "/", updateViaCache: "none" })
+      .catch((err) => {
+        console.warn("Service worker registration failed:", err);
+      });
+  };
+  if (document.readyState === "complete") {
+    doRegister();
+  } else {
+    window.addEventListener("load", doRegister, { once: true });
+  }
+}
+
 function init() {
   if (!root) {
     return;
@@ -733,6 +751,7 @@ function init() {
   }, INITIAL_FALLBACK_MS);
 
   connectWs();
+  registerServiceWorker();
 }
 
 init();

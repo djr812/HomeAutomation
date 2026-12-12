@@ -20,7 +20,7 @@ from urllib.parse import quote
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, Form, Request
-from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 import uvicorn
@@ -196,6 +196,17 @@ def create_app(
     csrf_cookie = f"ha_{scope}_csrf"
     app = FastAPI(title=f"{settings.app_name} ({scope.upper()})", docs_url=None, redoc_url=None, openapi_url=None)
     app.mount("/static", StaticFiles(directory=str(PROJECT_ROOT / "static")), name="static")
+
+    @app.get("/sw.js", include_in_schema=False)
+    async def service_worker() -> FileResponse:
+        return FileResponse(
+            path=PROJECT_ROOT / "static" / "sw.js",
+            media_type="text/javascript; charset=utf-8",
+            headers={
+                "Cache-Control": "no-cache",
+                "Service-Worker-Allowed": "/",
+            },
+        )
     templates = Jinja2Templates(directory=str(PROJECT_ROOT / "templates"))
 
     def peer_ip(request: Request) -> str:
