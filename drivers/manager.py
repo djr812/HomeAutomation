@@ -1,0 +1,325 @@
+#!/usr/bin/env python3
+"""Unified async hardware lifecycle wrapper and read-only CLI status tool for HA.
+
+CLI usage (inside ~/ha with venv active — strictly read-only):
+  python -m drivers.manager           # Live read-only snapshot across all devices
+  python -m drivers.manager --mock    # Mock snapshot (zero network packets)
+  python -m drivers.manager --json    # Full sanitized state JSON
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import copy
+import json
+import logging
+from pathlib import Path
+import sys
+import time
+from typing import Any, Awaitable
+
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from drivers.ac_driver import AirconDriver
+from drivers.bar_lights import BarLightsDriver
+from drivers.base import (
+    DEFAULT_CONFIG_PATH,
+    StateHub,
+    load_local_keys,
+    load_raw_config,
+    utc_now_iso,
+)
+from drivers.plugs import PlugsDriver
+
+logger = logging.getLogger("ha.drivers.manager")
+
+
+class HardwareManager:
+    """Owns the shared StateHub and coordinates start/stop/refresh for all drivers."""
+
+    def __init__(
+        self,
+        config_path: Path = DEFAULT_CONFIG_PATH,
+        *,
+        force_mock: bool = False,
+        hub: StateHub | None = None,
+    ) -> None:
+        self.config_path = Path(config_path)
+        self.force_mock = bool(force_mock)
+        self.hub = hub if hub is not None else StateHub()
+
+        cfg = load_raw_config(self.config_path)
+        if self.force_mock:
+            try:
+                local_keys = load_local_keys(cfg, self.config_path)
+            except FileNotFoundError:
+                local_keys = {}
+        else:
+            local_keys = load_local_keys(cfg, self.config_path)
+
+        self.integrations: dict[str, Any] = copy.deepcopy(cfg.get("integrations") or {})
+
+        bar_cfg = copy.deepcopy(cfg.get("bar_lights") or {})
+        ac_cfg = copy.deepcopy(cfg.get("aircon") or {})
+        plugs_cfg = copy.deepcopy(cfg.get("plugs") or {})
+        plug_defaults = copy.deepcopy(cfg.get("plug_defaults") or {})
+        if self.force_mock:
+            bar_cfg["mock"] = True
+            ac_cfg["mock"] = True
+
+        self.bar_lights = BarLightsDriver(bar_cfg, local_keys, hub=self.hub)
+        self.plugs = PlugsDriver(
+            plugs_cfg,
+            plug_defaults,
+            local_keys,
+            hub=self.hub,
+            force_mock=self.force_mock,
+        )
+        self.aircon = AirconDriver(ac_cfg, hub=self.hub)
+
+        self._lifecycle_lock = asyncio.Lock()
+        self._started = False
+        self._started_at: str | None = None
+        self._startup_errors: dict[str, str] = {}
+
+    @property
+    def started(self) -> bool:
+        return self._started
+
+    async def _run_start(self, domain: str, awaitable: Awaitable[Any]) -> None:
+        try:
+            await awaitable
+        except Exception as exc:
+            logger.exception("Driver '%s' failed during startup", domain)
+            self._startup_errors[domain] = f"{type(exc).__name__}: {exc}"
+
+    async def _run_stop(self, domain: str, awaitable: Awaitable[Any]) -> None:
+        try:
+            await awaitable
+        except Exception:
+            logger.exception("Driver '%s' raised during shutdown", domain)
+
+    async def _run_refresh(self, domain: str, awaitable: Awaitable[Any]) -> None:
+        try:
+            await awaitable
+        except Exception:
+            logger.exception("Driver '%s' failed during refresh", domain)
+
+    async def _stop_all(self) -> None:
+        await asyncio.gather(
+            self._run_stop("bar_lights", asyncio.to_thread(self.bar_lights.stop)),
+            self._run_stop("plugs", asyncio.to_thread(self.plugs.stop)),
+            self._run_stop("aircon", self.aircon.stop()),
+        )
+
+    async def start(self, connect_now: bool = True) -> dict[str, Any]:
+        """Start all hardware drivers concurrently and return the initial snapshot."""
+        async with self._lifecycle_lock:
+            if self._started:
+                return self.get_state()
+            self._startup_errors.clear()
+            try:
+                await asyncio.gather(
+                    self._run_start(
+                        "bar_lights",
+                        asyncio.to_thread(self.bar_lights.start, connect_now=connect_now),
+                    ),
+                    self._run_start(
+                        "plugs",
+                        asyncio.to_thread(self.plugs.start, poll_now=connect_now),
+                    ),
+                    self._run_start(
+                        "aircon",
+                        self.aircon.start(poll_now=connect_now),
+                    ),
+                )
+            except BaseException:
+                await self._stop_all()
+                raise
+            self._started = True
+            self._started_at = utc_now_iso()
+            logger.info("HardwareManager ready: %s", self.get_health())
+            return self.get_state()
+
+    async def stop(self) -> None:
+        """Stop all hardware drivers concurrently and close open sockets."""
+        async with self._lifecycle_lock:
+            if not self._started:
+                return
+            self._started = False
+            await self._stop_all()
+            logger.info("HardwareManager stopped.")
+
+    async def __aenter__(self) -> HardwareManager:
+        await self.start(connect_now=True)
+        return self
+
+    async def __aexit__(self, _exc_type: Any, _exc: Any, _tb: Any) -> None:
+        await self.stop()
+
+    async def refresh_all(self, force_reconnect: bool = False) -> dict[str, Any]:
+        """Poll every started driver concurrently and return the updated snapshot."""
+        if not self._started:
+            raise RuntimeError("HardwareManager is not started.")
+        tasks: list[Awaitable[None]] = []
+        if "bar_lights" not in self._startup_errors:
+            tasks.append(
+                self._run_refresh(
+                    "bar_lights",
+                    asyncio.to_thread(self.bar_lights.refresh_all, force_reconnect=force_reconnect),
+                )
+            )
+        if "plugs" not in self._startup_errors:
+            tasks.append(
+                self._run_refresh("plugs", asyncio.to_thread(self.plugs.refresh_all))
+            )
+        if "aircon" not in self._startup_errors:
+            tasks.append(
+                self._run_refresh(
+                    "aircon",
+                    self.aircon.refresh(force_reconnect=force_reconnect),
+                )
+            )
+        if tasks:
+            await asyncio.gather(*tasks)
+        return self.get_state()
+
+    def get_state(self) -> dict[str, Any]:
+        """Return the full cached state snapshot across all hardware domains."""
+        return {
+            "ts_utc": utc_now_iso(),
+            "started": self._started,
+            "started_at": self._started_at,
+            "mock": self.force_mock,
+            "startup_errors": dict(self._startup_errors),
+            "bar_lights": self.bar_lights.get_state(),
+            "plugs": self.plugs.get_state(),
+            "aircon": self.aircon.get_state(),
+        }
+
+    def get_health(self) -> dict[str, Any]:
+        """Return compact online counts suitable for /health checks and logs."""
+        bar = self.bar_lights.get_state()
+        plugs = self.plugs.get_state()
+        ac = self.aircon.get_state()
+        return {
+            "started": self._started,
+            "subscribers": self.hub.subscriber_count,
+            "startup_errors": dict(self._startup_errors),
+            "bar_lights": f"{bar['online_count']}/{bar['total_count']}",
+            "plugs": f"{plugs['online_count']}/{plugs['total_count']} (+{plugs['spare_count']} spares)",
+            "aircon": "online" if ac["online"] else "offline",
+        }
+
+
+def _fmt_opt(value: Any, suffix: str = "", decimals: int | None = None) -> str:
+    if value is None:
+        return "-"
+    if decimals is not None and isinstance(value, (int, float)):
+        return f"{value:.{decimals}f}{suffix}"
+    return f"{value}{suffix}"
+
+
+def _fmt_runtime(seconds: int | None) -> str:
+    if seconds is None:
+        return "-"
+    hours, rem = divmod(max(0, int(seconds)), 3600)
+    return f"{hours}h {rem // 60:02d}m"
+
+
+def _print_summary(state: dict[str, Any], elapsed_ms: float) -> None:
+    tag = "MOCK" if state["mock"] else "LIVE (read-only)"
+    print(f"HardwareManager snapshot [{tag}] completed in {elapsed_ms:.0f} ms")
+    if state["startup_errors"]:
+        print("\nStartup errors:")
+        for domain, err in state["startup_errors"].items():
+            print(f"  - {domain}: {err}")
+
+    bar = state["bar_lights"]
+    print(f"\nBar Downlights ({bar['online_count']}/{bar['total_count']} online, any_on={bar['any_on']}):")
+    for b in bar["bulbs"]:
+        if not b["online"]:
+            detail = f"OFFLINE — {b['last_error']}"
+        elif not b["on"]:
+            detail = f"OFF (saved mode={b['mode']})"
+        elif b["mode"] == "white":
+            detail = f"ON  white   bri={_fmt_opt(b['brightness'])}  ct={_fmt_opt(b['colour_temp'])}"
+        elif b["mode"] == "colour":
+            detail = f"ON  colour  hsv={b['hsv']}"
+        else:
+            detail = f"ON  mode={b['mode']}"
+        print(f"  [{b['slot']}] {b['name']:<8} {detail}")
+
+    plugs = state["plugs"]
+    print(
+        f"\nSmart Plugs ({plugs['online_count']}/{plugs['total_count']} online, "
+        f"{plugs['spare_count']} spares, total={plugs['total_power_w']:.1f} W):"
+    )
+    for p in plugs["plugs"]:
+        lock_tag = " [LOCKED]" if p["locked"] else ""
+        if not p["online"]:
+            detail = f"OFFLINE — {p['last_error']}"
+        else:
+            pwr = "ON " if p["on"] else "OFF"
+            meter = ""
+            if p["metering"]:
+                meter = (
+                    f"  {_fmt_opt(p['power_w'], ' W', 1):>7} | "
+                    f"{_fmt_opt(p['voltage_v'], ' V', 1):>7} | "
+                    f"{_fmt_opt(p['current_ma'], ' mA'):>6}"
+                )
+            detail = f"{pwr}{meter}  relay={_fmt_opt(p['relay_status'])}"
+        print(f"  {p['slug']:<8} {p['name']:<26}{lock_tag} {detail}")
+
+    ac = state["aircon"]
+    print(f"\n{ac['name']} ({ac['model'] or 'ECHONET Lite'}):")
+    if not ac["online"]:
+        print(f"  OFFLINE — {ac['last_error']}")
+    else:
+        pwr = "ON" if ac["on"] else "OFF"
+        print(
+            f"  {pwr} | mode={_fmt_opt(ac['mode'])} | set={_fmt_opt(ac['setpoint'], '°C')} | "
+            f"in={_fmt_opt(ac['indoor_temp'], '°C')} | out={_fmt_opt(ac['outdoor_temp'], '°C')} | "
+            f"fan={_fmt_opt(ac['fan_speed'])}"
+        )
+        print(
+            f"  vane_v={_fmt_opt(ac['vertical_vane_key'])} | "
+            f"vane_h={_fmt_opt(ac['horizontal_vane_key'])} | "
+            f"swing={_fmt_opt(ac['swing'])} | "
+            f"energy={_fmt_opt(ac['energy_kwh'], ' kWh', 1)} | "
+            f"runtime={_fmt_runtime(ac['runtime_sec'])} | "
+            f"fault={ac['fault']}"
+        )
+
+
+async def _async_main(args: argparse.Namespace) -> int:
+    t0 = time.monotonic()
+    async with HardwareManager(config_path=args.config, force_mock=args.mock) as mgr:
+        state = mgr.get_state()
+        elapsed_ms = (time.monotonic() - t0) * 1000.0
+    if args.json:
+        print(json.dumps(state, indent=2))
+    else:
+        _print_summary(state, elapsed_ms)
+    return 1 if state["startup_errors"] else 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Read-only hardware status check for HA drivers.")
+    parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG_PATH, help="Path to config.yaml.")
+    parser.add_argument("--mock", action="store_true", help="Run in mock mode without touching hardware.")
+    parser.add_argument("--json", action="store_true", help="Print the sanitized combined JSON state.")
+    parser.add_argument("--verbose", action="store_true", help="Enable debug logging.")
+    args = parser.parse_args()
+
+    logging.basicConfig(
+        level=logging.DEBUG if args.verbose else logging.WARNING,
+        format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    )
+    return asyncio.run(_async_main(args))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

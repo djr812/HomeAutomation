@@ -1,0 +1,493 @@
+"""Local TinyTuya v3.3 driver for active metered smart plugs."""
+
+from __future__ import annotations
+
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import dataclass, field
+import logging
+import threading
+import time
+from typing import Any
+
+import tinytuya
+
+from drivers.base import StateHub, clamp_int, mask_dev_id, utc_now_iso
+
+logger = logging.getLogger("ha.drivers.plugs")
+
+DEFAULT_DPS: dict[str, str] = {
+    "switch": "1",
+    "countdown": "9",
+    "current_ma": "18",
+    "power_raw": "19",
+    "voltage_raw": "20",
+    "relay_status": "38",
+}
+VALID_RELAY_STATUSES = ("off", "on", "memory")
+
+
+@dataclass
+class _PlugSlot:
+    slug: str
+    label: str
+    name: str
+    dev_id: str
+    ip: str
+    version: float
+    local_key: str
+    switch_dp: str
+    metering: bool
+    groups: tuple[str, ...]
+    locked: bool
+    mock: bool
+    lock: threading.Lock = field(default_factory=threading.Lock)
+    online: bool = False
+    dps: dict[str, Any] = field(default_factory=dict)
+    last_seen: str | None = None
+    last_error: str | None = None
+    last_io_mono: float = 0.0
+    next_retry_mono: float = 0.0
+    fail_count: int = 0
+
+
+def _close_quietly(dev: tinytuya.Device | None) -> None:
+    if dev is not None and hasattr(dev, "close"):
+        try:
+            dev.close()
+        except Exception:
+            pass
+
+
+def _num_or_none(value: Any) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return float(value)
+
+
+class PlugsDriver:
+    """Thread-safe controller for enabled Tuya smart plugs using short-lived sockets."""
+
+    def __init__(
+        self,
+        plugs_cfg: dict[str, Any],
+        defaults_cfg: dict[str, Any] | None,
+        local_keys: dict[str, str],
+        hub: StateHub | None = None,
+        force_mock: bool = False,
+    ) -> None:
+        defaults = defaults_cfg or {}
+        self.timeout_s = max(1.0, float(defaults.get("socket_timeout_seconds", 5.0)))
+        self.poll_interval_s = max(5.0, float(defaults.get("poll_interval_seconds", 30.0)))
+        self.power_scale = float(defaults.get("power_scale", 0.1))
+        self.voltage_scale = float(defaults.get("voltage_scale", 0.1))
+        self.dp_map = {**DEFAULT_DPS, **{k: str(v) for k, v in defaults.get("dps", {}).items()}}
+        self._hub = hub
+
+        self._slots: list[_PlugSlot] = []
+        self.spare_count = 0
+        for slug, entry in (plugs_cfg or {}).items():
+            if not isinstance(entry, dict):
+                continue
+            if not entry.get("enabled", False):
+                self.spare_count += 1
+                continue
+            clean_slug = str(slug).strip()
+            dev_id = str(entry.get("dev_id") or "").strip()
+            raw_groups = entry.get("groups") or []
+            self._slots.append(
+                _PlugSlot(
+                    slug=clean_slug,
+                    label=str(entry.get("label") or clean_slug),
+                    name=str(entry.get("name") or clean_slug),
+                    dev_id=dev_id,
+                    ip=str(entry.get("ip") or "").strip(),
+                    version=float(entry.get("version", 3.3)),
+                    local_key=local_keys.get(dev_id, ""),
+                    switch_dp=str(entry.get("dp") or self.dp_map["switch"]).strip(),
+                    metering=bool(entry.get("metering", False)),
+                    groups=tuple(str(g).strip() for g in raw_groups if str(g).strip()),
+                    locked=bool(entry.get("locked", False)),
+                    mock=bool(force_mock or entry.get("mock", False)),
+                )
+            )
+        self._by_slug = {item.slug: item for item in self._slots}
+
+        self._meta_lock = threading.Lock()
+        self._stop_event = threading.Event()
+        self._pool: ThreadPoolExecutor | None = None
+        self._bg_thread: threading.Thread | None = None
+        self._started = False
+
+    @property
+    def slugs(self) -> list[str]:
+        return [item.slug for item in self._slots]
+
+    def _publish(self) -> None:
+        if self._hub is not None:
+            self._hub.publish("plugs", self.get_state())
+
+    def _get_slot(self, slug: str, *, require_unlocked: bool = False) -> _PlugSlot:
+        slot = self._by_slug.get(str(slug).strip())
+        if slot is None:
+            raise ValueError(f"Unknown or disabled plug: {slug!r}")
+        if require_unlocked and slot.locked:
+            raise PermissionError(f"Plug '{slot.name}' ({slot.slug}) is locked.")
+        return slot
+
+    def _require_started_for(self, slot: _PlugSlot) -> None:
+        if not slot.mock and not self._started:
+            raise RuntimeError("PlugsDriver is not started.")
+
+    def _make_device(self, slot: _PlugSlot) -> tinytuya.Device:
+        dev = tinytuya.Device(
+            slot.dev_id,
+            address=slot.ip,
+            local_key=slot.local_key,
+            version=slot.version,
+        )
+        dev.set_socketPersistent(False)
+        dev.set_socketTimeout(self.timeout_s)
+        dev.set_socketRetryLimit(1)
+        if hasattr(dev, "set_sendRetryLimit"):
+            dev.set_sendRetryLimit(1)
+        return dev
+
+    def _mark_offline_locked(self, slot: _PlugSlot, error_text: str) -> bool:
+        now = time.monotonic()
+        with self._meta_lock:
+            changed = slot.online or slot.last_error != error_text
+            slot.online = False
+            slot.last_error = error_text
+            slot.fail_count += 1
+            delay = min(60.0, 5.0 * (2 ** min(slot.fail_count - 1, 4)))
+            slot.next_retry_mono = now + delay
+        return changed
+
+    def _mark_online_locked(self, slot: _PlugSlot, new_dps: dict[str, Any]) -> bool:
+        now_mono = time.monotonic()
+        now_iso = utc_now_iso()
+        with self._meta_lock:
+            merged = {**slot.dps, **{str(k): v for k, v in new_dps.items()}}
+            changed = (not slot.online) or (merged != slot.dps) or (slot.last_error is not None)
+            slot.online = True
+            slot.dps = merged
+            slot.last_seen = now_iso
+            slot.last_error = None
+            slot.fail_count = 0
+            slot.last_io_mono = now_mono
+            slot.next_retry_mono = 0.0
+        return changed
+
+    def _poll_slot(self, slot: _PlugSlot) -> bool:
+        if slot.mock:
+            return False
+        with slot.lock:
+            if not slot.local_key:
+                return self._mark_offline_locked(slot, f"Missing local_key for {mask_dev_id(slot.dev_id)}")
+            if not slot.ip:
+                return self._mark_offline_locked(slot, "Missing IP address")
+
+            dev = self._make_device(slot)
+            try:
+                status = dev.status()
+            except Exception as exc:
+                return self._mark_offline_locked(slot, f"{type(exc).__name__}: {exc}")
+            finally:
+                _close_quietly(dev)
+
+            if isinstance(status, dict) and isinstance(status.get("dps"), dict):
+                return self._mark_online_locked(slot, status["dps"])
+            err = (
+                f"Err {status.get('Err')}: {status.get('Error', status)}"
+                if isinstance(status, dict)
+                else str(status)
+            )
+            return self._mark_offline_locked(slot, err)
+
+    def _send_slot_locked(self, slot: _PlugSlot, payload: dict[str, Any]) -> tuple[str | None, bool]:
+        if slot.mock:
+            merged = dict(payload)
+            if slot.metering and slot.switch_dp in merged:
+                turning_on = bool(merged[slot.switch_dp])
+                merged.setdefault(self.dp_map["current_ma"], 180 if turning_on else 0)
+                merged.setdefault(self.dp_map["power_raw"], 425 if turning_on else 0)
+            return None, self._mark_online_locked(slot, merged)
+
+        if not slot.local_key:
+            err = f"Missing local_key for {mask_dev_id(slot.dev_id)}"
+            return err, self._mark_offline_locked(slot, err)
+        if not slot.ip:
+            return "Missing IP address", self._mark_offline_locked(slot, "Missing IP address")
+
+        dev = self._make_device(slot)
+        try:
+            reply = dev.set_multiple_values(payload, nowait=False)
+        except Exception as exc:
+            err = f"{type(exc).__name__}: {exc}"
+            return err, self._mark_offline_locked(slot, err)
+        finally:
+            _close_quietly(dev)
+
+        if isinstance(reply, dict) and "Err" in reply:
+            err = f"Err {reply.get('Err')}: {reply.get('Error', reply)}"
+            return err, self._mark_offline_locked(slot, err)
+
+        merged = dict(payload)
+        if isinstance(reply, dict) and isinstance(reply.get("dps"), dict):
+            merged.update(reply["dps"])
+        return None, self._mark_online_locked(slot, merged)
+
+    def _send_slot(self, slot: _PlugSlot, payload: dict[str, Any]) -> tuple[str | None, bool]:
+        with slot.lock:
+            return self._send_slot_locked(slot, payload)
+
+    def _maintenance_loop(self) -> None:
+        while not self._stop_event.wait(5.0):
+            try:
+                now = time.monotonic()
+                due: list[_PlugSlot] = []
+                with self._meta_lock:
+                    for slot in self._slots:
+                        if slot.mock:
+                            continue
+                        if slot.online and (now - slot.last_io_mono) >= self.poll_interval_s:
+                            due.append(slot)
+                        elif (not slot.online) and now >= slot.next_retry_mono:
+                            due.append(slot)
+                if not due or self._pool is None:
+                    continue
+                futures = [self._pool.submit(self._poll_slot, slot) for slot in due]
+                if any(fut.result() for fut in as_completed(futures)):
+                    self._publish()
+            except Exception:
+                logger.exception("Unexpected error in smart plugs poll loop")
+
+    def start(self, poll_now: bool = True) -> dict[str, Any]:
+        """Seed mock plugs and start the background polling loop for active live plugs."""
+        if self._started:
+            return self.get_state()
+        self._started = True
+        self._stop_event.clear()
+
+        dp = self.dp_map
+        mock_seeded = False
+        for slot in self._slots:
+            if not slot.mock:
+                continue
+            seed: dict[str, Any] = {
+                slot.switch_dp: False,
+                dp["countdown"]: 0,
+                dp["relay_status"]: "memory",
+            }
+            if slot.metering:
+                seed[dp["current_ma"]] = 0
+                seed[dp["power_raw"]] = 0
+                seed[dp["voltage_raw"]] = 2380
+            with slot.lock:
+                self._mark_online_locked(slot, seed)
+            mock_seeded = True
+
+        live_slots = [slot for slot in self._slots if not slot.mock]
+        if live_slots:
+            self._pool = ThreadPoolExecutor(
+                max_workers=len(live_slots),
+                thread_name_prefix="tuya-plug",
+            )
+            if poll_now:
+                self.refresh_all()
+            self._bg_thread = threading.Thread(
+                target=self._maintenance_loop,
+                name="tuya-plug-poll",
+                daemon=True,
+            )
+            self._bg_thread.start()
+        elif mock_seeded:
+            self._publish()
+
+        state = self.get_state()
+        logger.info(
+            "PlugsDriver started (%d/%d active online, %d spares).",
+            state["online_count"],
+            state["total_count"],
+            state["spare_count"],
+        )
+        return state
+
+    def stop(self) -> None:
+        """Stop background polling and wait for in-flight socket requests to exit."""
+        if not self._started:
+            return
+        self._started = False
+        self._stop_event.set()
+        if self._bg_thread is not None:
+            self._bg_thread.join(timeout=5.0)
+            self._bg_thread = None
+        if self._pool is not None:
+            self._pool.shutdown(wait=True)
+            self._pool = None
+        logger.info("PlugsDriver stopped.")
+
+    def _format_plug(self, slot: _PlugSlot) -> dict[str, Any]:
+        with self._meta_lock:
+            online = slot.online
+            dps = dict(slot.dps)
+            last_seen = slot.last_seen
+            last_error = slot.last_error
+
+        dp = self.dp_map
+        current_ma: int | None = None
+        power_w: float | None = None
+        voltage_v: float | None = None
+        if slot.metering:
+            raw_cur = _num_or_none(dps.get(dp["current_ma"]))
+            raw_pwr = _num_or_none(dps.get(dp["power_raw"]))
+            raw_volt = _num_or_none(dps.get(dp["voltage_raw"]))
+            current_ma = int(round(raw_cur)) if raw_cur is not None else None
+            power_w = round(raw_pwr * self.power_scale, 1) if raw_pwr is not None else None
+            voltage_v = round(raw_volt * self.voltage_scale, 1) if raw_volt is not None else None
+
+        return {
+            "slug": slot.slug,
+            "label": slot.label,
+            "name": slot.name,
+            "online": online,
+            "on": bool(dps.get(slot.switch_dp, False)),
+            "locked": slot.locked,
+            "groups": list(slot.groups),
+            "metering": slot.metering,
+            "mock": slot.mock,
+            "power_w": power_w,
+            "voltage_v": voltage_v,
+            "current_ma": current_ma,
+            "countdown": dps.get(dp["countdown"]),
+            "relay_status": dps.get(dp["relay_status"]),
+            "last_seen": last_seen,
+            "last_error": last_error,
+        }
+
+    def get_plug(self, slug: str) -> dict[str, Any]:
+        """Return the latest cached snapshot for one enabled plug."""
+        return self._format_plug(self._get_slot(slug))
+
+    def get_state(self) -> dict[str, Any]:
+        """Return the latest cached snapshot and combined wattage for all active plugs."""
+        plugs = [self._format_plug(slot) for slot in self._slots]
+        watts = [p["power_w"] for p in plugs if p["online"] and p["power_w"] is not None]
+        groups = sorted({g for p in plugs for g in p["groups"]})
+        return {
+            "enabled": bool(self._slots),
+            "online_count": sum(1 for p in plugs if p["online"]),
+            "total_count": len(plugs),
+            "spare_count": self.spare_count,
+            "any_on": any(p["online"] and p["on"] for p in plugs),
+            "total_power_w": round(sum(watts), 1),
+            "groups": groups,
+            "plugs": plugs,
+        }
+
+    def refresh_one(self, slug: str) -> dict[str, Any]:
+        """Poll a single enabled plug immediately and broadcast if its state changed."""
+        slot = self._get_slot(slug)
+        self._require_started_for(slot)
+        if self._poll_slot(slot):
+            self._publish()
+        return self._format_plug(slot)
+
+    def refresh_all(self) -> dict[str, Any]:
+        """Poll all enabled live plugs in parallel and broadcast the updated snapshot."""
+        live_slots = [slot for slot in self._slots if not slot.mock]
+        if live_slots:
+            if not self._started or self._pool is None:
+                raise RuntimeError("PlugsDriver is not started.")
+            futures = [self._pool.submit(self._poll_slot, slot) for slot in live_slots]
+            for fut in as_completed(futures):
+                fut.result()
+        self._publish()
+        return self.get_state()
+
+    def set_power(self, slug: str, on: bool) -> str | None:
+        """Switch one unlocked enabled plug on or off; returns an error string or None."""
+        slot = self._get_slot(slug, require_unlocked=True)
+        self._require_started_for(slot)
+        err, changed = self._send_slot(slot, {slot.switch_dp: bool(on)})
+        if changed:
+            self._publish()
+        return err
+
+    def toggle(self, slug: str) -> tuple[bool, str | None]:
+        """Atomically flip one unlocked enabled plug; returns (target_state, error)."""
+        slot = self._get_slot(slug, require_unlocked=True)
+        self._require_started_for(slot)
+        with slot.lock:
+            with self._meta_lock:
+                target = not bool(slot.dps.get(slot.switch_dp, False))
+            err, changed = self._send_slot_locked(slot, {slot.switch_dp: target})
+        if changed:
+            self._publish()
+        return target, err
+
+    def set_countdown(self, slug: str, seconds: int) -> str | None:
+        """Set or cancel (0) a plug's built-in hardware countdown timer (0-86400 s)."""
+        slot = self._get_slot(slug, require_unlocked=True)
+        self._require_started_for(slot)
+        secs = clamp_int(seconds, 0, 86400)
+        err, changed = self._send_slot(slot, {self.dp_map["countdown"]: secs})
+        if changed:
+            self._publish()
+        return err
+
+    def set_relay_status(self, slug: str, mode: str) -> str | None:
+        """Set power-loss recovery mode ('off', 'on', or 'memory') on an unlocked plug."""
+        clean = mode.strip().lower()
+        if clean not in VALID_RELAY_STATUSES:
+            raise ValueError(f"Invalid relay status {mode!r}; expected one of {VALID_RELAY_STATUSES}.")
+        slot = self._get_slot(slug, require_unlocked=True)
+        self._require_started_for(slot)
+        err, changed = self._send_slot(slot, {self.dp_map["relay_status"]: clean})
+        if changed:
+            self._publish()
+        return err
+
+    def _set_many_power(self, targets: list[_PlugSlot], on: bool) -> dict[str, Any]:
+        unlocked = [slot for slot in targets if not slot.locked]
+        skipped = [slot.slug for slot in targets if slot.locked]
+        if any(not slot.mock for slot in unlocked) and (not self._started or self._pool is None):
+            raise RuntimeError("PlugsDriver is not started.")
+
+        desired = bool(on)
+        errors: dict[str, str] = {}
+        any_changed = False
+        if self._pool is None:
+            for slot in unlocked:
+                err, changed = self._send_slot(slot, {slot.switch_dp: desired})
+                if err:
+                    errors[slot.slug] = err
+                any_changed = any_changed or changed
+        else:
+            futs = {
+                self._pool.submit(self._send_slot, slot, {slot.switch_dp: desired}): slot.slug
+                for slot in unlocked
+            }
+            for fut in as_completed(futs):
+                slug = futs[fut]
+                err, changed = fut.result()
+                if err:
+                    errors[slug] = err
+                any_changed = any_changed or changed
+
+        if any_changed:
+            self._publish()
+        updated = [slot.slug for slot in unlocked if slot.slug not in errors]
+        return {"updated": updated, "skipped_locked": skipped, "errors": errors}
+
+    def set_group_power(self, group: str, on: bool) -> dict[str, Any]:
+        """Switch every unlocked enabled plug in a named group in parallel."""
+        clean = group.strip()
+        targets = [slot for slot in self._slots if clean in slot.groups]
+        if not targets:
+            raise ValueError(f"Unknown plug group: {group!r}")
+        return self._set_many_power(targets, on)
+
+    def all_off(self) -> dict[str, Any]:
+        """Turn off every unlocked enabled plug in parallel, skipping locked entries."""
+        return self._set_many_power(list(self._slots), False)
