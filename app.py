@@ -26,12 +26,13 @@ from fastapi.templating import Jinja2Templates
 import uvicorn
 import yaml
 
+from admin_routes import build_admin_router
 from auth import AuthDB, MIN_PASSWORD_LENGTH, is_ip_in_lan, resolve_db_path
 from mailer import send_password_reset_email, smtp_is_configured
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 CONFIG_PATH = PROJECT_ROOT / "config.yaml"
-ADMIN_ENABLED = False  # Flips to True in Phase 3C
+ADMIN_ENABLED = True
 
 LOGIN_MESSAGES = {
     "logged_out": "You have been signed out.",
@@ -48,6 +49,7 @@ logger = logging.getLogger("ha.app")
 @dataclass(frozen=True)
 class Settings:
     app_name: str
+    timezone: str
     bind_host: str
     lan_port: int
     ext_port: int
@@ -124,6 +126,7 @@ def load_settings() -> Settings:
 
     return Settings(
         app_name=str(app_cfg.get("name") or "HA"),
+        timezone=str(app_cfg.get("timezone") or "Australia/Brisbane").strip() or "Australia/Brisbane",
         bind_host=os.getenv("HA_BIND_HOST", "0.0.0.0").strip() or "0.0.0.0",
         lan_port=int(os.getenv("HA_LAN_PORT", "8020")),
         ext_port=int(os.getenv("HA_EXT_PORT", "8021")),
@@ -505,6 +508,19 @@ def create_app(scope: str, settings: Settings, db: AuthDB, limiter: RateLimiter)
         resp = RedirectResponse(url="/login?msg=reset", status_code=303)
         resp.delete_cookie(session_cookie, path="/")
         return resp
+
+    app.include_router(
+        build_admin_router(
+            scope=scope,
+            settings=settings,
+            db=db,
+            session_cookie=session_cookie,
+            current_user=current_user,
+            client_ip=client_ip,
+            check_csrf=check_csrf,
+            render=render,
+        )
+    )
 
     return app
 

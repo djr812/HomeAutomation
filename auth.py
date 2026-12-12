@@ -268,6 +268,23 @@ class AuthDB:
         with self._connect() as conn:
             conn.execute("UPDATE users SET email = ?, updated_at = ? WHERE id = ? AND is_local_only = 0", (clean, _iso_now(), user_id))
 
+    def update_profile(self, user_id: int, display_name: str, email: str) -> None:
+        """Update display name and (for named accounts) email address."""
+        clean_name = display_name.strip()
+        if not clean_name:
+            raise ValueError("Display name cannot be blank.")
+        clean_email = email.strip().lower() or None
+        with self._connect() as conn:
+            row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+            if row is None:
+                raise ValueError("User not found.")
+            if row["is_local_only"]:
+                clean_email = None
+            conn.execute(
+                "UPDATE users SET display_name = ?, email = ?, updated_at = ? WHERE id = ?",
+                (clean_name, clean_email, _iso_now(), user_id),
+            )
+
     def set_password(self, user_id: int, new_password: str, revoke_sessions: bool = True) -> None:
         _validate_password(new_password)
         with self._connect() as conn:
@@ -360,6 +377,40 @@ class AuthDB:
         with self._connect() as conn:
             conn.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
 
+    def list_active_sessions(self, current_raw_token: str | None = None) -> list[dict[str, Any]]:
+        """List non-expired sessions for active users without exposing token hashes."""
+        current_hash = _sha256(current_raw_token) if current_raw_token else ""
+        with self._connect() as conn:
+            rows = conn.execute(
+                """SELECT s.id, s.token_hash, s.user_id, u.username, u.display_name, u.role,
+                          s.scope, s.created_ip, s.user_agent, s.created_at, s.expires_at
+                   FROM sessions s JOIN users u ON u.id = s.user_id
+                   WHERE s.expires_at > ? AND u.is_active = 1
+                   ORDER BY s.created_at DESC, s.id DESC""",
+                (_iso_now(),),
+            ).fetchall()
+        items: list[dict[str, Any]] = []
+        for row in rows:
+            item = dict(row)
+            tok_hash = item.pop("token_hash")
+            item["is_current"] = bool(current_hash and secrets.compare_digest(tok_hash, current_hash))
+            items.append(item)
+        return items
+
+    def delete_session_by_id(self, session_id: int) -> dict[str, Any] | None:
+        """Revoke one session by row ID and return basic metadata if it existed."""
+        with self._connect() as conn:
+            row = conn.execute(
+                """SELECT s.id, s.user_id, u.username, s.scope
+                   FROM sessions s JOIN users u ON u.id = s.user_id
+                   WHERE s.id = ?""",
+                (int(session_id),),
+            ).fetchone()
+            if row is None:
+                return None
+            conn.execute("DELETE FROM sessions WHERE id = ?", (int(session_id),))
+            return dict(row)
+
     def create_reset_token(self, user_id: int, minutes: int = 30) -> str:
         """Issue a single-use password-reset token and invalidate prior unused tokens."""
         now = _utc_now()
@@ -408,10 +459,21 @@ class AuthDB:
                 (_iso_now(), actor, source, action, target or None, detail or None, client_ip or None),
             )
 
-    def recent_events(self, limit: int = 100) -> list[dict[str, Any]]:
+    def recent_events(self, limit: int = 100, action_prefix: str = "") -> list[dict[str, Any]]:
+        """Return newest activity log entries, optionally filtered by leading action prefix."""
         capped = max(1, min(500, int(limit)))
+        prefix = action_prefix.strip().lower()
         with self._connect() as conn:
-            rows = conn.execute("SELECT * FROM activity_log ORDER BY id DESC LIMIT ?", (capped,)).fetchall()
+            if prefix:
+                rows = conn.execute(
+                    "SELECT * FROM activity_log WHERE instr(LOWER(action), ?) = 1 ORDER BY id DESC LIMIT ?",
+                    (prefix, capped),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT * FROM activity_log ORDER BY id DESC LIMIT ?",
+                    (capped,),
+                ).fetchall()
             return [dict(r) for r in rows]
 
 

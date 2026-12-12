@@ -1,0 +1,315 @@
+{% extends "base.html" %}
+{% block title %}Admin — {{ app_name or "HA" }}{% endblock %}
+{% block main_class %}container container-wide stack{% endblock %}
+
+{% block content %}
+<section class="card">
+  <div class="card-header">
+    <h1>Admin</h1>
+    <a class="btn btn-sm" href="/">Back to dashboard</a>
+  </div>
+  <p class="muted small" style="margin-bottom: 0;">
+    Manage accounts, active logins, and recent events. Times shown in <strong>{{ tz_label }}</strong>.
+    {% if not smtp_configured %} &middot; SMTP is off (email resets hidden).{% endif %}
+  </p>
+</section>
+
+{% if flash_text %}
+<div
+  class="alert {% if flash_kind == 'ok' %}alert-ok{% elif flash_kind == 'error' %}alert-error{% else %}alert-info{% endif %}"
+  role="{{ 'alert' if flash_kind == 'error' else 'status' }}"
+>
+  {{ flash_text }}
+</div>
+{% endif %}
+
+<section class="card">
+  <h2>Add user</h2>
+  <form class="form-grid" method="post" action="/admin/users/create">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}">
+
+    <div class="form-group">
+      <label for="new_username">Username</label>
+      <input
+        id="new_username"
+        name="username"
+        type="text"
+        pattern="[^\s]+"
+        title="Spaces are not allowed"
+        autocapitalize="none"
+        spellcheck="false"
+        required
+      >
+    </div>
+
+    <div class="form-group">
+      <label for="new_display_name">Display name</label>
+      <input id="new_display_name" name="display_name" type="text" placeholder="Optional">
+    </div>
+
+    <div class="form-group">
+      <label for="new_email">Email</label>
+      <input id="new_email" name="email" type="email" placeholder="Optional (for resets)">
+    </div>
+
+    <div class="form-group">
+      <label for="new_role">Role</label>
+      <select id="new_role" name="role">
+        <option value="user" selected>User</option>
+        <option value="admin">Admin</option>
+      </select>
+    </div>
+
+    <div class="form-group">
+      <label for="new_password">Password</label>
+      <input
+        id="new_password"
+        name="password"
+        type="password"
+        minlength="{{ min_password_length or 10 }}"
+        placeholder="Min {{ min_password_length or 10 }} chars"
+        autocomplete="new-password"
+        required
+      >
+    </div>
+
+    <div class="form-group">
+      <button class="btn btn-primary btn-block" type="submit">Create user</button>
+    </div>
+  </form>
+</section>
+
+<section class="card">
+  <div class="card-header">
+    <h2>Users ({{ users | length }})</h2>
+    <span class="muted small">{{ active_admin_count }} active admin{{ "" if active_admin_count == 1 else "s" }}</span>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>User</th>
+          <th>Role</th>
+          <th>Status</th>
+          <th>Email</th>
+          <th>Last login</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for u in users %}
+        {% set locked_admin = (u.role == "admin" and u.is_active and active_admin_count <= 1) %}
+        {% set can_restrict = (u.id != user.id) and (not locked_admin) %}
+        <tr>
+          <td class="nowrap">
+            <strong>{{ u.display_name }}</strong>
+            {% if u.id == user.id %}<span class="badge badge-muted">You</span>{% endif %}
+            <div class="muted mono">{{ u.username }}</div>
+          </td>
+          <td>
+            <span class="badge {% if u.role == 'admin' %}badge-ext{% elif u.role == 'local' %}badge-lan{% else %}badge-muted{% endif %}">
+              {{ u.role }}
+            </span>
+          </td>
+          <td>
+            <span class="badge {% if u.is_active %}badge-lan{% else %}badge-danger{% endif %}">
+              {{ "Active" if u.is_active else "Disabled" }}
+            </span>
+          </td>
+          <td class="small">{{ u.email or ("LAN-only" if u.is_local_only else "-") }}</td>
+          <td class="mono nowrap">{{ u.last_login_fmt }}</td>
+          <td>
+            <div class="actions">
+              <details class="inline-details">
+                <summary class="btn btn-sm">Edit</summary>
+                <form class="mini-panel" method="post" action="/admin/users/{{ u.id }}/profile">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}">
+                  <label class="small muted" for="dn-{{ u.id }}" style="margin: 0;">Display name</label>
+                  <input id="dn-{{ u.id }}" name="display_name" type="text" value="{{ u.display_name }}" required>
+                  {% if not u.is_local_only %}
+                  <label class="small muted" for="em-{{ u.id }}" style="margin: 0;">Email</label>
+                  <input id="em-{{ u.id }}" name="email" type="email" value="{{ u.email or '' }}" placeholder="Optional">
+                  {% endif %}
+                  <button class="btn btn-primary btn-sm" type="submit">Save</button>
+                </form>
+              </details>
+
+              {% if not u.is_local_only %}
+              <details class="inline-details">
+                <summary class="btn btn-sm">Password</summary>
+                <form class="mini-panel" method="post" action="/admin/users/{{ u.id }}/password">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}">
+                  <input
+                    name="new_password"
+                    type="password"
+                    minlength="{{ min_password_length or 10 }}"
+                    placeholder="New password"
+                    autocomplete="new-password"
+                    required
+                  >
+                  <input
+                    name="confirm_password"
+                    type="password"
+                    minlength="{{ min_password_length or 10 }}"
+                    placeholder="Confirm password"
+                    autocomplete="new-password"
+                    required
+                  >
+                  {% if u.id == user.id %}
+                  <span class="muted small">Saving signs you out.</span>
+                  {% endif %}
+                  <button class="btn btn-primary btn-sm" type="submit">Set password</button>
+                </form>
+              </details>
+
+              {% if smtp_configured and u.is_active and u.email %}
+              <form class="inline-form" method="post" action="/admin/users/{{ u.id }}/send-reset">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}">
+                <button class="btn btn-sm" type="submit">Send reset</button>
+              </form>
+              {% endif %}
+
+              {% if can_restrict %}
+              <form class="inline-form" method="post" action="/admin/users/{{ u.id }}/role">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}">
+                <input type="hidden" name="role" value="{{ 'user' if u.role == 'admin' else 'admin' }}">
+                <button class="btn btn-sm" type="submit">
+                  {{ "Make user" if u.role == "admin" else "Make admin" }}
+                </button>
+              </form>
+              {% endif %}
+              {% endif %}
+
+              {% if can_restrict %}
+              <form class="inline-form" method="post" action="/admin/users/{{ u.id }}/toggle">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}">
+                <input type="hidden" name="active" value="{{ '0' if u.is_active else '1' }}">
+                <button class="btn btn-sm {% if u.is_active %}btn-danger{% else %}btn-local{% endif %}" type="submit">
+                  {{ "Disable" if u.is_active else "Enable" }}
+                </button>
+              </form>
+              {% endif %}
+
+              <form class="inline-form" method="post" action="/admin/users/{{ u.id }}/revoke-sessions">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}">
+                <button class="btn btn-sm" type="submit">Sign out all</button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="card">
+  <div class="card-header">
+    <h2>Active sessions ({{ sessions | length }})</h2>
+  </div>
+  {% if sessions %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>User</th>
+          <th>Scope</th>
+          <th>IP</th>
+          <th>Device</th>
+          <th>Started</th>
+          <th>Expires</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in sessions %}
+        <tr>
+          <td class="nowrap">
+            <strong>{{ s.display_name }}</strong>
+            {% if s.is_current %}<span class="badge badge-lan">Current</span>{% endif %}
+            <div class="muted mono">{{ s.username }}</div>
+          </td>
+          <td>
+            <span class="badge {% if s.scope == 'lan' %}badge-lan{% else %}badge-ext{% endif %}">
+              {{ s.scope }}
+            </span>
+          </td>
+          <td class="mono nowrap">{{ s.created_ip or "-" }}</td>
+          <td class="small" title="{{ s.user_agent or '' }}">{{ s.ua_short }}</td>
+          <td class="mono nowrap">{{ s.created_fmt }} <span class="muted">({{ s.age_fmt }})</span></td>
+          <td class="mono nowrap">{{ s.expires_fmt }}</td>
+          <td>
+            <form class="inline-form" method="post" action="/admin/sessions/{{ s.id }}/revoke">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}">
+              <button class="btn btn-sm btn-danger" type="submit">Revoke</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted small" style="margin-bottom: 0;">No active sessions recorded.</p>
+  {% endif %}
+</section>
+
+<section class="card" id="activity">
+  <div class="card-header">
+    <h2>Activity log ({{ events | length }})</h2>
+    <div class="pill-nav">
+      {% for key, label in log_filters %}
+      <a
+        class="btn btn-sm {% if log_filter == key %}active{% endif %}"
+        href="/admin?log_filter={{ key | urlencode }}&amp;log_limit={{ log_limit }}#activity"
+      >{{ label }}</a>
+      {% endfor %}
+    </div>
+  </div>
+  <div class="pill-nav" style="margin: 8px 0 12px;">
+    <span class="muted small">Show:</span>
+    {% for lim in log_limits %}
+    <a
+      class="btn btn-sm {% if log_limit == lim %}active{% endif %}"
+      href="/admin?log_filter={{ log_filter | urlencode }}&amp;log_limit={{ lim }}#activity"
+    >{{ lim }}</a>
+    {% endfor %}
+  </div>
+  {% if events %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Time</th>
+          <th>Actor</th>
+          <th>Source</th>
+          <th>Action</th>
+          <th>Target</th>
+          <th>Detail</th>
+          <th>IP</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for ev in events %}
+        <tr>
+          <td class="mono nowrap">{{ ev.ts_fmt }}</td>
+          <td class="nowrap">{{ ev.actor }}</td>
+          <td>
+            <span class="badge {% if ev.source == 'lan' %}badge-lan{% elif ev.source == 'ext' %}badge-ext{% else %}badge-muted{% endif %}">
+              {{ ev.source }}
+            </span>
+          </td>
+          <td class="mono nowrap">{{ ev.action }}</td>
+          <td class="small">{{ ev.target or "-" }}</td>
+          <td class="small muted">{{ ev.detail or "-" }}</td>
+          <td class="mono nowrap">{{ ev.client_ip or "-" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted small" style="margin-bottom: 0;">No events match the selected filter.</p>
+  {% endif %}
+</section>
+{% endblock %}
