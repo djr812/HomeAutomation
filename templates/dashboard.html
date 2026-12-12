@@ -1,56 +1,137 @@
 {% extends "base.html" %}
 {% block title %}{{ app_name or "HA" }} — Dashboard{% endblock %}
+{% block main_class %}container dash-container{% endblock %}
 
 {% block content %}
-<section class="card">
-  <div class="card-header">
-    <h1>Welcome, {{ user.display_name }}</h1>
-    <span class="badge {% if scope == 'lan' %}badge-lan{% else %}badge-ext{% endif %}">
-      {{ "LAN Session" if scope == "lan" else "Remote Session" }}
-    </span>
+<div class="dash-root" data-scope="{{ scope }}" data-username="{{ user.username }}">
+
+  <section class="dash-toolbar" aria-label="Connection and sync status">
+    <div class="dash-toolbar-status">
+      <span id="ws-status-pill" class="ha-pill ha-pill-connecting" role="status" aria-live="polite">
+        <span id="ws-status-dot" class="ha-dot" aria-hidden="true"></span>
+        <span id="ws-status-text">Connecting…</span>
+      </span>
+      <span id="mock-badge" class="ha-pill ha-pill-warn" hidden>Mock mode</span>
+      <span id="darts-mute-badge" class="ha-pill ha-pill-accent" hidden>Darts · Lightning muted</span>
+    </div>
+
+    <div class="dash-toolbar-actions">
+      <span id="last-updated" class="muted small">Waiting for snapshot…</span>
+      <button id="btn-refresh-all" class="ha-btn ha-btn-ghost" type="button" aria-label="Refresh all devices">
+        <svg class="ha-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+          <polyline points="21 3 21 9 15 9"/>
+        </svg>
+        <span>Refresh</span>
+      </button>
+    </div>
+  </section>
+
+  <section id="startup-errors" class="ha-alert ha-alert-warn" role="alert" hidden></section>
+
+  <section id="card-scenes" class="card dash-card dash-scenes-card" aria-labelledby="heading-scenes">
+    <div class="dash-card-head">
+      <div class="dash-card-title">
+        <h1 id="heading-scenes">Scenes</h1>
+      </div>
+      <div class="dash-card-meta">
+        <span id="scenes-summary-badge" class="ha-pill ha-pill-muted">Loading…</span>
+      </div>
+    </div>
+    <div id="scenes-body" class="dash-card-body">
+      <div class="dash-skel-row" aria-hidden="true">
+        <span class="ha-skel ha-skel-pill"></span>
+        <span class="ha-skel ha-skel-pill"></span>
+        <span class="ha-skel ha-skel-pill"></span>
+        <span class="ha-skel ha-skel-pill"></span>
+      </div>
+      <p class="muted small dash-loading-note">Loading scenes…</p>
+    </div>
+  </section>
+
+  <div class="dash-grid">
+    <article id="card-bar-lights" class="card dash-card" aria-labelledby="heading-bar-lights">
+      <div class="dash-card-head">
+        <div class="dash-card-title">
+          <h2 id="heading-bar-lights">Bar Downlights</h2>
+        </div>
+        <div class="dash-card-meta">
+          <span id="bar-summary-badge" class="ha-pill ha-pill-muted">
+            {% if bulb_count is defined %}{{ bulb_count }} bulbs{% else %}Loading…{% endif %}
+          </span>
+          <button id="btn-refresh-bar" class="ha-btn ha-btn-ghost ha-btn-icon" type="button" aria-label="Refresh Bar Downlights" title="Refresh Bar Downlights">
+            <svg class="ha-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+              <polyline points="21 3 21 9 15 9"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div id="bar-lights-body" class="dash-card-body">
+        <span class="ha-skel ha-skel-bar" aria-hidden="true"></span>
+        <span class="ha-skel ha-skel-bar short" aria-hidden="true"></span>
+        <p class="muted small dash-loading-note">Loading bar downlights…</p>
+      </div>
+
+      <div id="lightning-section" class="dash-subpanel" aria-label="Lightning Chaser">
+        <div id="lightning-body">
+          <p class="muted small dash-loading-note">Loading lightning chaser…</p>
+        </div>
+      </div>
+    </article>
+
+    <article id="card-aircon" class="card dash-card" aria-labelledby="heading-aircon">
+      <div class="dash-card-head">
+        <div class="dash-card-title">
+          <h2 id="heading-aircon">{{ ac_name | default("Living/Media Room A/C", true) }}</h2>
+        </div>
+        <div class="dash-card-meta">
+          <span id="aircon-summary-badge" class="ha-pill ha-pill-muted">Loading…</span>
+          <button id="btn-refresh-aircon" class="ha-btn ha-btn-ghost ha-btn-icon" type="button" aria-label="Refresh Living/Media Room A/C" title="Refresh Living/Media Room A/C">
+            <svg class="ha-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+              <polyline points="21 3 21 9 15 9"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div id="aircon-body" class="dash-card-body">
+        <span class="ha-skel ha-skel-bar" aria-hidden="true"></span>
+        <span class="ha-skel ha-skel-bar short" aria-hidden="true"></span>
+        <p class="muted small dash-loading-note">Loading Living/Media Room A/C…</p>
+      </div>
+    </article>
+
+    <article id="card-plugs" class="card dash-card dash-span-full" aria-labelledby="heading-plugs">
+      <div class="dash-card-head">
+        <div class="dash-card-title">
+          <h2 id="heading-plugs">Smart Plugs</h2>
+        </div>
+        <div class="dash-card-meta">
+          <span id="plugs-power-badge" class="ha-pill ha-pill-muted">0.0 W</span>
+          <span id="plugs-summary-badge" class="ha-pill ha-pill-muted">
+            {% if active_plug_count is defined %}{{ active_plug_count }} active{% else %}Loading…{% endif %}
+          </span>
+        </div>
+      </div>
+
+      <div id="plugs-body" class="dash-card-body">
+        <div class="dash-skel-row" aria-hidden="true">
+          <span class="ha-skel ha-skel-card"></span>
+          <span class="ha-skel ha-skel-card"></span>
+        </div>
+        <p class="muted small dash-loading-note">Loading smart plugs…</p>
+      </div>
+    </article>
   </div>
-  <p class="muted small" style="margin-bottom: 0;">
-    Signed in as <strong>{{ user.username }}</strong> ({{ user.role }})
-    {% if client_ip %} &middot; Client IP: <code>{{ client_ip }}</code>{% endif %}
-    {% if user.is_local_only %} &middot; Restricted to home network{% endif %}
-  </p>
-  {% if user.role == "admin" and not admin_enabled %}
-  <p class="muted small" style="margin: 10px 0 0;">
-    Admin user management and the activity log will unlock here in Phase 3C.
-  </p>
-  {% endif %}
-</section>
 
-<section class="grid">
-  <article class="card">
-    <div class="card-header">
-      <h2>{{ ac_name | default("Living/Media Room A/C", true) }}</h2>
-      <span class="badge badge-warn">Phase 3D</span>
-    </div>
-    <p class="muted small" style="margin-bottom: 0;">
-      ECHONET Lite mode, setpoint, fan, and vane controls connect in Phase 3D.
-    </p>
-  </article>
+</div>
 
-  <article class="card">
-    <div class="card-header">
-      <h2>Bar Downlights</h2>
-      <span class="badge badge-warn">Phase 3D</span>
-    </div>
-    <p class="muted small" style="margin-bottom: 0;">
-      {{ bulb_count | default(0) }} mapped downlights and lightning chaser connect in Phase 3D.
-    </p>
-  </article>
+<div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="false"></div>
+{% endblock %}
 
-  <article class="card">
-    <div class="card-header">
-      <h2>Smart Plugs</h2>
-      <span class="badge badge-warn">Phase 3D</span>
-    </div>
-    <p class="muted small" style="margin-bottom: 0;">
-      {{ active_plug_count | default(0) }} active ({{ spare_plug_count | default(0) }} spares) —
-      toggles and power metering connect in Phase 3D.
-    </p>
-  </article>
-</section>
+{% block scripts %}
+<script type="module" src="/static/js/app.js?v=5"></script>
 {% endblock %}
