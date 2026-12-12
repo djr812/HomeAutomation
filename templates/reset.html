@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Choose new password — {{ app_name or "HA" }}{% endblock %}
+{% block topbar %}{% endblock %}
+{% block main_class %}auth-wrap{% endblock %}
+
+{% block content %}
+<section class="card">
+  <div class="card-header">
+    <h1>New password</h1>
+    <span class="badge {% if scope == 'lan' %}badge-lan{% else %}badge-ext{% endif %}">
+      {{ "LAN" if scope == "lan" else "Remote" }}
+    </span>
+  </div>
+
+  {% if error %}
+  <div class="alert alert-error" role="alert">{{ error }}</div>
+  {% endif %}
+
+  {% if token_valid %}
+  <p class="muted small">
+    Choose a password of at least {{ min_password_length or 10 }} characters.
+    Saving it signs out all existing sessions for this account.
+  </p>
+
+  <form method="post" action="/reset">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}">
+    <input type="hidden" name="token" value="{{ token or '' }}">
+
+    <div class="form-group">
+      <label for="password">New password</label>
+      <input
+        id="password"
+        name="password"
+        type="password"
+        minlength="{{ min_password_length or 10 }}"
+        autocomplete="new-password"
+        required
+        autofocus
+      >
+    </div>
+
+    <div class="form-group">
+      <label for="confirm_password">Confirm new password</label>
+      <input
+        id="confirm_password"
+        name="confirm_password"
+        type="password"
+        minlength="{{ min_password_length or 10 }}"
+        autocomplete="new-password"
+        required
+      >
+    </div>
+
+    <button class="btn btn-primary btn-block" type="submit">Update password</button>
+  </form>
+  {% else %}
+  {% if not error %}
+  <div class="alert alert-error" role="alert">
+    This password-reset link is invalid or has expired.
+  </div>
+  {% endif %}
+  <a class="btn btn-primary btn-block" href="/forgot" style="margin-top: 8px;">
+    Request a new link
+  </a>
+  {% endif %}
+
+  <div class="form-footer">
+    <a href="/login">Back to sign in</a>
+  </div>
+</section>
+{% endblock %}

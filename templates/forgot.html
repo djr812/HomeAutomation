@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}Reset password — {{ app_name or "HA" }}{% endblock %}
+{% block topbar %}{% endblock %}
+{% block main_class %}auth-wrap{% endblock %}
+
+{% block content %}
+<section class="card">
+  <div class="card-header">
+    <h1>Forgot password</h1>
+    <span class="badge {% if scope == 'lan' %}badge-lan{% else %}badge-ext{% endif %}">
+      {{ "LAN" if scope == "lan" else "Remote" }}
+    </span>
+  </div>
+  <p class="muted small">
+    Enter your username or email address. If a matching account has an email on file,
+    a single-use reset link will be sent.
+  </p>
+
+  {% if error %}
+  <div class="alert alert-error" role="alert">{{ error }}</div>
+  {% endif %}
+  {% if message %}
+  <div class="alert alert-ok" role="status">{{ message }}</div>
+  {% endif %}
+
+  {% if smtp_configured %}
+  <form method="post" action="/forgot">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}">
+
+    <div class="form-group">
+      <label for="identifier">Username or email</label>
+      <input
+        id="identifier"
+        name="identifier"
+        type="text"
+        value="{{ identifier or '' }}"
+        autocomplete="username"
+        autocapitalize="none"
+        spellcheck="false"
+        required
+        autofocus
+      >
+    </div>
+
+    <button class="btn btn-primary btn-block" type="submit">Send reset link</button>
+  </form>
+  {% else %}
+  <div class="alert alert-info" role="status">
+    Email delivery is not configured on this server. Ask an admin to reset your password
+    from the Admin page or via <code>python auth.py reset-password &lt;username&gt;</code>.
+  </div>
+  {% endif %}
+
+  <div class="form-footer">
+    <a href="/login">Back to sign in</a>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}{{ app_name or "HA" }} — Dashboard{% endblock %}
+
+{% block content %}
+<section class="card">
+  <div class="card-header">
+    <h1>Welcome, {{ user.display_name }}</h1>
+    <span class="badge {% if scope == 'lan' %}badge-lan{% else %}badge-ext{% endif %}">
+      {{ "LAN Session" if scope == "lan" else "Remote Session" }}
+    </span>
+  </div>
+  <p class="muted small" style="margin-bottom: 0;">
+    Signed in as <strong>{{ user.username }}</strong> ({{ user.role }})
+    {% if client_ip %} &middot; Client IP: <code>{{ client_ip }}</code>{% endif %}
+    {% if user.is_local_only %} &middot; Restricted to home network{% endif %}
+  </p>
+  {% if user.role == "admin" and not admin_enabled %}
+  <p class="muted small" style="margin: 10px 0 0;">
+    Admin user management and the activity log will unlock here in Phase 3C.
+  </p>
+  {% endif %}
+</section>
+
+<section class="grid">
+  <article class="card">
+    <div class="card-header">
+      <h2>{{ ac_name | default("Living/Media Room A/C", true) }}</h2>
+      <span class="badge badge-warn">Phase 3D</span>
+    </div>
+    <p class="muted small" style="margin-bottom: 0;">
+      ECHONET Lite mode, setpoint, fan, and vane controls connect in Phase 3D.
+    </p>
+  </article>
+
+  <article class="card">
+    <div class="card-header">
+      <h2>Bar Downlights</h2>
+      <span class="badge badge-warn">Phase 3D</span>
+    </div>
+    <p class="muted small" style="margin-bottom: 0;">
+      {{ bulb_count | default(0) }} mapped downlights and lightning chaser connect in Phase 3D.
+    </p>
+  </article>
+
+  <article class="card">
+    <div class="card-header">
+      <h2>Smart Plugs</h2>
+      <span class="badge badge-warn">Phase 3D</span>
+    </div>
+    <p class="muted small" style="margin-bottom: 0;">
+      {{ active_plug_count | default(0) }} active ({{ spare_plug_count | default(0) }} spares) —
+      toggles and power metering connect in Phase 3D.
+    </p>
+  </article>
+</section>
+{% endblock %}

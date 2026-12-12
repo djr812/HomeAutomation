@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}Sign in — {{ app_name or "HA" }}{% endblock %}
+{% block topbar %}{% endblock %}
+{% block main_class %}auth-wrap{% endblock %}
+
+{% block content %}
+<section class="card">
+  <div class="card-header">
+    <h1>{{ app_name or "HA" }}</h1>
+    <span class="badge {% if scope == 'lan' %}badge-lan{% else %}badge-ext{% endif %}">
+      {{ "LAN" if scope == "lan" else "Remote" }}
+    </span>
+  </div>
+  <p class="muted small">Sign in to control home devices.</p>
+
+  {% if error %}
+  <div class="alert alert-error" role="alert">{{ error }}</div>
+  {% endif %}
+  {% if message %}
+  <div class="alert alert-ok" role="status">{{ message }}</div>
+  {% endif %}
+
+  <form method="post" action="/login">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}">
+    <input type="hidden" name="next" value="{{ next_url or '/' }}">
+
+    <div class="form-group">
+      <label for="username">Username</label>
+      <input
+        id="username"
+        name="username"
+        type="text"
+        value="{{ username or '' }}"
+        autocomplete="username"
+        autocapitalize="none"
+        spellcheck="false"
+        required
+        autofocus
+      >
+    </div>
+
+    <div class="form-group">
+      <label for="password">Password</label>
+      <input
+        id="password"
+        name="password"
+        type="password"
+        autocomplete="current-password"
+        required
+      >
+    </div>
+
+    <button class="btn btn-primary btn-block" type="submit">Sign in</button>
+  </form>
+
+  <div class="form-footer">
+    <a href="/forgot">Forgot password?</a>
+  </div>
+
+  {% if allow_local %}
+  <div class="divider"><span>Bar tablet on LAN</span></div>
+  <form method="post" action="/login/local">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}">
+    <input type="hidden" name="next" value="{{ next_url or '/' }}">
+    <button class="btn btn-local btn-block" type="submit">Continue as Local</button>
+  </form>
+  <p class="muted small center" style="margin: 8px 0 0;">
+    Passwordless access — available only on your home network.
+  </p>
+  {% endif %}
+</section>
+{% endblock %}

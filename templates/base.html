@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1220">
+  <title>{% block title %}{{ app_name or "HA" }}{% endblock %}</title>
+  <link rel="stylesheet" href="/static/style.css?v=1">
+</head>
+<body>
+  {% block topbar %}
+  {% if user %}
+  <header class="topbar">
+    <div class="topbar-left">
+      <a class="brand" href="/">{{ app_name or "HA" }}</a>
+      <span class="badge {% if scope == 'lan' %}badge-lan{% else %}badge-ext{% endif %}">
+        {{ "LAN" if scope == "lan" else "EXT" }}
+      </span>
+    </div>
+    <div class="topbar-right">
+      <span class="muted small">{{ user.display_name }}</span>
+      {% if user.role == "admin" and admin_enabled %}
+      <a class="btn btn-sm" href="/admin">Admin</a>
+      {% endif %}
+      <form class="inline-form" method="post" action="/logout">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}">
+        <button class="btn btn-sm" type="submit">Sign out</button>
+      </form>
+    </div>
+  </header>
+  {% endif %}
+  {% endblock %}
+
+  <main class="{% block main_class %}container{% endblock %}">
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>
