@@ -25,6 +25,14 @@ LOG_FILTERS: tuple[tuple[str, str], ...] = (
     ("user.", "Users"),
     ("session.", "Sessions"),
     ("admin.", "Admin"),
+    ("bar.", "Bar Lights"),
+    ("plug.", "Plugs"),
+    ("ac.", "A/C"),
+    ("scene.", "Scenes"),
+    ("lightning.", "Lightning"),
+    ("hook.", "Webhooks"),
+    ("ws.", "WebSocket"),
+    ("system.", "System"),
 )
 ALLOWED_FILTER_KEYS = {key for key, _ in LOG_FILTERS}
 LOG_LIMITS: tuple[int, ...] = (25, 50, 100, 200)

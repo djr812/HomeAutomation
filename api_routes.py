@@ -1,0 +1,826 @@
+"""Authenticated, CSRF-protected /api JSON router for HA devices, scenes, and effects."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import math
+from typing import Any, Callable
+
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
+
+from auth import AuthDB
+from drivers.manager import HardwareManager
+from effects import LightningChaser
+from scenes import SceneEngine
+
+MAX_BODY_BYTES = 16_384
+
+
+def build_full_state(
+    hw: HardwareManager,
+    chaser: LightningChaser,
+    scenes: SceneEngine,
+) -> dict[str, Any]:
+    """Assemble the sanitized state snapshot shared by GET /api/state and /ws."""
+    return {
+        **hw.get_state(),
+        "lightning": chaser.get_state(),
+        "scenes": scenes.get_state(),
+    }
+
+
+def _err(message: str, status_code: int, **extra: Any) -> JSONResponse:
+    return JSONResponse({"ok": False, "error": message, **extra}, status_code=status_code)
+
+
+def _fmt_detail(pairs: dict[str, Any]) -> str:
+    parts: list[str] = []
+    for key, val in pairs.items():
+        if val is None or val == "":
+            continue
+        if isinstance(val, list):
+            text = ",".join(str(v) for v in val)
+        else:
+            text = str(val)
+        parts.append(f"{key}={text}")
+    joined = " ".join(parts)
+    return joined if len(joined) <= 220 else f"{joined[:217]}..."
+
+
+async def _read_json(
+    request: Request,
+    *,
+    allowed: set[str],
+    allow_empty: bool = False,
+) -> dict[str, Any]:
+    raw = await request.body()
+    if len(raw) > MAX_BODY_BYTES:
+        raise ValueError("Request body is too large.")
+    if not raw.strip():
+        if allow_empty:
+            return {}
+        raise ValueError("JSON request body is required.")
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError("Invalid JSON request body.") from exc
+    if not isinstance(data, dict):
+        raise ValueError("JSON body must be an object.")
+    unknown = sorted(set(data.keys()) - allowed)
+    if unknown:
+        raise ValueError(f"Unknown field(s): {', '.join(unknown)}.")
+    return data
+
+
+def _req_bool(data: dict[str, Any], key: str) -> bool:
+    if key not in data or not isinstance(data[key], bool):
+        raise ValueError(f"'{key}' is required and must be a boolean.")
+    return data[key]
+
+
+def _opt_bool(data: dict[str, Any], key: str, default: bool | None = None) -> bool | None:
+    if key not in data or data[key] is None:
+        return default
+    if not isinstance(data[key], bool):
+        raise ValueError(f"'{key}' must be a boolean.")
+    return data[key]
+
+
+def _req_int(data: dict[str, Any], key: str) -> int:
+    val = data.get(key)
+    if isinstance(val, bool) or not isinstance(val, int):
+        raise ValueError(f"'{key}' is required and must be an integer.")
+    return val
+
+
+def _opt_int(data: dict[str, Any], key: str) -> int | None:
+    if key not in data or data[key] is None:
+        return None
+    val = data[key]
+    if isinstance(val, bool) or not isinstance(val, int):
+        raise ValueError(f"'{key}' must be an integer.")
+    return val
+
+
+def _opt_num(data: dict[str, Any], key: str) -> int | float | None:
+    if key not in data or data[key] is None:
+        return None
+    val = data[key]
+    if isinstance(val, bool) or not isinstance(val, (int, float)):
+        raise ValueError(f"'{key}' must be a number.")
+    if math.isnan(val) or math.isinf(val):
+        raise ValueError(f"'{key}' must be finite.")
+    return val
+
+
+def _opt_str(data: dict[str, Any], key: str) -> str | None:
+    if key not in data or data[key] is None:
+        return None
+    val = data[key]
+    if not isinstance(val, str):
+        raise ValueError(f"'{key}' must be a string.")
+    return val
+
+
+def _req_str(data: dict[str, Any], key: str) -> str:
+    val = _opt_str(data, key)
+    if val is None or not val.strip():
+        raise ValueError(f"'{key}' is required and must be a non-empty string.")
+    return val.strip()
+
+
+def _opt_slots(data: dict[str, Any], valid_slots: list[int]) -> list[int] | None:
+    if "slots" not in data or data["slots"] is None:
+        return None
+    raw = data["slots"]
+    if not isinstance(raw, list) or not raw:
+        raise ValueError("'slots' must be a non-empty list of bulb slot numbers.")
+    parsed: list[int] = []
+    for item in raw:
+        if isinstance(item, bool) or not isinstance(item, int):
+            raise ValueError("'slots' entries must be integers.")
+        parsed.append(item)
+    valid_set = set(valid_slots)
+    unknown = [s for s in parsed if s not in valid_set]
+    if unknown:
+        raise ValueError(f"Unknown bar light slot(s): {unknown}.")
+    return parsed
+
+
+def build_api_router(
+    *,
+    scope: str,
+    db: AuthDB,
+    hw: HardwareManager,
+    chaser: LightningChaser,
+    scenes: SceneEngine,
+    current_user: Callable[[Request], dict[str, Any] | None],
+    client_ip: Callable[[Request], str],
+    check_csrf: Callable[[Request, str], bool],
+) -> APIRouter:
+    """Create the scoped /api APIRouter bound to app.py's shared helpers."""
+    router = APIRouter(prefix="/api")
+
+    def _require_auth(request: Request) -> tuple[dict[str, Any] | None, JSONResponse | None]:
+        user = current_user(request)
+        if not user:
+            return None, _err("Authentication required.", 401)
+        return user, None
+
+    def _require_write(request: Request) -> tuple[dict[str, Any] | None, JSONResponse | None]:
+        user, err = _require_auth(request)
+        if err is not None:
+            return None, err
+        token = request.headers.get("x-csrf-token", "")
+        if not check_csrf(request, token):
+            return None, _err("Invalid or expired CSRF token. Refresh the page and try again.", 403)
+        return user, None
+
+    def _audit(
+        user: dict[str, Any],
+        request: Request,
+        action: str,
+        target: str | None = None,
+        detail: str | None = None,
+    ) -> None:
+        db.log_event(
+            user["username"],
+            scope,
+            action,
+            target=target,
+            detail=detail or None,
+            client_ip=client_ip(request),
+        )
+
+    def _user_summary(user: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "username": user["username"],
+            "display_name": user["display_name"],
+            "role": user["role"],
+            "is_local_only": bool(user["is_local_only"]),
+        }
+
+    def _bar_response(errs: dict[int, str], cancelled_sweep: bool = False) -> JSONResponse:
+        str_errs = {str(k): v for k, v in errs.items()}
+        payload: dict[str, Any] = {
+            "ok": not str_errs,
+            "errors": str_errs,
+            "cancelled_sweep": cancelled_sweep,
+            "bar_lights": hw.bar_lights.get_state(),
+        }
+        if str_errs:
+            payload["error"] = f"{len(str_errs)} bulb(s) failed to respond."
+            return JSONResponse(payload, status_code=502)
+        return JSONResponse(payload)
+
+    # --- Combined state & refresh ---
+
+    @router.get("/state")
+    async def api_state(request: Request):
+        user, err = _require_auth(request)
+        if err is not None:
+            return err
+        assert user is not None
+        return {
+            "ok": True,
+            "scope": scope,
+            "user": _user_summary(user),
+            **build_full_state(hw, chaser, scenes),
+        }
+
+    @router.post("/refresh")
+    async def api_refresh(request: Request):
+        user, err = _require_write(request)
+        if err is not None:
+            return err
+        assert user is not None
+        try:
+            data = await _read_json(request, allowed={"force_reconnect"}, allow_empty=True)
+            force_reconnect = bool(_opt_bool(data, "force_reconnect", default=False))
+            await hw.refresh_all(force_reconnect=force_reconnect)
+        except ValueError as exc:
+            return _err(str(exc), 400)
+        except RuntimeError as exc:
+            return _err(str(exc), 503)
+        _audit(user, request, "system.refresh", target="all", detail=_fmt_detail({"force": force_reconnect}))
+        return {"ok": True, **build_full_state(hw, chaser, scenes)}
+
+    # --- Bar downlights ---
+
+    @router.get("/bar-lights")
+    async def api_bar_get(request: Request):
+        _, err = _require_auth(request)
+        if err is not None:
+            return err
+        return {"ok": True, "bar_lights": hw.bar_lights.get_state()}
+
+    @router.post("/bar-lights/power")
+    async def api_bar_power(request: Request):
+        user, err = _require_write(request)
+        if err is not None:
+            return err
+        assert user is not None
+        try:
+            data = await _read_json(request, allowed={"on", "slots"})
+            on = _req_bool(data, "on")
+            slots = _opt_slots(data, hw.bar_lights.slot_numbers)
+            cancelled = await asyncio.to_thread(chaser.cancel, wait=True, timeout=5.0)
+            errs = await asyncio.to_thread(hw.bar_lights.set_power, on, slots)
+        except ValueError as exc:
+            return _err(str(exc), 400)
+        except RuntimeError as exc:
+            return _err(str(exc), 503)
+        scenes.clear_active_scene(clear_darts=(slots is None and not on))
+        target = "all" if slots is None else ",".join(str(s) for s in slots)
+        _audit(user, request, "bar.power", target=target, detail=_fmt_detail({"on": on, "err_count": len(errs) or None}))
+        return _bar_response(errs, cancelled_sweep=cancelled)
+
+    @router.post("/bar-lights/white")
+    async def api_bar_white(request: Request):
+        user, err = _require_write(request)
+        if err is not None:
+            return err
+        assert user is not None
+        try:
+            data = await _read_json(request, allowed={"brightness", "colour_temp", "slots", "turn_on"})
+            brightness = _req_int(data, "brightness")
+            colour_temp = _req_int(data, "colour_temp")
+            slots = _opt_slots(data, hw.bar_lights.slot_numbers)
+            turn_on = bool(_opt_bool(data, "turn_on", default=True))
+            cancelled = await asyncio.to_thread(chaser.cancel, wait=True, timeout=5.0)
+            errs = await asyncio.to_thread(
+                hw.bar_lights.set_white, brightness, colour_temp, slots=slots, turn_on=turn_on
+            )
+        except ValueError as exc:
+            return _err(str(exc), 400)
+        except RuntimeError as exc:
+            return _err(str(exc), 503)
+        scenes.clear_active_scene(clear_darts=False)
+        target = "all" if slots is None else ",".join(str(s) for s in slots)
+        _audit(
+            user,
+            request,
+            "bar.white",
+            target=target,
+            detail=_fmt_detail({"bri": brightness, "ct": colour_temp, "err_count": len(errs) or None}),
+        )
+        return _bar_response(errs, cancelled_sweep=cancelled)
+
+    @router.post("/bar-lights/colour")
+    async def api_bar_colour(request: Request):
+        user, err = _require_write(request)
+        if err is not None:
+            return err
+        assert user is not None
+        try:
+            data = await _read_json(request, allowed={"hue", "sat", "val", "slots", "turn_on"})
+            hue = _req_int(data, "hue")
+            sat = _req_int(data, "sat")
+            val = _req_int(data, "val")
+            slots = _opt_slots(data, hw.bar_lights.slot_numbers)
+            turn_on = bool(_opt_bool(data, "turn_on", default=True))
+            cancelled = await asyncio.to_thread(chaser.cancel, wait=True, timeout=5.0)
+            errs = await asyncio.to_thread(
+                hw.bar_lights.set_colour, hue, sat, val, slots=slots, turn_on=turn_on
+            )
+        except ValueError as exc:
+            return _err(str(exc), 400)
+        except RuntimeError as exc:
+            return _err(str(exc), 503)
+        scenes.clear_active_scene(clear_darts=False)
+        target = "all" if slots is None else ",".join(str(s) for s in slots)
+        _audit(
+            user,
+            request,
+            "bar.colour",
+            target=target,
+            detail=_fmt_detail({"h": hue, "s": sat, "v": val, "err_count": len(errs) or None}),
+        )
+        return _bar_response(errs, cancelled_sweep=cancelled)
+
+    @router.post("/bar-lights/brightness")
+    async def api_bar_brightness(request: Request):
+        user, err = _require_write(request)
+        if err is not None:
+            return err
+        assert user is not None
+        try:
+            data = await _read_json(request, allowed={"brightness", "slots"})
+            brightness = _req_int(data, "brightness")
+            slots = _opt_slots(data, hw.bar_lights.slot_numbers)
+            cancelled = await asyncio.to_thread(chaser.cancel, wait=True, timeout=5.0)
+            errs = await asyncio.to_thread(hw.bar_lights.set_brightness, brightness, slots=slots)
+        except ValueError as exc:
+            return _err(str(exc), 400)
+        except RuntimeError as exc:
+            return _err(str(exc), 503)
+        scenes.clear_active_scene(clear_darts=False)
+        target = "all" if slots is None else ",".join(str(s) for s in slots)
+        _audit(
+            user,
+            request,
+            "bar.brightness",
+            target=target,
+            detail=_fmt_detail({"bri": brightness, "err_count": len(errs) or None}),
+        )
+        return _bar_response(errs, cancelled_sweep=cancelled)
+
+    @router.post("/bar-lights/refresh")
+    async def api_bar_refresh(request: Request):
+        _, err = _require_write(request)
+        if err is not None:
+            return err
+        try:
+            data = await _read_json(request, allowed={"force_reconnect"}, allow_empty=True)
+            force_reconnect = bool(_opt_bool(data, "force_reconnect", default=False))
+            state = await asyncio.to_thread(hw.bar_lights.refresh_all, force_reconnect)
+        except ValueError as exc:
+            return _err(str(exc), 400)
+        except RuntimeError as exc:
+            return _err(str(exc), 503)
+        return {"ok": True, "bar_lights": state}
+
+    # --- Smart plugs (static paths first before {slug}) ---
+
+    @router.get("/plugs")
+    async def api_plugs_get(request: Request):
+        _, err = _require_auth(request)
+        if err is not None:
+            return err
+        return {"ok": True, "plugs": hw.plugs.get_state()}
+
+    @router.post("/plugs/all-off")
+    async def api_plugs_all_off(request: Request):
+        user, err = _require_write(request)
+        if err is not None:
+            return err
+        assert user is not None
+        try:
+            res = await asyncio.to_thread(hw.plugs.all_off)
+        except RuntimeError as exc:
+            return _err(str(exc), 503)
+        ok = not res["errors"]
+        _audit(
+            user,
+            request,
+            "plug.all_off",
+            target="all",
+            detail=_fmt_detail(
+                {
+                    "updated": res["updated"] or None,
+                    "skipped": res["skipped_locked"] or None,
+                    "err_count": len(res["errors"]) or None,
+                }
+            ),
+        )
+        body = {"ok": ok, **res, "plugs": hw.plugs.get_state()}
+        if not ok:
+            body["error"] = f"{len(res['errors'])} plug(s) failed to turn off."
+            return JSONResponse(body, status_code=502)
+        return body
+
+    @router.post("/plugs/groups/{group}/power")
+    async def api_plug_group_power(request: Request, group: str):
+        user, err = _require_write(request)
+        if err is not None:
+            return err
+        assert user is not None
+        clean_group = group.strip()
+        if clean_group not in hw.plugs.get_state()["groups"]:
+            return _err(f"Unknown plug group: {group!r}.", 404)
+        try:
+            data = await _read_json(request, allowed={"on"})
+            on = _req_bool(data, "on")
+            res = await asyncio.to_thread(hw.plugs.set_group_power, clean_group, on)
+        except ValueError as exc:
+            return _err(str(exc), 400)
+        except RuntimeError as exc:
+            return _err(str(exc), 503)
+        ok = not res["errors"]
+        _audit(
+            user,
+            request,
+            "plug.group_power",
+            target=clean_group,
+            detail=_fmt_detail(
+                {
+                    "on": on,
+                    "skipped": res["skipped_locked"] or None,
+                    "err_count": len(res["errors"]) or None,
+                }
+            ),
+        )
+        body = {"ok": ok, "group": clean_group, **res, "plugs": hw.plugs.get_state()}
+        if not ok:
+            body["error"] = f"{len(res['errors'])} plug(s) failed to respond."
+            return JSONResponse(body, status_code=502)
+        return body
+
+    @router.post("/plugs/{slug}/power")
+    async def api_plug_power(request: Request, slug: str):
+        user, err = _require_write(request)
+        if err is not None:
+            return err
+        assert user is not None
+        clean = slug.strip()
+        if clean not in hw.plugs.slugs:
+            return _err(f"Unknown or disabled plug: {slug!r}.", 404)
+        try:
+            data = await _read_json(request, allowed={"on"})
+            on = _req_bool(data, "on")
+            hw_err = await asyncio.to_thread(hw.plugs.set_power, clean, on)
+        except PermissionError as exc:
+            _audit(user, request, "plug.locked_denied", target=clean, detail="action=power")
+            return _err(str(exc), 403)
+        except ValueError as exc:
+            return _err(str(exc), 400)
+        except RuntimeError as exc:
+            return _err(str(exc), 503)
+        _audit(user, request, "plug.power", target=clean, detail=_fmt_detail({"on": on, "err": hw_err}))
+        payload = {"ok": hw_err is None, "plug": hw.plugs.get_plug(clean), "plugs": hw.plugs.get_state()}
+        if hw_err:
+            return JSONResponse({**payload, "error": hw_err}, status_code=502)
+        return payload
+
+    @router.post("/plugs/{slug}/toggle")
+    async def api_plug_toggle(request: Request, slug: str):
+        user, err = _require_write(request)
+        if err is not None:
+            return err
+        assert user is not None
+        clean = slug.strip()
+        if clean not in hw.plugs.slugs:
+            return _err(f"Unknown or disabled plug: {slug!r}.", 404)
+        try:
+            target_on, hw_err = await asyncio.to_thread(hw.plugs.toggle, clean)
+        except PermissionError as exc:
+            _audit(user, request, "plug.locked_denied", target=clean, detail="action=toggle")
+            return _err(str(exc), 403)
+        except ValueError as exc:
+            return _err(str(exc), 400)
+        except RuntimeError as exc:
+            return _err(str(exc), 503)
+        _audit(user, request, "plug.toggle", target=clean, detail=_fmt_detail({"on": target_on, "err": hw_err}))
+        payload = {
+            "ok": hw_err is None,
+            "on": target_on,
+            "plug": hw.plugs.get_plug(clean),
+            "plugs": hw.plugs.get_state(),
+        }
+        if hw_err:
+            return JSONResponse({**payload, "error": hw_err}, status_code=502)
+        return payload
+
+    @router.post("/plugs/{slug}/countdown")
+    async def api_plug_countdown(request: Request, slug: str):
+        user, err = _require_write(request)
+        if err is not None:
+            return err
+        assert user is not None
+        clean = slug.strip()
+        if clean not in hw.plugs.slugs:
+            return _err(f"Unknown or disabled plug: {slug!r}.", 404)
+        try:
+            data = await _read_json(request, allowed={"seconds"})
+            seconds = _req_int(data, "seconds")
+            hw_err = await asyncio.to_thread(hw.plugs.set_countdown, clean, seconds)
+        except PermissionError as exc:
+            _audit(user, request, "plug.locked_denied", target=clean, detail="action=countdown")
+            return _err(str(exc), 403)
+        except ValueError as exc:
+            return _err(str(exc), 400)
+        except RuntimeError as exc:
+            return _err(str(exc), 503)
+        _audit(user, request, "plug.countdown", target=clean, detail=_fmt_detail({"seconds": seconds, "err": hw_err}))
+        payload = {"ok": hw_err is None, "plug": hw.plugs.get_plug(clean), "plugs": hw.plugs.get_state()}
+        if hw_err:
+            return JSONResponse({**payload, "error": hw_err}, status_code=502)
+        return payload
+
+    @router.post("/plugs/{slug}/relay-status")
+    async def api_plug_relay_status(request: Request, slug: str):
+        user, err = _require_write(request)
+        if err is not None:
+            return err
+        assert user is not None
+        clean = slug.strip()
+        if clean not in hw.plugs.slugs:
+            return _err(f"Unknown or disabled plug: {slug!r}.", 404)
+        try:
+            data = await _read_json(request, allowed={"mode"})
+            mode = _req_str(data, "mode")
+            hw_err = await asyncio.to_thread(hw.plugs.set_relay_status, clean, mode)
+        except PermissionError as exc:
+            _audit(user, request, "plug.locked_denied", target=clean, detail="action=relay_status")
+            return _err(str(exc), 403)
+        except ValueError as exc:
+            return _err(str(exc), 400)
+        except RuntimeError as exc:
+            return _err(str(exc), 503)
+        _audit(user, request, "plug.relay_status", target=clean, detail=_fmt_detail({"mode": mode, "err": hw_err}))
+        payload = {"ok": hw_err is None, "plug": hw.plugs.get_plug(clean), "plugs": hw.plugs.get_state()}
+        if hw_err:
+            return JSONResponse({**payload, "error": hw_err}, status_code=502)
+        return payload
+
+    @router.post("/plugs/{slug}/refresh")
+    async def api_plug_refresh(request: Request, slug: str):
+        _, err = _require_write(request)
+        if err is not None:
+            return err
+        clean = slug.strip()
+        if clean not in hw.plugs.slugs:
+            return _err(f"Unknown or disabled plug: {slug!r}.", 404)
+        try:
+            plug = await asyncio.to_thread(hw.plugs.refresh_one, clean)
+        except RuntimeError as exc:
+            return _err(str(exc), 503)
+        return {"ok": True, "plug": plug, "plugs": hw.plugs.get_state()}
+
+    # --- Living/Media Room A/C ---
+
+    @router.get("/aircon")
+    async def api_ac_get(request: Request):
+        _, err = _require_auth(request)
+        if err is not None:
+            return err
+        return {"ok": True, "aircon": hw.aircon.get_state()}
+
+    @router.post("/aircon")
+    async def api_ac_update(request: Request):
+        user, err = _require_write(request)
+        if err is not None:
+            return err
+        assert user is not None
+        allowed = {"power", "mode", "setpoint", "fan_speed", "power_saving", "vertical_vane", "horizontal_vane"}
+        try:
+            data = await _read_json(request, allowed=allowed)
+            kwargs: dict[str, Any] = {
+                "power": _opt_bool(data, "power"),
+                "mode": _opt_str(data, "mode"),
+                "setpoint": _opt_num(data, "setpoint"),
+                "fan_speed": _opt_str(data, "fan_speed"),
+                "power_saving": _opt_bool(data, "power_saving"),
+                "vertical_vane": _opt_str(data, "vertical_vane"),
+                "horizontal_vane": _opt_str(data, "horizontal_vane"),
+            }
+            supplied = {k: v for k, v in kwargs.items() if v is not None}
+            if not supplied:
+                raise ValueError("Provide at least one A/C setting to update.")
+            hw_err = await hw.aircon.apply_state(**supplied)
+        except ValueError as exc:
+            return _err(str(exc), 400)
+        except RuntimeError as exc:
+            return _err(str(exc), 503)
+
+        cancelled_preset: str | None = None
+        if hw_err is None and supplied.get("power") is False:
+            c_res = await scenes.cancel_ac_preset(reason="manual_off")
+            if c_res["cancelled"]:
+                cancelled_preset = c_res["preset"]
+
+        _audit(user, request, "ac.update", target="aircon", detail=_fmt_detail({**supplied, "err": hw_err}))
+        payload: dict[str, Any] = {
+            "ok": hw_err is None,
+            "cancelled_preset": cancelled_preset,
+            "aircon": hw.aircon.get_state(),
+        }
+        if cancelled_preset is not None:
+            payload["scenes"] = scenes.get_state()
+        if hw_err:
+            return JSONResponse({**payload, "error": hw_err}, status_code=502)
+        return payload
+
+    @router.post("/aircon/refresh")
+    async def api_ac_refresh(request: Request):
+        _, err = _require_write(request)
+        if err is not None:
+            return err
+        try:
+            data = await _read_json(request, allowed={"force_reconnect"}, allow_empty=True)
+            force_reconnect = bool(_opt_bool(data, "force_reconnect", default=False))
+            state = await hw.aircon.refresh(force_reconnect=force_reconnect)
+        except ValueError as exc:
+            return _err(str(exc), 400)
+        return {"ok": True, "aircon": state}
+
+    @router.post("/aircon/presets/cancel")
+    async def api_ac_preset_cancel(request: Request):
+        user, err = _require_write(request)
+        if err is not None:
+            return err
+        assert user is not None
+        res = await scenes.cancel_ac_preset(reason="cancelled")
+        if res["cancelled"]:
+            _audit(user, request, "ac.preset_cancel", target=res["preset"])
+        return {"ok": True, **res, "scenes": scenes.get_state()}
+
+    @router.post("/aircon/presets/{slug}")
+    async def api_ac_preset_start(request: Request, slug: str):
+        user, err = _require_write(request)
+        if err is not None:
+            return err
+        assert user is not None
+        clean = slug.strip().lower()
+        if clean not in {p.lower() for p in scenes.preset_slugs}:
+            return _err(f"Unknown A/C preset: {slug!r}.", 404)
+        try:
+            data = await _read_json(request, allowed={"duration_minutes"}, allow_empty=True)
+            duration = _opt_num(data, "duration_minutes")
+            res = await scenes.start_ac_preset(clean, duration_minutes=duration, source=scope)
+        except ValueError as exc:
+            return _err(str(exc), 400)
+        _audit(
+            user,
+            request,
+            "ac.preset_start",
+            target=clean,
+            detail=_fmt_detail({"minutes": duration, "scheduled": res.get("scheduled"), "err": res.get("error")}),
+        )
+        payload = {**res, "aircon": hw.aircon.get_state(), "scenes": scenes.get_state()}
+        return JSONResponse(payload, status_code=200 if res.get("ok") else 502)
+
+    # --- Scenes ---
+
+    @router.get("/scenes")
+    async def api_scenes_get(request: Request):
+        _, err = _require_auth(request)
+        if err is not None:
+            return err
+        return {"ok": True, "scenes": scenes.get_state()}
+
+    @router.post("/scenes/{slug}")
+    async def api_scene_activate(request: Request, slug: str):
+        user, err = _require_write(request)
+        if err is not None:
+            return err
+        assert user is not None
+        clean = slug.strip().lower()
+        if clean not in scenes.scene_slugs:
+            return _err(f"Unknown scene: {slug!r}.", 404)
+        try:
+            data = await _read_json(request, allowed={"include_aircon"}, allow_empty=True)
+            include_ac = bool(_opt_bool(data, "include_aircon", default=False))
+            res = await scenes.activate_scene(clean, source=scope, include_aircon=include_ac)
+        except ValueError as exc:
+            return _err(str(exc), 400)
+        _audit(
+            user,
+            request,
+            "scene.activate",
+            target=clean,
+            detail=_fmt_detail(
+                {
+                    "include_ac": include_ac if clean == "all_off" else None,
+                    "ok": res["ok"],
+                    "skipped": res["skipped_locked"] or None,
+                }
+            ),
+        )
+        payload = {**res, "scenes": scenes.get_state()}
+        if not res["ok"]:
+            payload["error"] = "Scene completed with one or more device errors."
+            return JSONResponse(payload, status_code=502)
+        return payload
+
+    # --- Lightning Chaser ---
+
+    @router.get("/lightning")
+    async def api_lightning_get(request: Request):
+        _, err = _require_auth(request)
+        if err is not None:
+            return err
+        return {"ok": True, "lightning": chaser.get_state()}
+
+    @router.post("/lightning/trigger")
+    async def api_lightning_trigger(request: Request):
+        user, err = _require_write(request)
+        if err is not None:
+            return err
+        assert user is not None
+        allowed = {"profile", "distance_km", "force", "step_ms", "reverse", "bg_v"}
+        try:
+            data = await _read_json(request, allowed=allowed, allow_empty=True)
+            profile = _opt_str(data, "profile")
+            distance_km = _opt_num(data, "distance_km")
+            force = bool(_opt_bool(data, "force", default=True))
+            step_ms = _opt_int(data, "step_ms")
+            reverse = _opt_bool(data, "reverse")
+            bg_v = _opt_int(data, "bg_v")
+            res = await asyncio.to_thread(
+                chaser.trigger,
+                profile=profile,
+                distance_km=distance_km,
+                source=f"{scope}:{user['username']}",
+                force=force,
+                step_ms_override=step_ms,
+                reverse_override=reverse,
+                bg_v_override=bg_v,
+                blocking=False,
+            )
+        except ValueError as exc:
+            return _err(str(exc), 400)
+        target = res.get("profile") or (f"{distance_km}km" if distance_km is not None else "mid")
+        _audit(
+            user,
+            request,
+            "lightning.trigger",
+            target=str(target),
+            detail=_fmt_detail({"accepted": res["accepted"], "force": force, "reason": res.get("reason")}),
+        )
+        if res["accepted"]:
+            return JSONResponse({"ok": True, **res, "lightning": chaser.get_state()}, status_code=202)
+        return JSONResponse(
+            {"ok": False, "error": f"Lightning sweep skipped: {res['reason']}.", **res, "lightning": chaser.get_state()},
+            status_code=409,
+        )
+
+    @router.post("/lightning/cancel")
+    async def api_lightning_cancel(request: Request):
+        user, err = _require_write(request)
+        if err is not None:
+            return err
+        assert user is not None
+        try:
+            data = await _read_json(request, allowed={"wait"}, allow_empty=True)
+            wait = bool(_opt_bool(data, "wait", default=True))
+            cancelled = await asyncio.to_thread(chaser.cancel, wait=wait, timeout=5.0)
+        except ValueError as exc:
+            return _err(str(exc), 400)
+        if cancelled:
+            _audit(user, request, "lightning.cancel", target="bar_lights")
+        return {"ok": True, "cancelled": cancelled, "lightning": chaser.get_state()}
+
+    @router.post("/lightning/settings")
+    async def api_lightning_settings(request: Request):
+        user, err = _require_write(request)
+        if err is not None:
+            return err
+        assert user is not None
+        setting_keys = {"enabled", "only_when_on", "mute_in_darts", "cooldown_seconds", "bg_v", "reverse"}
+        try:
+            data = await _read_json(request, allowed=setting_keys | {"darts_mode"})
+            updates = {
+                "enabled": _opt_bool(data, "enabled"),
+                "only_when_on": _opt_bool(data, "only_when_on"),
+                "mute_in_darts": _opt_bool(data, "mute_in_darts"),
+                "cooldown_seconds": _opt_int(data, "cooldown_seconds"),
+                "bg_v": _opt_int(data, "bg_v"),
+                "reverse": _opt_bool(data, "reverse"),
+            }
+            supplied = {k: v for k, v in updates.items() if v is not None}
+            darts_mode = _opt_bool(data, "darts_mode")
+            if not supplied and darts_mode is None:
+                raise ValueError("Provide at least one lightning setting to update.")
+            state = chaser.update_settings(**supplied) if supplied else chaser.get_state()
+            if darts_mode is not None:
+                state = chaser.set_darts_mode(darts_mode)
+        except ValueError as exc:
+            return _err(str(exc), 400)
+        detail = _fmt_detail({**supplied, "darts_mode": darts_mode})
+        _audit(user, request, "lightning.settings", target="bar_lights", detail=detail)
+        return {"ok": True, "lightning": state}
+
+    return router

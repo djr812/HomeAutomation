@@ -27,8 +27,13 @@ import uvicorn
 import yaml
 
 from admin_routes import build_admin_router
+from api_routes import build_api_router
 from auth import AuthDB, MIN_PASSWORD_LENGTH, is_ip_in_lan, resolve_db_path
+from drivers.manager import HardwareManager
+from effects import LightningChaser
 from mailer import send_password_reset_email, smtp_is_configured
+from scenes import SceneEngine
+from webhook_ws import build_webhook_ws_router
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 CONFIG_PATH = PROJECT_ROOT / "config.yaml"
@@ -64,6 +69,8 @@ class Settings:
     bulb_count: int
     active_plug_count: int
     spare_plug_count: int
+    webhook_token: str = ""
+    mock_hardware: bool = False
 
 
 class RateLimiter:
@@ -141,6 +148,8 @@ def load_settings() -> Settings:
         bulb_count=len(bulbs),
         active_plug_count=active_plugs,
         spare_plug_count=max(0, len(plugs) - active_plugs),
+        webhook_token=os.getenv("HA_LIGHTNING_WEBHOOK_TOKEN", "").strip(),
+        mock_hardware=os.getenv("HA_MOCK_HARDWARE", "").strip().lower() in ("1", "true", "yes"),
     )
 
 
@@ -170,7 +179,16 @@ def is_reset_token_valid(db: AuthDB, raw_token: str) -> bool:
     return row is not None
 
 
-def create_app(scope: str, settings: Settings, db: AuthDB, limiter: RateLimiter) -> FastAPI:
+def create_app(
+    scope: str,
+    settings: Settings,
+    db: AuthDB,
+    limiter: RateLimiter,
+    hw: HardwareManager,
+    chaser: LightningChaser,
+    scenes: SceneEngine,
+    shutdown_event: asyncio.Event | None = None,
+) -> FastAPI:
     if scope not in ("lan", "ext"):
         raise ValueError("scope must be 'lan' or 'ext'.")
 
@@ -252,7 +270,10 @@ def create_app(scope: str, settings: Settings, db: AuthDB, limiter: RateLimiter)
 
     @app.get("/health")
     async def health():
-        return {"status": "ok", "scope": scope, "app": settings.app_name}
+        payload = {"status": "ok", "scope": scope, "app": settings.app_name}
+        if scope == "lan":
+            payload["hardware"] = hw.get_health()
+        return payload
 
     @app.get("/", response_class=HTMLResponse)
     async def dashboard(request: Request):
@@ -521,6 +542,34 @@ def create_app(scope: str, settings: Settings, db: AuthDB, limiter: RateLimiter)
             render=render,
         )
     )
+    app.include_router(
+        build_api_router(
+            scope=scope,
+            db=db,
+            hw=hw,
+            chaser=chaser,
+            scenes=scenes,
+            current_user=current_user,
+            client_ip=client_ip,
+            check_csrf=check_csrf,
+        )
+    )
+    app.include_router(
+        build_webhook_ws_router(
+            scope=scope,
+            settings=settings,
+            db=db,
+            hw=hw,
+            chaser=chaser,
+            scenes=scenes,
+            session_cookie=session_cookie,
+            peer_ip=peer_ip,
+            client_ip=client_ip,
+            webhook_token=settings.webhook_token,
+            limiter=limiter,
+            shutdown_event=shutdown_event,
+        )
+    )
 
     return app
 
@@ -530,16 +579,37 @@ async def serve_both() -> None:
     db = AuthDB(settings.db_path)
     db.init_db(local_username=settings.local_username)
     limiter = RateLimiter()
+    shutdown_event = asyncio.Event()
 
-    lan_app = create_app("lan", settings, db, limiter)
-    ext_app = create_app("ext", settings, db, limiter)
-    lan_srv = ManagedServer(uvicorn.Config(lan_app, host=settings.bind_host, port=settings.lan_port, log_level="info"))
-    ext_srv = ManagedServer(uvicorn.Config(ext_app, host=settings.bind_host, port=settings.ext_port, log_level="info"))
+    if not settings.webhook_token:
+        logger.warning("HA_LIGHTNING_WEBHOOK_TOKEN is not set — /api/hooks/lightning will return 503.")
+
+    hw = HardwareManager(CONFIG_PATH, force_mock=settings.mock_hardware)
+    chaser = LightningChaser(hw.bar_lights, hub=hw.hub)
+    scenes = SceneEngine(
+        hw,
+        chaser,
+        on_event=lambda action, target, detail: db.log_event(
+            "scheduler", "system", action, target=target, detail=detail or None
+        ),
+    )
+
+    lan_app = create_app("lan", settings, db, limiter, hw, chaser, scenes, shutdown_event)
+    ext_app = create_app("ext", settings, db, limiter, hw, chaser, scenes, shutdown_event)
+    lan_cfg = uvicorn.Config(
+        lan_app, host=settings.bind_host, port=settings.lan_port, log_level="info", timeout_graceful_shutdown=5
+    )
+    ext_cfg = uvicorn.Config(
+        ext_app, host=settings.bind_host, port=settings.ext_port, log_level="info", timeout_graceful_shutdown=5
+    )
+    lan_srv = ManagedServer(lan_cfg)
+    ext_srv = ManagedServer(ext_cfg)
 
     loop = asyncio.get_running_loop()
 
     def _shutdown() -> None:
-        logger.info("Shutdown signal received — stopping LAN and external listeners.")
+        logger.info("Shutdown signal received — stopping WebSockets, LAN, and external listeners.")
+        shutdown_event.set()
         lan_srv.should_exit = True
         ext_srv.should_exit = True
 
@@ -549,8 +619,24 @@ async def serve_both() -> None:
         except NotImplementedError:
             pass
 
-    logger.info("Starting %s — LAN on %s:%s, EXT on %s:%s", settings.app_name, settings.bind_host, settings.lan_port, settings.bind_host, settings.ext_port)
-    await asyncio.gather(lan_srv.serve(), ext_srv.serve())
+    await hw.start(connect_now=True)
+    try:
+        mode = "MOCK" if settings.mock_hardware else "LIVE"
+        logger.info(
+            "Starting %s [%s] — LAN on %s:%s, EXT on %s:%s",
+            settings.app_name,
+            mode,
+            settings.bind_host,
+            settings.lan_port,
+            settings.bind_host,
+            settings.ext_port,
+        )
+        await asyncio.gather(lan_srv.serve(), ext_srv.serve())
+    finally:
+        shutdown_event.set()
+        await scenes.stop()
+        await asyncio.to_thread(chaser.stop, 5.0)
+        await hw.stop()
 
 
 def main() -> int:
