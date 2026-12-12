@@ -92,6 +92,14 @@ def _int_or_none(value: Any) -> int | None:
     return int(round(num)) if num is not None else None
 
 
+def _temp_or_none(value: Any) -> int | None:
+    """Return measured ECHONET Lite temperature (°C), dropping sentinel codes like 0x7E (126)."""
+    temp = _int_or_none(value)
+    if temp is None or not (-127 <= temp <= 125):
+        return None
+    return temp
+
+
 class AirconDriver:
     """Async controller providing batched ECHONET Lite polling and validated writes."""
 
@@ -187,11 +195,11 @@ class AirconDriver:
         return self._swing_off
 
     @staticmethod
-    def _encode_field(field: str, value: str) -> bytes:
+    def _encode_field(field: str, value: str) -> int:
         code = EDT_CODES[field].get(value)
         if code is None:
             raise ValueError(f"No raw ECHONET Lite byte mapping for {field}={value!r}.")
-        return bytes([code])
+        return code
 
     def _publish(self) -> None:
         if self._hub is not None:
@@ -296,7 +304,7 @@ class AirconDriver:
         return self._mark_online(collected)
 
     async def _send_writes_locked(
-        self, writes: list[tuple[int, Any, bytes]]
+        self, writes: list[tuple[int, Any, int]]
     ) -> tuple[str | None, bool]:
         """Write ordered (epc, decoded_value, raw_edt) tuples sequentially."""
         if not writes:
@@ -309,12 +317,18 @@ class AirconDriver:
             return self._last_error or "offline", True
 
         applied: dict[int, Any] = {}
-        for epc, decoded_val, raw_bytes in writes:
+        for epc, decoded_val, raw_edt in writes:
             try:
                 result = await asyncio.wait_for(
-                    self._device.setMessage(epc, raw_bytes),
+                    self._device.setMessage(epc, raw_edt),
                     timeout=self.timeout_s,
                 )
+            except (TypeError, ValueError) as exc:
+                err = f"{type(exc).__name__}: {exc}"
+                if applied:
+                    self._mark_online(applied)
+                self._last_error = err
+                return err, True
             except Exception as exc:
                 err = f"{type(exc).__name__}: {exc}"
                 changed = self._mark_online(applied) if applied else False
@@ -465,8 +479,8 @@ class AirconDriver:
             "on": power == "on",
             "mode": raw.get(epc["mode"]),
             "setpoint": _int_or_none(raw.get(epc["setpoint"])),
-            "indoor_temp": _int_or_none(raw.get(epc["indoor_temp"])),
-            "outdoor_temp": _int_or_none(raw.get(epc["outdoor_temp"])),
+            "indoor_temp": _temp_or_none(raw.get(epc["indoor_temp"])),
+            "outdoor_temp": _temp_or_none(raw.get(epc["outdoor_temp"])),
             "fan_speed": raw.get(epc["fan_speed"]),
             "power_saving": (power_saving == "on") if power_saving is not None else None,
             "auto_direction": auto_dir,
@@ -568,8 +582,8 @@ class AirconDriver:
         async with self._io_lock:
             prev_mode = self._raw.get(epc["mode"])
             mode_changed = mode is not None and mode != prev_mode
-            phase1: list[tuple[int, Any, bytes]] = []
-            phase2: list[tuple[int, Any, bytes]] = []
+            phase1: list[tuple[int, Any, int]] = []
+            phase2: list[tuple[int, Any, int]] = []
 
             if power is True:
                 phase1.append((epc["power"], "on", self._encode_field("power", "on")))
@@ -577,7 +591,7 @@ class AirconDriver:
                 phase1.append((epc["mode"], mode, self._encode_field("mode", mode)))
 
             if target_temp is not None:
-                phase2.append((epc["setpoint"], target_temp, bytes([target_temp])))
+                phase2.append((epc["setpoint"], target_temp, target_temp))
             if fan_speed is not None:
                 phase2.append((epc["fan_speed"], fan_speed, self._encode_field("fan_speed", fan_speed)))
             if power_saving is not None:
