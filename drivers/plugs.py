@@ -24,6 +24,7 @@ DEFAULT_DPS: dict[str, str] = {
     "relay_status": "38",
 }
 VALID_RELAY_STATUSES = ("off", "on", "memory")
+TRANSIENT_TUYA_ERRS = frozenset({"901", "902", "905"})
 
 
 @dataclass
@@ -64,6 +65,20 @@ def _num_or_none(value: Any) -> float | None:
     return float(value)
 
 
+def _is_transient_tuya_reply(reply: Any) -> bool:
+    return (
+        isinstance(reply, dict)
+        and "Err" in reply
+        and str(reply.get("Err", "")).strip() in TRANSIENT_TUYA_ERRS
+    )
+
+
+def _format_tuya_error(reply: Any) -> str:
+    if isinstance(reply, dict):
+        return f"Err {reply.get('Err')}: {reply.get('Error', reply)}"
+    return str(reply)
+
+
 class PlugsDriver:
     """Thread-safe controller for enabled Tuya smart plugs using short-lived sockets."""
 
@@ -78,6 +93,9 @@ class PlugsDriver:
         defaults = defaults_cfg or {}
         self.timeout_s = max(1.0, float(defaults.get("socket_timeout_seconds", 5.0)))
         self.poll_interval_s = max(5.0, float(defaults.get("poll_interval_seconds", 30.0)))
+        self.transient_retries = max(0, int(defaults.get("transient_retries", 1)))
+        self.retry_delay_s = max(0.0, float(defaults.get("retry_delay_seconds", 0.5)))
+        self.offline_after_failures = max(1, int(defaults.get("offline_after_failures", 3)))
         self.power_scale = float(defaults.get("power_scale", 0.1))
         self.voltage_scale = float(defaults.get("voltage_scale", 0.1))
         self.dp_map = {**DEFAULT_DPS, **{k: str(v) for k, v in defaults.get("dps", {}).items()}}
@@ -152,21 +170,53 @@ class PlugsDriver:
             dev.set_sendRetryLimit(1)
         return dev
 
-    def _mark_offline_locked(self, slot: _PlugSlot, error_text: str) -> bool:
+    def _mark_offline_locked(
+        self,
+        slot: _PlugSlot,
+        error_text: str,
+        *,
+        allow_buffer: bool = False,
+    ) -> bool:
         now = time.monotonic()
+        total_fails = 0
         with self._meta_lock:
-            changed = slot.online or slot.last_error != error_text
-            slot.online = False
-            slot.last_error = error_text
             slot.fail_count += 1
             delay = min(60.0, 5.0 * (2 ** min(slot.fail_count - 1, 4)))
             slot.next_retry_mono = now + delay
+            if allow_buffer and slot.online and slot.fail_count < self.offline_after_failures:
+                buffered_count = slot.fail_count
+                changed = False
+            else:
+                buffered_count = 0
+                changed = slot.online or slot.last_error != error_text
+                slot.online = False
+                slot.last_error = error_text
+                total_fails = slot.fail_count
+        if buffered_count:
+            logger.warning(
+                "Smart plug '%s' transient failure (%d/%d before offline; next check in %.0fs): %s",
+                slot.slug,
+                buffered_count,
+                self.offline_after_failures,
+                delay,
+                error_text,
+            )
+        elif changed:
+            logger.warning(
+                "Smart plug '%s' marked OFFLINE after %d failure(s) (next retry in %.0fs): %s",
+                slot.slug,
+                total_fails,
+                delay,
+                error_text,
+            )
         return changed
 
     def _mark_online_locked(self, slot: _PlugSlot, new_dps: dict[str, Any]) -> bool:
         now_mono = time.monotonic()
         now_iso = utc_now_iso()
         with self._meta_lock:
+            was_online = slot.online
+            prev_fails = slot.fail_count
             merged = {**slot.dps, **{str(k): v for k, v in new_dps.items()}}
             changed = (not slot.online) or (merged != slot.dps) or (slot.last_error is not None)
             slot.online = True
@@ -176,6 +226,19 @@ class PlugsDriver:
             slot.fail_count = 0
             slot.last_io_mono = now_mono
             slot.next_retry_mono = 0.0
+        if prev_fails > 0:
+            if was_online:
+                logger.info(
+                    "Smart plug '%s' recovered after %d buffered failure(s).",
+                    slot.slug,
+                    prev_fails,
+                )
+            else:
+                logger.info(
+                    "Smart plug '%s' back ONLINE after %d failure(s).",
+                    slot.slug,
+                    prev_fails,
+                )
         return changed
 
     def _poll_slot(self, slot: _PlugSlot) -> bool:
@@ -187,22 +250,41 @@ class PlugsDriver:
             if not slot.ip:
                 return self._mark_offline_locked(slot, "Missing IP address")
 
-            dev = self._make_device(slot)
-            try:
-                status = dev.status()
-            except Exception as exc:
-                return self._mark_offline_locked(slot, f"{type(exc).__name__}: {exc}")
-            finally:
-                _close_quietly(dev)
+            max_attempts = 1 + self.transient_retries
+            err = "Unknown poll error"
+            is_transient = False
+            for attempt in range(1, max_attempts + 1):
+                dev = self._make_device(slot)
+                try:
+                    status = dev.status()
+                except OSError as exc:
+                    err = f"{type(exc).__name__}: {exc}"
+                    is_transient = True
+                except Exception as exc:
+                    err = f"{type(exc).__name__}: {exc}"
+                    is_transient = False
+                else:
+                    if isinstance(status, dict) and isinstance(status.get("dps"), dict):
+                        return self._mark_online_locked(slot, status["dps"])
+                    err = _format_tuya_error(status)
+                    is_transient = _is_transient_tuya_reply(status)
+                finally:
+                    _close_quietly(dev)
 
-            if isinstance(status, dict) and isinstance(status.get("dps"), dict):
-                return self._mark_online_locked(slot, status["dps"])
-            err = (
-                f"Err {status.get('Err')}: {status.get('Error', status)}"
-                if isinstance(status, dict)
-                else str(status)
-            )
-            return self._mark_offline_locked(slot, err)
+                if not is_transient or attempt >= max_attempts:
+                    break
+                logger.debug(
+                    "Smart plug '%s' poll attempt %d/%d failed (%s); retrying in %.2fs.",
+                    slot.slug,
+                    attempt,
+                    max_attempts,
+                    err,
+                    self.retry_delay_s,
+                )
+                if self.retry_delay_s > 0 and self._stop_event.wait(self.retry_delay_s):
+                    break
+
+            return self._mark_offline_locked(slot, err, allow_buffer=is_transient)
 
     def _send_slot_locked(self, slot: _PlugSlot, payload: dict[str, Any]) -> tuple[str | None, bool]:
         if slot.mock:
@@ -219,23 +301,45 @@ class PlugsDriver:
         if not slot.ip:
             return "Missing IP address", self._mark_offline_locked(slot, "Missing IP address")
 
-        dev = self._make_device(slot)
-        try:
-            reply = dev.set_multiple_values(payload, nowait=False)
-        except Exception as exc:
-            err = f"{type(exc).__name__}: {exc}"
-            return err, self._mark_offline_locked(slot, err)
-        finally:
-            _close_quietly(dev)
+        max_attempts = 1 + self.transient_retries
+        err = "Unknown write error"
+        is_transient = False
+        for attempt in range(1, max_attempts + 1):
+            dev = self._make_device(slot)
+            try:
+                reply = dev.set_multiple_values(payload, nowait=False)
+            except OSError as exc:
+                err = f"{type(exc).__name__}: {exc}"
+                is_transient = True
+            except Exception as exc:
+                err = f"{type(exc).__name__}: {exc}"
+                is_transient = False
+            else:
+                if isinstance(reply, dict) and "Err" in reply:
+                    err = _format_tuya_error(reply)
+                    is_transient = _is_transient_tuya_reply(reply)
+                else:
+                    merged = dict(payload)
+                    if isinstance(reply, dict) and isinstance(reply.get("dps"), dict):
+                        merged.update(reply["dps"])
+                    return None, self._mark_online_locked(slot, merged)
+            finally:
+                _close_quietly(dev)
 
-        if isinstance(reply, dict) and "Err" in reply:
-            err = f"Err {reply.get('Err')}: {reply.get('Error', reply)}"
-            return err, self._mark_offline_locked(slot, err)
+            if not is_transient or attempt >= max_attempts:
+                break
+            logger.debug(
+                "Smart plug '%s' write attempt %d/%d failed (%s); retrying in %.2fs.",
+                slot.slug,
+                attempt,
+                max_attempts,
+                err,
+                self.retry_delay_s,
+            )
+            if self.retry_delay_s > 0 and self._stop_event.wait(self.retry_delay_s):
+                break
 
-        merged = dict(payload)
-        if isinstance(reply, dict) and isinstance(reply.get("dps"), dict):
-            merged.update(reply["dps"])
-        return None, self._mark_online_locked(slot, merged)
+        return err, self._mark_offline_locked(slot, err, allow_buffer=is_transient)
 
     def _send_slot(self, slot: _PlugSlot, payload: dict[str, Any]) -> tuple[str | None, bool]:
         with slot.lock:
@@ -250,9 +354,10 @@ class PlugsDriver:
                     for slot in self._slots:
                         if slot.mock:
                             continue
-                        if slot.online and (now - slot.last_io_mono) >= self.poll_interval_s:
-                            due.append(slot)
-                        elif (not slot.online) and now >= slot.next_retry_mono:
+                        if slot.online and slot.fail_count == 0:
+                            if (now - slot.last_io_mono) >= self.poll_interval_s:
+                                due.append(slot)
+                        elif now >= slot.next_retry_mono:
                             due.append(slot)
                 if not due or self._pool is None:
                     continue
