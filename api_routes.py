@@ -256,6 +256,11 @@ def build_api_router(
             return err
         return {"ok": True, "bar_lights": hw.bar_lights.get_state()}
 
+    async def _stop_bar_animations() -> bool:
+        cancelled_sweep = await asyncio.to_thread(chaser.cancel, wait=True, timeout=5.0)
+        effect_res = await scenes.stop_effect(restore=False, drain=True, timeout=5.0, reason="manual_override")
+        return bool(cancelled_sweep or effect_res.get("stopped"))
+
     @router.post("/bar-lights/power")
     async def api_bar_power(request: Request):
         user, err = _require_write(request)
@@ -266,7 +271,7 @@ def build_api_router(
             data = await _read_json(request, allowed={"on", "slots"})
             on = _req_bool(data, "on")
             slots = _opt_slots(data, hw.bar_lights.slot_numbers)
-            cancelled = await asyncio.to_thread(chaser.cancel, wait=True, timeout=5.0)
+            cancelled = await _stop_bar_animations()
             errs = await asyncio.to_thread(hw.bar_lights.set_power, on, slots)
         except ValueError as exc:
             return _err(str(exc), 400)
@@ -289,7 +294,7 @@ def build_api_router(
             colour_temp = _req_int(data, "colour_temp")
             slots = _opt_slots(data, hw.bar_lights.slot_numbers)
             turn_on = bool(_opt_bool(data, "turn_on", default=True))
-            cancelled = await asyncio.to_thread(chaser.cancel, wait=True, timeout=5.0)
+            cancelled = await _stop_bar_animations()
             errs = await asyncio.to_thread(
                 hw.bar_lights.set_white, brightness, colour_temp, slots=slots, turn_on=turn_on
             )
@@ -321,7 +326,7 @@ def build_api_router(
             val = _req_int(data, "val")
             slots = _opt_slots(data, hw.bar_lights.slot_numbers)
             turn_on = bool(_opt_bool(data, "turn_on", default=True))
-            cancelled = await asyncio.to_thread(chaser.cancel, wait=True, timeout=5.0)
+            cancelled = await _stop_bar_animations()
             errs = await asyncio.to_thread(
                 hw.bar_lights.set_colour, hue, sat, val, slots=slots, turn_on=turn_on
             )
@@ -350,7 +355,7 @@ def build_api_router(
             data = await _read_json(request, allowed={"brightness", "slots"})
             brightness = _req_int(data, "brightness")
             slots = _opt_slots(data, hw.bar_lights.slot_numbers)
-            cancelled = await asyncio.to_thread(chaser.cancel, wait=True, timeout=5.0)
+            cancelled = await _stop_bar_animations()
             errs = await asyncio.to_thread(hw.bar_lights.set_brightness, brightness, slots=slots)
         except ValueError as exc:
             return _err(str(exc), 400)
@@ -691,6 +696,66 @@ def build_api_router(
             return err
         return {"ok": True, "scenes": scenes.get_state()}
 
+    @router.post("/scenes/stop")
+    async def api_scene_stop(request: Request):
+        user, err = _require_write(request)
+        if err is not None:
+            return err
+        assert user is not None
+        try:
+            data = await _read_json(request, allowed={"restore"}, allow_empty=True)
+            restore = bool(_opt_bool(data, "restore", default=True))
+            res = await scenes.stop_effect(restore=restore, drain=True, timeout=5.0, reason="stopped")
+        except ValueError as exc:
+            return _err(str(exc), 400)
+        if res.get("stopped"):
+            _audit(
+                user,
+                request,
+                "scene.stop",
+                target=str(res.get("effect") or "bar_lights"),
+                detail=_fmt_detail(
+                    {
+                        "restore": restore,
+                        "restored": res.get("restored"),
+                        "err_count": len(res.get("restore_errors") or {}) or None,
+                    }
+                ),
+            )
+        payload = {**res, "scenes": scenes.get_state()}
+        if res.get("timed_out"):
+            payload["error"] = "Timed out stopping the active bar lighting effect."
+            return JSONResponse(payload, status_code=504)
+        if res.get("restore_errors"):
+            payload["error"] = "Stopped effect, but one or more bulbs failed to restore."
+            return JSONResponse(payload, status_code=502)
+        return payload
+
+    @router.post("/scenes/speed")
+    async def api_scene_speed(request: Request):
+        user, err = _require_write(request)
+        if err is not None:
+            return err
+        assert user is not None
+        try:
+            data = await _read_json(request, allowed={"speed", "effect"})
+            speed = _opt_str(data, "speed")
+            if not speed:
+                raise ValueError("'speed' is required (slow, med, or fast).")
+            effect = _opt_str(data, "effect")
+            res = scenes.set_effect_speed(speed, effect=effect)
+        except ValueError as exc:
+            return _err(str(exc), 400)
+        if res.get("changed"):
+            _audit(
+                user,
+                request,
+                "scene.speed",
+                target=str(res.get("effect") or "active"),
+                detail=_fmt_detail({"speed": res.get("speed")}),
+            )
+        return {"ok": True, **res, "scenes": scenes.get_state()}
+
     @router.post("/scenes/{slug}")
     async def api_scene_activate(request: Request, slug: str):
         user, err = _require_write(request)
@@ -700,12 +765,27 @@ def build_api_router(
         clean = slug.strip().lower()
         if clean not in scenes.scene_slugs:
             return _err(f"Unknown scene: {slug!r}.", 404)
+        allowed = {"include_aircon", "include_seasonal_plugs", "speed", "variant", "palette"}
         try:
-            data = await _read_json(request, allowed={"include_aircon"}, allow_empty=True)
+            data = await _read_json(request, allowed=allowed, allow_empty=True)
             include_ac = bool(_opt_bool(data, "include_aircon", default=False))
-            res = await scenes.activate_scene(clean, source=scope, include_aircon=include_ac)
+            include_seasonal = bool(_opt_bool(data, "include_seasonal_plugs", default=False))
+            speed = _opt_str(data, "speed")
+            variant = _opt_str(data, "variant")
+            palette = _opt_str(data, "palette")
+            res = await scenes.activate_scene(
+                clean,
+                source=scope,
+                include_aircon=include_ac,
+                include_seasonal_plugs=include_seasonal,
+                speed=speed,
+                variant=variant,
+                palette=palette,
+            )
         except ValueError as exc:
             return _err(str(exc), 400)
+        except RuntimeError as exc:
+            return _err(str(exc), 503)
         _audit(
             user,
             request,
@@ -714,13 +794,28 @@ def build_api_router(
             detail=_fmt_detail(
                 {
                     "include_ac": include_ac if clean == "all_off" else None,
+                    "seasonal": res.get("seasonal_group"),
+                    "speed": res.get("speed"),
+                    "variant": res.get("variant"),
+                    "palette": res.get("palette") if clean in ("match_night", "celebrate") else None,
                     "ok": res["ok"],
-                    "skipped": res["skipped_locked"] or None,
+                    "reason": res.get("reason"),
+                    "skipped": res.get("skipped_locked") or None,
                 }
             ),
         )
         payload = {**res, "scenes": scenes.get_state()}
         if not res["ok"]:
+            if res.get("reason") in {
+                "effect_busy",
+                "already_running",
+                "burst_already_running",
+                "no_online_bulbs",
+                "bar_lights_disabled",
+                "stop_timed_out",
+            }:
+                payload.setdefault("error", f"Scene skipped: {res['reason']}.")
+                return JSONResponse(payload, status_code=409)
             payload["error"] = "Scene completed with one or more device errors."
             return JSONResponse(payload, status_code=502)
         return payload

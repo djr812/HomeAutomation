@@ -1,4 +1,4 @@
-"""Bar/home scene runner and timed A/C preset scheduler for HA."""
+"""Bar/home scene runner, animated bar effects host, and timed A/C preset scheduler for HA."""
 
 from __future__ import annotations
 
@@ -7,15 +7,45 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 import logging
 import math
+import threading
 import time
 from typing import Any, Callable
 
 from drivers.base import utc_now_iso
 from drivers.manager import HardwareManager
 from effects import LightningChaser
+from scene_effects import (
+    BarEffectRunner,
+    CELEBRATE_DEFAULT_VARIANT,
+    CELEBRATE_VARIANTS,
+    GOAL_COMET_PALETTES,
+    LATE_NIGHT_DEFAULT_VARIANT,
+    LATE_NIGHT_VARIANTS,
+    LOOP_SLUGS,
+    MATCH_NIGHT_DEFAULT_PALETTE,
+    MATCH_NIGHT_PALETTES,
+    SERVERY_DEFAULT_VARIANT,
+    SERVERY_VARIANTS,
+    VALID_SPEEDS,
+    build_late_night_payloads,
+    build_match_night_payloads,
+    build_scene_options_metadata,
+    build_servery_payloads,
+    validate_choice,
+)
 
 logger = logging.getLogger("ha.scenes")
 MAX_PRESET_MINUTES = 720.0
+SEASONAL_GROUP_CANDIDATES: tuple[str, ...] = ("seasonal", "christmas", "festive", "xmas")
+
+SKIP_MESSAGES: dict[str, str] = {
+    "effect_busy": "Bar lights are busy with another sweep or effect.",
+    "already_running": "That effect is already running.",
+    "burst_already_running": "A celebration burst is already running.",
+    "no_online_bulbs": "No online bar downlights are available.",
+    "bar_lights_disabled": "Bar lights driver is disabled.",
+    "stop_timed_out": "Timed out stopping the active bar lighting effect.",
+}
 
 
 @dataclass(frozen=True)
@@ -23,11 +53,23 @@ class SceneSpec:
     slug: str
     label: str
     description: str
-    action: str  # "white" or "off"
+    action: str  # "white", "off", "servery", "late_night", "match_night", "loop", "burst"
+    category: str = "mood"  # "everyday", "mood", "animated", "burst"
+    pinned: bool = False
     brightness: int = 0
     colour_temp: int = 0
     darts_mode: bool = False
     supports_include_aircon: bool = False
+    supports_speed: bool = False
+    mutes_lightning: bool = False
+
+    @property
+    def kind(self) -> str:
+        if self.action == "loop":
+            return "loop"
+        if self.action == "burst":
+            return "burst"
+        return "static"
 
 
 DEFAULT_SCENES: tuple[SceneSpec, ...] = (
@@ -36,6 +78,8 @@ DEFAULT_SCENES: tuple[SceneSpec, ...] = (
         label="Bar On",
         description="Bright warm-neutral white across all bar downlights.",
         action="white",
+        category="everyday",
+        pinned=True,
         brightness=900,
         colour_temp=450,
     ),
@@ -44,32 +88,85 @@ DEFAULT_SCENES: tuple[SceneSpec, ...] = (
         label="Darts",
         description="Full crisp lighting with automated lightning sweeps muted.",
         action="white",
+        category="everyday",
+        pinned=True,
         brightness=1000,
         colour_temp=650,
         darts_mode=True,
-    ),
-    SceneSpec(
-        slug="warm_chill",
-        label="Warm Chill",
-        description="Relaxed warm ambient glow across the bar.",
-        action="white",
-        brightness=450,
-        colour_temp=220,
-    ),
-    SceneSpec(
-        slug="movie_dim",
-        label="Movie / Dim",
-        description="Low warm bar glow for watching TV or films.",
-        action="white",
-        brightness=140,
-        colour_temp=120,
+        mutes_lightning=True,
     ),
     SceneSpec(
         slug="all_off",
         label="All Off",
         description="Turn off bar downlights and unlocked smart plugs (A/C optional).",
         action="off",
+        category="everyday",
+        pinned=True,
         supports_include_aircon=True,
+    ),
+    SceneSpec(
+        slug="servery_focus",
+        label="Servery Focus",
+        description="Crisp warm white on Bar 1\u20134 with a relaxed tapered accent on Bar 5\u20137.",
+        action="servery",
+        category="mood",
+    ),
+    SceneSpec(
+        slug="warm_chill",
+        label="Warm Chill",
+        description="Relaxed warm ambient white glow across the bar.",
+        action="white",
+        category="mood",
+        brightness=450,
+        colour_temp=220,
+    ),
+    SceneSpec(
+        slug="movie_dim",
+        label="Movie / Dim",
+        description="Low warm white bar glow for watching TV or films.",
+        action="white",
+        category="mood",
+        brightness=140,
+        colour_temp=120,
+    ),
+    SceneSpec(
+        slug="late_night",
+        label="Late Night",
+        description="Low-glare amber or indigo glow for late drinks near screens.",
+        action="late_night",
+        category="mood",
+    ),
+    SceneSpec(
+        slug="match_night",
+        label="Match Night",
+        description="Swappable team colour palettes across the bar, plus seasonal Festive.",
+        action="match_night",
+        category="mood",
+    ),
+    SceneSpec(
+        slug="fireplace",
+        label="Fireplace",
+        description="Gentle ember drift between deep orange, amber, and soft gold.",
+        action="loop",
+        category="animated",
+        supports_speed=True,
+        mutes_lightning=True,
+    ),
+    SceneSpec(
+        slug="party",
+        label="Party",
+        description="Vivid spaced random colours cycling into end-to-end chases.",
+        action="loop",
+        category="animated",
+        supports_speed=True,
+        mutes_lightning=True,
+    ),
+    SceneSpec(
+        slug="celebrate",
+        label="Celebrate",
+        description="Short burst that flashes and restores your current lighting.",
+        action="burst",
+        category="burst",
     ),
 )
 
@@ -88,7 +185,7 @@ def _validate_duration_minutes(raw: Any) -> float:
 
 
 class SceneEngine:
-    """Executes lighting scenes cleanly and manages timed A/C step-back presets."""
+    """Executes lighting scenes, runs bar animation loops/bursts, and schedules A/C step-backs."""
 
     def __init__(
         self,
@@ -101,17 +198,31 @@ class SceneEngine:
         self._chaser = chaser
         self._on_event = on_event
         self._scenes = {spec.slug: spec for spec in DEFAULT_SCENES}
+        self._options_meta = build_scene_options_metadata()
         self._presets: dict[str, dict[str, Any]] = {
             str(slug): dict(spec)
             for slug, spec in (hw.aircon.presets or {}).items()
             if isinstance(spec, dict)
         }
 
+        self._state_lock = threading.Lock()
         self._scene_lock = asyncio.Lock()
         self._active_scene: str | None = None
+        self._pre_effect_scene: str | None = None
+        self._pre_effect_darts_mode = False
         self._last_scene_at: str | None = None
         self._last_scene_source: str | None = None
         self._last_scene_errors: dict[str, Any] = {}
+
+        self._servery_variant = SERVERY_DEFAULT_VARIANT
+        self._late_night_variant = LATE_NIGHT_DEFAULT_VARIANT
+        self._match_palette = MATCH_NIGHT_DEFAULT_PALETTE
+        self._celebrate_variant = CELEBRATE_DEFAULT_VARIANT
+
+        self._effects = BarEffectRunner(
+            hw.bar_lights,
+            on_change=self._on_effect_change,
+        )
 
         self._ac_op_lock = asyncio.Lock()
         self._ac_task: asyncio.Task[None] | None = None
@@ -130,6 +241,21 @@ class SceneEngine:
     def preset_slugs(self) -> tuple[str, ...]:
         return tuple(self._presets.keys())
 
+    @property
+    def effects(self) -> BarEffectRunner:
+        return self._effects
+
+    def _on_effect_change(self, effect_state: dict[str, Any]) -> None:
+        last_result = str(effect_state.get("last_result") or "")
+        if effect_state.get("mode") is None and last_result.startswith("error:"):
+            with self._state_lock:
+                if self._active_scene in LOOP_SLUGS:
+                    self._active_scene = None
+                    self._pre_effect_scene = None
+                    self._pre_effect_darts_mode = False
+                self._last_scene_errors = {"effect": last_result}
+        self._publish()
+
     def _publish(self) -> None:
         self._hw.hub.publish("scenes", self.get_state())
 
@@ -143,42 +269,100 @@ class SceneEngine:
 
     def clear_active_scene(self, *, clear_darts: bool = False) -> None:
         """Clear the highlighted scene after manual bar-light adjustments."""
-        changed = self._active_scene is not None
-        self._active_scene = None
+        with self._state_lock:
+            changed = self._active_scene is not None
+            self._active_scene = None
+            self._pre_effect_scene = None
+            self._pre_effect_darts_mode = False
         if clear_darts:
             self._chaser.set_darts_mode(False)
         if changed:
             self._publish()
 
+    def set_effect_speed(self, speed: str, *, effect: str | None = None) -> dict[str, Any]:
+        """Update continuous loop speed live ('slow', 'med', or 'fast')."""
+        clean_speed = validate_choice(speed, VALID_SPEEDS, field="speed", default="")
+        res = self._effects.set_speed(clean_speed, effect=effect)
+        st = self._effects.get_state()
+        target = effect.strip().lower() if isinstance(effect, str) and effect.strip() else (
+            st["active_effect"] if st.get("mode") == "loop" else None
+        )
+        return {**res, "effect": target}
+
+    def _turn_on_seasonal_plugs(self) -> tuple[str | None, list[str], dict[str, Any]]:
+        """Turn on the configured seasonal/festive smart-plug group if present."""
+        plugs_state = self._hw.plugs.get_state()
+        plug_list = plugs_state.get("plugs") or []
+        group_map: dict[str, str] = {}
+        for item in plug_list:
+            if not isinstance(item, dict) or item.get("enabled") is False:
+                continue
+            for grp in item.get("groups") or ():
+                raw = str(grp).strip()
+                if raw:
+                    group_map.setdefault(raw.lower(), raw)
+        chosen = next((group_map[key] for key in SEASONAL_GROUP_CANDIDATES if key in group_map), None)
+        if chosen is None:
+            return None, [], {"plugs": "No seasonal plug group found in config.yaml."}
+        res = self._hw.plugs.set_group_power(chosen, True)
+        if not isinstance(res, dict):
+            return chosen, [], {}
+        skipped = list(res.get("skipped_locked") or [])
+        errs = {"plugs": dict(res["errors"])} if res.get("errors") else {}
+        return chosen, skipped, errs
+
     def get_state(self) -> dict[str, Any]:
-        """Return a JSON-safe snapshot of scenes, A/C presets, and any active countdown."""
+        """Return a JSON-safe snapshot of scenes, active bar effect, options, and A/C countdown."""
+        active_ac = self._active_ac
         active_ac_out: dict[str, Any] | None = None
-        if self._active_ac is not None:
-            remaining = max(0, int(math.ceil(self._active_ac["ends_mono"] - time.monotonic())))
+        if active_ac is not None:
+            remaining = max(0, int(math.ceil(active_ac["ends_mono"] - time.monotonic())))
             active_ac_out = {
-                "slug": self._active_ac["slug"],
-                "label": self._active_ac["label"],
-                "source": self._active_ac["source"],
-                "started_at": self._active_ac["started_at"],
-                "ends_at": self._active_ac["ends_at"],
-                "duration_seconds": self._active_ac["duration_seconds"],
+                "slug": active_ac["slug"],
+                "label": active_ac["label"],
+                "source": active_ac["source"],
+                "started_at": active_ac["started_at"],
+                "ends_at": active_ac["ends_at"],
+                "duration_seconds": active_ac["duration_seconds"],
                 "remaining_seconds": remaining,
-                "step_back": dict(self._active_ac["step_back"]),
+                "step_back": dict(active_ac["step_back"]),
             }
 
+        with self._state_lock:
+            active_scene = self._active_scene
+            last_scene_at = self._last_scene_at
+            last_scene_source = self._last_scene_source
+            last_scene_errors = dict(self._last_scene_errors)
+            selections = {
+                "servery_focus": self._servery_variant,
+                "late_night": self._late_night_variant,
+                "match_night": self._match_palette,
+                "celebrate": self._celebrate_variant,
+            }
+
+        effect_state = self._effects.get_state()
         return {
-            "active_scene": self._active_scene,
+            "active_scene": active_scene,
             "darts_mode": bool(self._chaser.get_state().get("darts_mode", False)),
-            "last_scene_at": self._last_scene_at,
-            "last_scene_source": self._last_scene_source,
-            "last_scene_errors": dict(self._last_scene_errors),
+            "last_scene_at": last_scene_at,
+            "last_scene_source": last_scene_source,
+            "last_scene_errors": last_scene_errors,
+            "effect": effect_state,
+            "selections": selections,
+            "options": self._options_meta,
             "scenes": [
                 {
                     "slug": s.slug,
                     "label": s.label,
                     "description": s.description,
+                    "category": s.category,
+                    "kind": s.kind,
+                    "pinned": s.pinned,
                     "darts_mode": s.darts_mode,
                     "supports_include_aircon": s.supports_include_aircon,
+                    "supports_speed": s.supports_speed,
+                    "mutes_lightning": s.mutes_lightning,
+                    "supports_seasonal_plugs": s.slug == "match_night",
                 }
                 for s in self._scenes.values()
             ],
@@ -204,25 +388,243 @@ class SceneEngine:
             "last_preset_result": self._last_preset_result,
         }
 
+    async def stop_effect(
+        self,
+        *,
+        restore: bool = True,
+        drain: bool = True,
+        timeout: float = 5.0,
+        reason: str = "stopped",
+        clear_darts: bool = False,
+    ) -> dict[str, Any]:
+        """Stop any active continuous loop or burst, optionally restoring captured bulb states."""
+        restore_darts: bool | None = None
+        should_publish = False
+        async with self._scene_lock:
+            stop_res = await asyncio.to_thread(
+                self._effects.stop,
+                restore=restore,
+                drain=drain,
+                timeout=timeout,
+                reason=reason,
+            )
+            if stop_res["stopped"]:
+                was_loop_effect = stop_res.get("effect") in LOOP_SLUGS
+                with self._state_lock:
+                    if was_loop_effect:
+                        if restore:
+                            self._active_scene = self._pre_effect_scene
+                            restore_darts = self._pre_effect_darts_mode
+                        else:
+                            if self._active_scene in LOOP_SLUGS:
+                                self._active_scene = None
+                            if clear_darts:
+                                restore_darts = False
+                        self._pre_effect_scene = None
+                        self._pre_effect_darts_mode = False
+                    if stop_res.get("restore_errors"):
+                        self._last_scene_errors = {"bar_lights": dict(stop_res["restore_errors"])}
+                    elif restore:
+                        self._last_scene_errors = {}
+                if restore_darts is not None:
+                    self._chaser.set_darts_mode(restore_darts)
+                should_publish = True
+            with self._state_lock:
+                current_scene = self._active_scene
+
+        if should_publish:
+            self._publish()
+        return {
+            "ok": (not stop_res.get("timed_out")) and (not stop_res.get("restore_errors")),
+            **stop_res,
+            "active_scene": current_scene,
+        }
+
     async def activate_scene(
         self,
         slug: str,
         *,
         source: str = "manual",
         include_aircon: bool = False,
+        include_seasonal_plugs: bool = False,
+        speed: str | None = None,
+        variant: str | None = None,
+        palette: str | None = None,
     ) -> dict[str, Any]:
-        """Run a named scene after cancelling any overlapping lightning sweep."""
+        """Run a static scene, start/update an animated loop, or trigger a celebration burst."""
         clean = str(slug or "").strip().lower()
         spec = self._scenes.get(clean)
         if spec is None:
             raise ValueError(f"Unknown scene {slug!r}; allowed: {list(self._scenes)}.")
 
+        with self._state_lock:
+            cur_servery = self._servery_variant
+            cur_late = self._late_night_variant
+            cur_palette = self._match_palette
+            cur_celebrate = self._celebrate_variant
+
+        chosen_speed: str | None = None
+        chosen_variant: str | None = None
+        chosen_palette: str | None = None
+
+        if spec.action == "servery":
+            chosen_variant = validate_choice(variant, SERVERY_VARIANTS, field="variant", default=cur_servery)
+        elif spec.action == "late_night":
+            chosen_variant = validate_choice(variant, LATE_NIGHT_VARIANTS, field="variant", default=cur_late)
+        elif spec.action == "match_night":
+            chosen_palette = validate_choice(palette, MATCH_NIGHT_PALETTES, field="palette", default=cur_palette)
+        elif spec.action == "loop":
+            if speed is not None and str(speed).strip():
+                chosen_speed = validate_choice(speed, VALID_SPEEDS, field="speed", default="med")
+        elif spec.action == "burst":
+            chosen_variant = validate_choice(variant, CELEBRATE_VARIANTS, field="variant", default=cur_celebrate)
+            chosen_palette = validate_choice(palette, GOAL_COMET_PALETTES, field="palette", default=cur_palette)
+
         errors: dict[str, Any] = {}
         skipped_locked: list[str] = []
         cancelled_preset: str | None = None
+        cancelled_effect = False
+        seasonal_group: str | None = None
 
         async with self._scene_lock:
+            if spec.action == "burst":
+                loop_running = self._effects.get_state().get("mode") == "loop"
+                cancelled_sweep = (
+                    False
+                    if loop_running
+                    else await asyncio.to_thread(self._chaser.cancel, wait=True, timeout=5.0)
+                )
+                burst_res = await asyncio.to_thread(
+                    self._effects.trigger_burst,
+                    variant=chosen_variant or CELEBRATE_DEFAULT_VARIANT,
+                    palette=chosen_palette or MATCH_NIGHT_DEFAULT_PALETTE,
+                    source=source,
+                )
+                if not burst_res.get("accepted"):
+                    reason = str(burst_res.get("reason") or "effect_busy")
+                    return {
+                        "ok": False,
+                        "accepted": False,
+                        "reason": reason,
+                        "error": SKIP_MESSAGES.get(reason, f"Celebrate skipped: {reason}."),
+                        "scene": spec.slug,
+                        "label": spec.label,
+                        "kind": spec.kind,
+                        "variant": chosen_variant,
+                        "palette": chosen_palette,
+                        "darts_mode": bool(self._chaser.get_state().get("darts_mode", False)),
+                        "cancelled_sweep": cancelled_sweep,
+                        "cancelled_effect": False,
+                        "cancelled_preset": None,
+                        "skipped_locked": [],
+                        "errors": {},
+                    }
+                with self._state_lock:
+                    self._celebrate_variant = burst_res["variant"]
+                    if palette is not None and str(palette).strip():
+                        self._match_palette = burst_res["palette"]
+                self._publish()
+                return {
+                    "ok": True,
+                    "accepted": True,
+                    "scene": spec.slug,
+                    "label": spec.label,
+                    "kind": spec.kind,
+                    "variant": burst_res["variant"],
+                    "palette": burst_res["palette"],
+                    "queued_in_loop": bool(burst_res.get("queued_in_loop", False)),
+                    "darts_mode": bool(self._chaser.get_state().get("darts_mode", False)),
+                    "cancelled_sweep": cancelled_sweep,
+                    "cancelled_effect": False,
+                    "cancelled_preset": None,
+                    "skipped_locked": [],
+                    "errors": {},
+                }
+
+            if spec.action == "loop":
+                was_loop = self._effects.get_state().get("mode") == "loop"
+                with self._state_lock:
+                    prev_scene = self._active_scene
+                prev_darts = bool(self._chaser.get_state().get("darts_mode", False))
+                cancelled_sweep = await asyncio.to_thread(self._chaser.cancel, wait=True, timeout=5.0)
+                loop_res = await asyncio.to_thread(
+                    self._effects.start_loop,
+                    spec.slug,
+                    speed=chosen_speed,
+                    source=source,
+                    preserve_snapshot=True,
+                )
+                if not loop_res.get("accepted"):
+                    reason = str(loop_res.get("reason") or "effect_busy")
+                    return {
+                        "ok": False,
+                        "accepted": False,
+                        "reason": reason,
+                        "error": SKIP_MESSAGES.get(reason, f"Scene skipped: {reason}."),
+                        "scene": spec.slug,
+                        "label": spec.label,
+                        "kind": spec.kind,
+                        "speed": chosen_speed,
+                        "darts_mode": prev_darts,
+                        "cancelled_sweep": cancelled_sweep,
+                        "cancelled_effect": False,
+                        "cancelled_preset": None,
+                        "skipped_locked": [],
+                        "errors": {},
+                    }
+                with self._state_lock:
+                    if not was_loop:
+                        self._pre_effect_scene = prev_scene
+                        self._pre_effect_darts_mode = prev_darts
+                    self._active_scene = spec.slug
+                    self._last_scene_at = utc_now_iso()
+                    self._last_scene_source = source
+                    self._last_scene_errors = {}
+                self._chaser.set_darts_mode(False)
+                self._publish()
+                return {
+                    "ok": True,
+                    "accepted": True,
+                    "scene": spec.slug,
+                    "label": spec.label,
+                    "kind": spec.kind,
+                    "speed": loop_res["speed"],
+                    "updated": bool(loop_res.get("updated", False)),
+                    "already_active": bool(loop_res.get("already_active", False)),
+                    "darts_mode": False,
+                    "cancelled_sweep": cancelled_sweep,
+                    "cancelled_effect": was_loop and prev_scene != spec.slug,
+                    "cancelled_preset": None,
+                    "skipped_locked": [],
+                    "errors": {},
+                }
+
+            # Static / off scenes stop any active loop or burst without restoring the old snapshot.
             cancelled_sweep = await asyncio.to_thread(self._chaser.cancel, wait=True, timeout=5.0)
+            stop_res = await asyncio.to_thread(
+                self._effects.stop,
+                restore=False,
+                drain=True,
+                timeout=5.0,
+                reason="replaced",
+            )
+            cancelled_effect = bool(stop_res.get("stopped"))
+            if stop_res.get("timed_out"):
+                return {
+                    "ok": False,
+                    "accepted": False,
+                    "reason": "stop_timed_out",
+                    "error": SKIP_MESSAGES["stop_timed_out"],
+                    "scene": spec.slug,
+                    "label": spec.label,
+                    "kind": spec.kind,
+                    "darts_mode": bool(self._chaser.get_state().get("darts_mode", False)),
+                    "cancelled_sweep": cancelled_sweep,
+                    "cancelled_effect": False,
+                    "cancelled_preset": None,
+                    "skipped_locked": [],
+                    "errors": {},
+                }
 
             if spec.action == "white":
                 if self._hw.bar_lights.enabled:
@@ -233,7 +635,68 @@ class SceneEngine:
                         turn_on=True,
                     )
                     if bar_errs:
-                        errors["bar_lights"] = {str(k): v for k, v in bar_errs.items()}
+                        errors["bar_lights"] = {str(k): str(v) for k, v in bar_errs.items()}
+            elif spec.action == "servery":
+                if self._hw.bar_lights.enabled:
+                    payloads = build_servery_payloads(
+                        self._hw.bar_lights.slot_numbers,
+                        self._hw.bar_lights.dp_map,
+                        chosen_variant or SERVERY_DEFAULT_VARIANT,
+                    )
+                    bar_errs = await asyncio.to_thread(
+                        self._hw.bar_lights.apply_raw_dps, payloads, nowait=False, publish=True
+                    )
+                    if bar_errs:
+                        errors["bar_lights"] = {str(k): str(v) for k, v in bar_errs.items()}
+                with self._state_lock:
+                    self._servery_variant = chosen_variant or SERVERY_DEFAULT_VARIANT
+            elif spec.action == "late_night":
+                if self._hw.bar_lights.enabled:
+                    payloads = build_late_night_payloads(
+                        self._hw.bar_lights.slot_numbers,
+                        self._hw.bar_lights.dp_map,
+                        chosen_variant or LATE_NIGHT_DEFAULT_VARIANT,
+                    )
+                    bar_errs = await asyncio.to_thread(
+                        self._hw.bar_lights.apply_raw_dps, payloads, nowait=False, publish=True
+                    )
+                    if bar_errs:
+                        errors["bar_lights"] = {str(k): str(v) for k, v in bar_errs.items()}
+                with self._state_lock:
+                    self._late_night_variant = chosen_variant or LATE_NIGHT_DEFAULT_VARIANT
+            elif spec.action == "match_night":
+                pal_key = chosen_palette or MATCH_NIGHT_DEFAULT_PALETTE
+                want_plugs = bool(
+                    include_seasonal_plugs and MATCH_NIGHT_PALETTES[pal_key].get("supports_seasonal_plugs")
+                )
+                bar_task = None
+                if self._hw.bar_lights.enabled:
+                    payloads = build_match_night_payloads(
+                        self._hw.bar_lights.slot_numbers,
+                        self._hw.bar_lights.dp_map,
+                        pal_key,
+                    )
+                    bar_task = asyncio.to_thread(
+                        self._hw.bar_lights.apply_raw_dps, payloads, nowait=False, publish=True
+                    )
+                if bar_task is not None and want_plugs:
+                    bar_errs, (seasonal_group, skipped_locked, plug_errs) = await asyncio.gather(
+                        bar_task, asyncio.to_thread(self._turn_on_seasonal_plugs)
+                    )
+                    if bar_errs:
+                        errors["bar_lights"] = {str(k): str(v) for k, v in bar_errs.items()}
+                    errors.update(plug_errs)
+                elif bar_task is not None:
+                    bar_errs = await bar_task
+                    if bar_errs:
+                        errors["bar_lights"] = {str(k): str(v) for k, v in bar_errs.items()}
+                elif want_plugs:
+                    seasonal_group, skipped_locked, plug_errs = await asyncio.to_thread(
+                        self._turn_on_seasonal_plugs
+                    )
+                    errors.update(plug_errs)
+                with self._state_lock:
+                    self._match_palette = pal_key
             elif spec.action == "off":
                 bar_task = (
                     asyncio.to_thread(self._hw.bar_lights.set_power, False)
@@ -244,7 +707,7 @@ class SceneEngine:
                 if bar_task is not None:
                     bar_errs, plug_res = await asyncio.gather(bar_task, plug_task)
                     if bar_errs:
-                        errors["bar_lights"] = {str(k): v for k, v in bar_errs.items()}
+                        errors["bar_lights"] = {str(k): str(v) for k, v in bar_errs.items()}
                 else:
                     plug_res = await plug_task
 
@@ -262,10 +725,13 @@ class SceneEngine:
                             errors["aircon"] = ac_err
 
             self._chaser.set_darts_mode(spec.darts_mode)
-            self._active_scene = spec.slug
-            self._last_scene_at = utc_now_iso()
-            self._last_scene_source = source
-            self._last_scene_errors = dict(errors)
+            with self._state_lock:
+                self._pre_effect_scene = None
+                self._pre_effect_darts_mode = False
+                self._active_scene = spec.slug
+                self._last_scene_at = utc_now_iso()
+                self._last_scene_source = source
+                self._last_scene_errors = dict(errors)
 
         state = self.get_state()
         self._hw.hub.publish("scenes", state)
@@ -273,8 +739,13 @@ class SceneEngine:
             "ok": not errors,
             "scene": spec.slug,
             "label": spec.label,
+            "kind": spec.kind,
+            "variant": chosen_variant,
+            "palette": chosen_palette,
+            "seasonal_group": seasonal_group,
             "darts_mode": spec.darts_mode,
             "cancelled_sweep": cancelled_sweep,
+            "cancelled_effect": cancelled_effect,
             "cancelled_preset": cancelled_preset,
             "skipped_locked": skipped_locked,
             "errors": errors,
@@ -457,5 +928,6 @@ class SceneEngine:
         return {"cancelled": task is not None, "preset": prev_slug}
 
     async def stop(self) -> None:
-        """Cancel any pending A/C countdown cleanly during server shutdown."""
+        """Stop any running bar effect and pending A/C countdown cleanly during shutdown."""
+        await self.stop_effect(restore=False, drain=False, timeout=5.0, reason="shutdown")
         await self.cancel_ac_preset(reason="shutdown")

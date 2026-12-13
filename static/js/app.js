@@ -9,7 +9,7 @@ import {
   setButtonBusy,
   showToast,
 } from "./api.js?v=1";
-import { mountScenesAndLightning } from "./scenes_lightning.js?v=1";
+import { mountScenesAndLightning } from "./scenes_lightning.js?v=2";
 import { mountBarLights } from "./bar_lights.js?v=1";
 import { mountAircon } from "./aircon.js?v=1";
 import { mountPlugs } from "./plugs.js?v=1";
@@ -146,8 +146,14 @@ function renderChrome() {
   const dartsBadge = document.getElementById("darts-mute-badge");
   if (dartsBadge) {
     const dartsActive = Boolean(state.lightning?.darts_mode || state.scenes?.darts_mode);
-    dartsBadge.hidden = !dartsActive;
-    if (dartsActive) {
+    const effect = state.scenes?.effect;
+    const loopActive = effect?.mode === "loop" && Boolean(effect?.active_effect);
+    dartsBadge.hidden = !(dartsActive || loopActive);
+    if (loopActive) {
+      const match = (state.scenes?.scenes || []).find((item) => item.slug === effect.active_effect);
+      const label = match ? match.label : effect.active_effect;
+      dartsBadge.textContent = `${label} \u00b7 Lightning muted`;
+    } else if (dartsActive) {
       dartsBadge.textContent =
         state.lightning?.mute_in_darts === false
           ? "Darts mode"
@@ -163,7 +169,15 @@ function renderChrome() {
 function renderHeaderBadges() {
   const scenes = state.scenes;
   if (scenes) {
-    if (scenes.active_scene) {
+    const effect = scenes.effect;
+    if (effect?.burst_active) {
+      setPill("scenes-summary-badge", "Celebrate", "ha-pill-accent");
+    } else if (effect?.mode === "loop" && effect?.active_effect) {
+      const match = (scenes.scenes || []).find((item) => item.slug === effect.active_effect);
+      const label = match ? match.label : effect.active_effect;
+      const spd = effect.speed_label || effect.speed || "";
+      setPill("scenes-summary-badge", spd ? `${label} \u00b7 ${spd}` : label, "ha-pill-accent");
+    } else if (scenes.active_scene) {
       const match = (scenes.scenes || []).find((item) => item.slug === scenes.active_scene);
       setPill("scenes-summary-badge", match ? match.label : scenes.active_scene, "ha-pill-accent");
     } else if (state.bar_lights?.any_on) {
