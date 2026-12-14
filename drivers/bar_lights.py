@@ -7,6 +7,8 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import copy
 from dataclasses import dataclass, field
 import logging
+import select
+import socket
 import threading
 import time
 from typing import Any
@@ -75,6 +77,10 @@ class BarLightsDriver:
         self.mock = bool(bar_cfg.get("mock", False))
         self.keepalive_s = max(10.0, float(bar_cfg.get("keepalive_seconds", 45.0)))
         self.timeout_s = max(1.0, float(bar_cfg.get("socket_timeout_seconds", 5.0)))
+        self.cmd_timeout_s = max(1.0, min(self.timeout_s, float(bar_cfg.get("command_timeout_seconds", 3.0))))
+        self.lock_wait_s = max(0.2, float(bar_cfg.get("lock_wait_seconds", 2.0)))
+        self.reconnect_pause_s = max(0.0, float(bar_cfg.get("reconnect_pause_seconds", 0.3)))
+        self._open_devs: dict[int, Any] = {}
         self.dp_map = {**DEFAULT_DPS, **{k: str(v) for k, v in bar_cfg.get("dps", {}).items()}}
         self.chaser_cfg = copy.deepcopy(bar_cfg.get("lightning_chaser", {}))
         self._hub = hub
@@ -141,18 +147,31 @@ class BarLightsDriver:
         slot.dev = None
         now = time.monotonic()
         with self._meta_lock:
+            self._open_devs.pop(slot.slot, None)
             changed = slot.online or slot.last_error != error_text
             slot.online = False
             slot.last_error = error_text
             slot.fail_count += 1
-            delay = min(60.0, 5.0 * (2 ** min(slot.fail_count - 1, 4)))
+            fail_count = slot.fail_count
+            delay = min(60.0, 5.0 * (2 ** min(fail_count - 1, 4)))
             slot.next_retry_mono = now + delay
+        if changed:
+            logger.warning(
+                "%s (slot %d) marked OFFLINE after %d failure(s) (next retry in %.0fs): %s",
+                slot.name,
+                slot.slot,
+                fail_count,
+                delay,
+                error_text,
+            )
         return changed
 
     def _mark_online_locked(self, slot: _BulbSlot, new_dps: dict[str, Any]) -> bool:
         now_mono = time.monotonic()
         now_iso = utc_now_iso()
         with self._meta_lock:
+            was_online = slot.online
+            prev_fails = slot.fail_count
             merged = {**slot.dps, **{str(k): v for k, v in new_dps.items()}}
             changed = (not slot.online) or (merged != slot.dps) or (slot.last_error is not None)
             slot.online = True
@@ -162,17 +181,72 @@ class BarLightsDriver:
             slot.fail_count = 0
             slot.last_io_mono = now_mono
             slot.next_retry_mono = 0.0
+        if (not was_online) and prev_fails > 0:
+            logger.info(
+                "%s (slot %d) back ONLINE after %d failure(s).",
+                slot.name,
+                slot.slot,
+                prev_fails,
+            )
         return changed
 
-    def _open_slot_locked(self, slot: _BulbSlot) -> bool:
+    def _drain_pending_locked(self, dev: Any, max_reads: int = 16) -> None:
+        """Discard already-buffered unread frames without delaying idle sockets."""
+        sock = getattr(dev, "socket", None)
+        if sock is None or not hasattr(dev, "receive"):
+            return
+        try:
+            if sock.fileno() < 0:
+                return
+        except (OSError, ValueError):
+            return
+        timeout_changed = False
+        try:
+            for _ in range(max_reads):
+                readable, _, _ = select.select([sock], [], [], 0.0)
+                if not readable:
+                    break
+                if not timeout_changed:
+                    dev.set_socketTimeout(0.05)
+                    timeout_changed = True
+                pkt = dev.receive()
+                if not pkt or (isinstance(pkt, dict) and "Err" in pkt):
+                    break
+        except Exception:
+            pass
+        finally:
+            if timeout_changed:
+                try:
+                    dev.set_socketTimeout(self.timeout_s)
+                except Exception:
+                    pass
+
+    def _open_slot_locked(
+        self,
+        slot: _BulbSlot,
+        *,
+        timeout_s: float | None = None,
+        send_retries: int = 1,
+    ) -> bool:
         """Open a persistent TinyTuya socket and read initial DPS (caller holds slot.lock)."""
         if not slot.local_key:
             return self._mark_offline_locked(slot, f"Missing local_key for {mask_dev_id(slot.dev_id)}")
         if not slot.ip:
             return self._mark_offline_locked(slot, "Missing IP address")
 
+        if self._stop_event.is_set():
+            return False
+        eff_timeout = self.timeout_s if timeout_s is None else max(1.0, float(timeout_s))
+        had_dev = slot.dev is not None
         _close_quietly(slot.dev)
         slot.dev = None
+        with self._meta_lock:
+            self._open_devs.pop(slot.slot, None)
+        if had_dev and self.reconnect_pause_s > 0:
+            if self._stop_event.wait(self.reconnect_pause_s):
+                return False
+        if self._stop_event.is_set():
+            return False
         dev = tinytuya.Device(
             slot.dev_id,
             address=slot.ip,
@@ -181,29 +255,48 @@ class BarLightsDriver:
             persist=True,
         )
         dev.set_socketPersistent(True)
-        dev.set_socketTimeout(self.timeout_s)
+        dev.set_socketTimeout(eff_timeout)
         dev.set_socketRetryLimit(1)
         if hasattr(dev, "set_sendRetryLimit"):
-            dev.set_sendRetryLimit(1)
+            dev.set_sendRetryLimit(max(0, int(send_retries)))
 
+        with self._meta_lock:
+            self._open_devs[slot.slot] = dev
         try:
             status = dev.status()
         except Exception as exc:
+            with self._meta_lock:
+                self._open_devs.pop(slot.slot, None)
             _close_quietly(dev)
+            if self._stop_event.is_set():
+                return False
             return self._mark_offline_locked(slot, f"{type(exc).__name__}: {exc}")
+
+        if self._stop_event.is_set():
+            with self._meta_lock:
+                self._open_devs.pop(slot.slot, None)
+            _close_quietly(dev)
+            return False
 
         if isinstance(status, dict) and isinstance(status.get("dps"), dict):
             slot.dev = dev
             return self._mark_online_locked(slot, status["dps"])
 
+        with self._meta_lock:
+            self._open_devs.pop(slot.slot, None)
         _close_quietly(dev)
         err = f"Err {status.get('Err')}: {status.get('Error', status)}" if isinstance(status, dict) else str(status)
         return self._mark_offline_locked(slot, err)
 
     def _poll_slot(self, slot: _BulbSlot, force_reconnect: bool = False) -> bool:
-        with slot.lock:
+        if not slot.lock.acquire(blocking=force_reconnect):
+            return False
+        try:
+            if self._stop_event.is_set():
+                return False
             if force_reconnect or slot.dev is None:
-                return self._open_slot_locked(slot)
+                return self._open_slot_locked(slot, send_retries=0)
+            self._drain_pending_locked(slot.dev)
             slot.dev.set_socketTimeout(self.timeout_s)
             try:
                 status = slot.dev.status()
@@ -212,35 +305,62 @@ class BarLightsDriver:
                 status = None
             if isinstance(status, dict) and isinstance(status.get("dps"), dict):
                 return self._mark_online_locked(slot, status["dps"])
-            return self._open_slot_locked(slot)
+            if self._stop_event.is_set():
+                return False
+            logger.debug("%s keepalive missed reply; reconnecting.", slot.name)
+            return self._open_slot_locked(slot, send_retries=0)
+        finally:
+            slot.lock.release()
 
     def _send_slot(
-        self, slot: _BulbSlot, payload: dict[str, Any], *, nowait: bool
+        self,
+        slot: _BulbSlot,
+        payload: dict[str, Any],
+        *,
+        nowait: bool,
+        lock_wait_s: float | None = None,
     ) -> tuple[str | None, bool]:
         if self.mock:
-            changed = self._mark_online_locked(slot, payload)
+            with slot.lock:
+                changed = self._mark_online_locked(slot, payload)
             return None, changed
 
-        with slot.lock:
+        wait_s = 0.0 if nowait else (self.lock_wait_s if lock_wait_s is None else max(0.0, float(lock_wait_s)))
+        acquired = slot.lock.acquire(blocking=False) if wait_s <= 0.0 else slot.lock.acquire(timeout=wait_s)
+        if not acquired:
+            return "busy (previous command in flight)", False
+
+        try:
             changed = False
+            freshly_opened = False
+            reopen_timeout = min(4.5, self.timeout_s)
             if slot.dev is None:
                 if nowait:
                     return "offline", False
-                changed = self._open_slot_locked(slot) or changed
+                now_m = time.monotonic()
+                with self._meta_lock:
+                    retry_in = slot.next_retry_mono - now_m
+                    cached_err = slot.last_error or "offline"
+                if retry_in > 0:
+                    return f"offline (retrying in {int(retry_in) + 1}s: {cached_err})", False
+                changed = self._open_slot_locked(slot, timeout_s=reopen_timeout, send_retries=0) or changed
                 if slot.dev is None:
                     with self._meta_lock:
                         return slot.last_error or "offline", changed
+                freshly_opened = True
 
-            attempts = 1 if nowait else 2
-            frame_timeout = min(2.0, self.timeout_s) if nowait else self.timeout_s
+            attempts = 1 if (nowait or freshly_opened) else 2
+            frame_timeout = min(2.0, self.cmd_timeout_s) if nowait else self.cmd_timeout_s
             last_err = ""
             for attempt in range(attempts):
                 dev = slot.dev
                 if dev is None:
                     break
+                if not nowait:
+                    self._drain_pending_locked(dev)
                 dev.set_socketTimeout(frame_timeout)
                 if hasattr(dev, "set_sendRetryLimit"):
-                    dev.set_sendRetryLimit(0 if nowait else 1)
+                    dev.set_sendRetryLimit(0)
                 try:
                     reply = dev.set_multiple_values(payload, nowait=nowait)
                 except Exception as exc:
@@ -256,7 +376,10 @@ class BarLightsDriver:
                         return None, changed
 
                 if attempt + 1 < attempts:
-                    changed = self._open_slot_locked(slot) or changed
+                    changed = self._open_slot_locked(slot, timeout_s=reopen_timeout, send_retries=0) or changed
+                    if slot.dev is None:
+                        with self._meta_lock:
+                            return slot.last_error or last_err or "offline", changed
 
             if not nowait:
                 changed = self._mark_offline_locked(slot, last_err or "send failed") or changed
@@ -264,11 +387,15 @@ class BarLightsDriver:
                 with self._meta_lock:
                     slot.last_error = last_err or "send failed"
             return last_err or "send failed", changed
+        finally:
+            slot.lock.release()
 
     def _drain_slot(self, slot: _BulbSlot, max_reads: int = 120) -> None:
         if self.mock:
             return
-        with slot.lock:
+        if not slot.lock.acquire(timeout=0.5):
+            return
+        try:
             dev = slot.dev
             if dev is None or not hasattr(dev, "receive"):
                 return
@@ -276,32 +403,49 @@ class BarLightsDriver:
             try:
                 for _ in range(max_reads):
                     try:
-                        if not dev.receive():
+                        pkt = dev.receive()
+                        if not pkt or (isinstance(pkt, dict) and "Err" in pkt):
                             break
                     except Exception:
                         break
             finally:
                 dev.set_socketTimeout(self.timeout_s)
+        finally:
+            slot.lock.release()
 
     def _maintenance_loop(self) -> None:
-        while not self._stop_event.wait(5.0):
-            if self._effect_active.is_set() or not self._slots:
-                continue
+        in_flight: dict[int, Any] = {}
+        while not self._stop_event.wait(2.0):
             try:
-                now = time.monotonic()
-                due: list[_BulbSlot] = []
-                with self._meta_lock:
-                    for slot in self._slots:
-                        if slot.online and (now - slot.last_io_mono) >= self.keepalive_s:
-                            due.append(slot)
-                        elif (not slot.online) and now >= slot.next_retry_mono:
-                            due.append(slot)
-                if not due or self._pool is None:
-                    continue
-                futures = [self._pool.submit(self._poll_slot, slot, False) for slot in due]
-                any_changed = any(fut.result() for fut in as_completed(futures))
-                if any_changed:
+                any_changed = False
+                for slot_num in list(in_flight):
+                    fut = in_flight[slot_num]
+                    if not fut.done():
+                        continue
+                    del in_flight[slot_num]
+                    try:
+                        if fut.result():
+                            any_changed = True
+                    except Exception:
+                        logger.exception("Unexpected error polling bar light slot %d", slot_num)
+                if any_changed and not self._effect_active.is_set():
                     self._publish()
+
+                if self._effect_active.is_set() or not self._slots or self._pool is None:
+                    continue
+                now = time.monotonic()
+                with self._meta_lock:
+                    due = [
+                        slot
+                        for slot in self._slots
+                        if slot.slot not in in_flight
+                        and (
+                            (slot.online and (now - slot.last_io_mono) >= self.keepalive_s)
+                            or ((not slot.online) and now >= slot.next_retry_mono)
+                        )
+                    ]
+                for slot in due:
+                    in_flight[slot.slot] = self._pool.submit(self._poll_slot, slot, False)
             except Exception:
                 logger.exception("Unexpected error in bar lights keepalive loop")
 
@@ -328,7 +472,7 @@ class BarLightsDriver:
             return self.get_state()
 
         self._pool = ThreadPoolExecutor(
-            max_workers=max(1, len(self._slots)),
+            max_workers=max(1, len(self._slots)) * 4,
             thread_name_prefix="tuya-bar",
         )
         if connect_now and self._slots:
@@ -344,20 +488,36 @@ class BarLightsDriver:
         return state
 
     def stop(self) -> None:
-        """Stop the keepalive thread and close every persistent bulb socket."""
+        """Stop the keepalive thread, abort in-flight sockets, and close bulb handles."""
         if not self._started:
             return
         self._started = False
         self._stop_event.set()
+        with self._meta_lock:
+            active_devs = list(self._open_devs.values())
+        for dev in active_devs:
+            sock = getattr(dev, "socket", None)
+            if sock is not None:
+                try:
+                    sock.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
         if self._bg_thread is not None:
-            self._bg_thread.join(timeout=5.0)
+            self._bg_thread.join(timeout=3.0)
             self._bg_thread = None
+        deadline = time.monotonic() + 3.0
         for slot in self._slots:
-            with slot.lock:
-                _close_quietly(slot.dev)
-                slot.dev = None
+            rem = max(0.0, deadline - time.monotonic())
+            if slot.lock.acquire(timeout=rem):
+                try:
+                    _close_quietly(slot.dev)
+                    slot.dev = None
+                    with self._meta_lock:
+                        self._open_devs.pop(slot.slot, None)
+                finally:
+                    slot.lock.release()
         if self._pool is not None:
-            self._pool.shutdown(wait=True)
+            self._pool.shutdown(wait=False, cancel_futures=True)
             self._pool = None
         logger.info("BarLightsDriver stopped.")
 
