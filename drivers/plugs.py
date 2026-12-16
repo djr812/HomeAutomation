@@ -5,6 +5,7 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 import logging
+import select
 import threading
 import time
 from typing import Any
@@ -24,7 +25,7 @@ DEFAULT_DPS: dict[str, str] = {
     "relay_status": "38",
 }
 VALID_RELAY_STATUSES = ("off", "on", "memory")
-TRANSIENT_TUYA_ERRS = frozenset({"901", "902", "905"})
+TRANSIENT_TUYA_ERRS = frozenset({"901", "902", "904", "905"})
 
 
 @dataclass
@@ -49,6 +50,7 @@ class _PlugSlot:
     last_io_mono: float = 0.0
     next_retry_mono: float = 0.0
     fail_count: int = 0
+    dev: tinytuya.Device | None = None
 
 
 def _close_quietly(dev: tinytuya.Device | None) -> None:
@@ -80,7 +82,7 @@ def _format_tuya_error(reply: Any) -> str:
 
 
 class PlugsDriver:
-    """Thread-safe controller for enabled Tuya smart plugs using short-lived sockets."""
+    """Thread-safe controller for enabled Tuya smart plugs using persistent sockets."""
 
     def __init__(
         self,
@@ -162,13 +164,41 @@ class PlugsDriver:
             address=slot.ip,
             local_key=slot.local_key,
             version=slot.version,
+            persist=True,
         )
-        dev.set_socketPersistent(False)
+        dev.set_socketPersistent(True)
         dev.set_socketTimeout(self.timeout_s)
         dev.set_socketRetryLimit(1)
         if hasattr(dev, "set_sendRetryLimit"):
             dev.set_sendRetryLimit(1)
         return dev
+
+    def _get_or_create_device_locked(self, slot: _PlugSlot) -> tinytuya.Device:
+        if slot.dev is None:
+            slot.dev = self._make_device(slot)
+        return slot.dev
+
+    def _drop_device_locked(self, slot: _PlugSlot) -> None:
+        dev = slot.dev
+        slot.dev = None
+        _close_quietly(dev)
+
+    def _drain_device_locked(self, slot: _PlugSlot) -> None:
+        dev = slot.dev
+        sock = getattr(dev, "socket", None) if dev is not None else None
+        if sock is None:
+            return
+        try:
+            for _ in range(16):
+                ready, _, _ = select.select([sock], [], [], 0.0)
+                if not ready:
+                    break
+                chunk = sock.recv(4096)
+                if not chunk:
+                    self._drop_device_locked(slot)
+                    return
+        except OSError:
+            self._drop_device_locked(slot)
 
     def _mark_offline_locked(
         self,
@@ -254,22 +284,24 @@ class PlugsDriver:
             err = "Unknown poll error"
             is_transient = False
             for attempt in range(1, max_attempts + 1):
-                dev = self._make_device(slot)
+                self._drain_device_locked(slot)
+                dev = self._get_or_create_device_locked(slot)
                 try:
                     status = dev.status()
                 except OSError as exc:
                     err = f"{type(exc).__name__}: {exc}"
                     is_transient = True
+                    self._drop_device_locked(slot)
                 except Exception as exc:
                     err = f"{type(exc).__name__}: {exc}"
                     is_transient = False
+                    self._drop_device_locked(slot)
                 else:
                     if isinstance(status, dict) and isinstance(status.get("dps"), dict):
                         return self._mark_online_locked(slot, status["dps"])
                     err = _format_tuya_error(status)
                     is_transient = _is_transient_tuya_reply(status)
-                finally:
-                    _close_quietly(dev)
+                    self._drop_device_locked(slot)
 
                 if not is_transient or attempt >= max_attempts:
                     break
@@ -305,26 +337,28 @@ class PlugsDriver:
         err = "Unknown write error"
         is_transient = False
         for attempt in range(1, max_attempts + 1):
-            dev = self._make_device(slot)
+            self._drain_device_locked(slot)
+            dev = self._get_or_create_device_locked(slot)
             try:
                 reply = dev.set_multiple_values(payload, nowait=False)
             except OSError as exc:
                 err = f"{type(exc).__name__}: {exc}"
                 is_transient = True
+                self._drop_device_locked(slot)
             except Exception as exc:
                 err = f"{type(exc).__name__}: {exc}"
                 is_transient = False
+                self._drop_device_locked(slot)
             else:
                 if isinstance(reply, dict) and "Err" in reply:
                     err = _format_tuya_error(reply)
                     is_transient = _is_transient_tuya_reply(reply)
+                    self._drop_device_locked(slot)
                 else:
                     merged = dict(payload)
                     if isinstance(reply, dict) and isinstance(reply.get("dps"), dict):
                         merged.update(reply["dps"])
                     return None, self._mark_online_locked(slot, merged)
-            finally:
-                _close_quietly(dev)
 
             if not is_transient or attempt >= max_attempts:
                 break
@@ -430,6 +464,9 @@ class PlugsDriver:
         if self._pool is not None:
             self._pool.shutdown(wait=True)
             self._pool = None
+        for slot in self._slots:
+            with slot.lock:
+                self._drop_device_locked(slot)
         logger.info("PlugsDriver stopped.")
 
     def _format_plug(self, slot: _PlugSlot) -> dict[str, Any]:
