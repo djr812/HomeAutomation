@@ -247,14 +247,38 @@ class AirconDriver:
         self._client = None
         self._udp = None
 
+    def _ensure_transport_locked(self) -> bool:
+        if self._client is not None:
+            return True
+        if UDPServer is None or ECHONETAPIClient is None or Factory is None:
+            self._mark_offline("pychonet is not installed (run: pip install pychonet).")
+            return False
+        try:
+            loop = asyncio.get_running_loop()
+            udp = UDPServer()
+            udp.run("0.0.0.0", self.port, loop=loop)
+            client = ECHONETAPIClient(server=udp)
+            if hasattr(client, "configure"):
+                client.configure(
+                    message_timeout=max(10, int(round(self.timeout_s * 10))),
+                    logger=logger.debug,
+                )
+            self._udp = udp
+            self._client = client
+            logger.info("AirconDriver ECHONET Lite UDP listener ready on 0.0.0.0:%d.", self.port)
+            return True
+        except Exception as exc:
+            self._close_transport()
+            self._mark_offline(f"{type(exc).__name__}: {exc}")
+            return False
+
     async def _connect_locked(self) -> bool:
         if self._device is not None:
             return True
         if not self.ip:
             self._mark_offline("Missing A/C IP address")
             return False
-        if self._client is None:
-            self._mark_offline("ECHONET Lite UDP listener is not running")
+        if self._client is None and not self._ensure_transport_locked():
             return False
         try:
             await asyncio.wait_for(self._client.discover(self.ip), timeout=self.timeout_s)
@@ -264,6 +288,8 @@ class AirconDriver:
             )
             device = Factory(self.ip, self._client, *self.eoj)
         except Exception as exc:
+            if isinstance(exc, OSError):
+                self._close_transport()
             self._mark_offline(f"{type(exc).__name__}: {exc}")
             return False
 
@@ -281,7 +307,11 @@ class AirconDriver:
     async def _poll_locked(self, force_reconnect: bool = False) -> bool:
         if self.mock:
             return False
-        if force_reconnect:
+        if not self._online:
+            self._device = None
+            if self._client is not None and (force_reconnect or self._fail_count >= 2):
+                self._close_transport()
+        elif force_reconnect:
             self._device = None
         if not await self._connect_locked():
             return True
@@ -292,6 +322,8 @@ class AirconDriver:
             try:
                 reply = await asyncio.wait_for(self._device.update(chunk), timeout=self.timeout_s)
             except Exception as exc:
+                if isinstance(exc, OSError):
+                    self._close_transport()
                 return self._mark_offline(f"{type(exc).__name__}: {exc}")
             if isinstance(reply, dict) and reply:
                 for key, val in reply.items():
@@ -331,6 +363,8 @@ class AirconDriver:
                 return err, True
             except Exception as exc:
                 err = f"{type(exc).__name__}: {exc}"
+                if isinstance(exc, OSError):
+                    self._close_transport()
                 changed = self._mark_online(applied) if applied else False
                 return err, self._mark_offline(err) or changed
             if result is False:
@@ -401,27 +435,22 @@ class AirconDriver:
             self._started = False
             raise RuntimeError("pychonet is not installed (run: pip install pychonet).")
 
-        try:
-            loop = asyncio.get_running_loop()
-            udp = UDPServer()
-            udp.run("0.0.0.0", self.port, loop=loop)
-            client = ECHONETAPIClient(server=udp)
-            if hasattr(client, "configure"):
-                client.configure(
-                    message_timeout=max(10, int(round(self.timeout_s * 10))),
-                    logger=logger.debug,
-                )
-            self._udp = udp
-            self._client = client
-        except Exception:
-            self._close_transport()
-            self._started = False
-            raise
+        async with self._io_lock:
+            bound = self._ensure_transport_locked()
 
-        if poll_now:
+        if bound and poll_now:
             await self.refresh(force_reconnect=True)
+        elif not bound:
+            self._publish()
         self._poll_task = asyncio.create_task(self._poll_loop(), name="echonet-ac-poll")
-        logger.info("AirconDriver started (%s @ %s:%d, online=%s).", self.name, self.ip, self.port, self._online)
+        logger.info(
+            "AirconDriver started (%s @ %s:%d, online=%s, listener=%s).",
+            self.name,
+            self.ip,
+            self.port,
+            self._online,
+            self._client is not None,
+        )
         return self.get_state()
 
     async def stop(self) -> None:

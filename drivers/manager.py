@@ -95,6 +95,17 @@ class HardwareManager:
             logger.exception("Driver '%s' failed during startup", domain)
             self._startup_errors[domain] = f"{type(exc).__name__}: {exc}"
 
+    async def _retry_start(self, domain: str, awaitable: Awaitable[Any]) -> None:
+        try:
+            await awaitable
+        except Exception as exc:
+            logger.exception("Driver '%s' failed during startup retry", domain)
+            self._startup_errors[domain] = f"{type(exc).__name__}: {exc}"
+        else:
+            if domain in self._startup_errors:
+                del self._startup_errors[domain]
+                logger.info("Driver '%s' recovered after previous startup failure.", domain)
+
     async def _run_stop(self, domain: str, awaitable: Awaitable[Any]) -> None:
         try:
             await awaitable
@@ -160,22 +171,43 @@ class HardwareManager:
         await self.stop()
 
     async def refresh_all(self, force_reconnect: bool = False) -> dict[str, Any]:
-        """Poll every started driver concurrently and return the updated snapshot."""
+        """Poll every started driver concurrently and retry any failed startup."""
         if not self._started:
             raise RuntimeError("HardwareManager is not started.")
         tasks: list[Awaitable[None]] = []
-        if "bar_lights" not in self._startup_errors:
+        if "bar_lights" in self._startup_errors:
+            tasks.append(
+                self._retry_start(
+                    "bar_lights",
+                    asyncio.to_thread(self.bar_lights.start, connect_now=True),
+                )
+            )
+        else:
             tasks.append(
                 self._run_refresh(
                     "bar_lights",
                     asyncio.to_thread(self.bar_lights.refresh_all, force_reconnect=force_reconnect),
                 )
             )
-        if "plugs" not in self._startup_errors:
+        if "plugs" in self._startup_errors:
+            tasks.append(
+                self._retry_start(
+                    "plugs",
+                    asyncio.to_thread(self.plugs.start, poll_now=True),
+                )
+            )
+        else:
             tasks.append(
                 self._run_refresh("plugs", asyncio.to_thread(self.plugs.refresh_all))
             )
-        if "aircon" not in self._startup_errors:
+        if "aircon" in self._startup_errors:
+            tasks.append(
+                self._retry_start(
+                    "aircon",
+                    self.aircon.start(poll_now=True),
+                )
+            )
+        else:
             tasks.append(
                 self._run_refresh(
                     "aircon",
