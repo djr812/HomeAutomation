@@ -62,6 +62,8 @@ class SceneSpec:
     supports_include_aircon: bool = False
     supports_speed: bool = False
     mutes_lightning: bool = False
+    plugs_on: tuple[str, ...] = ()
+    toggle_plug: str | None = None
 
     @property
     def kind(self) -> str:
@@ -75,25 +77,36 @@ class SceneSpec:
 DEFAULT_SCENES: tuple[SceneSpec, ...] = (
     SceneSpec(
         slug="bar_on",
-        label="Bar On",
-        description="Bright warm-neutral white across all bar downlights.",
-        action="white",
-        category="everyday",
-        pinned=True,
-        brightness=900,
-        colour_temp=450,
-    ),
-    SceneSpec(
-        slug="darts",
-        label="Darts",
-        description="Full crisp lighting with automated lightning sweeps muted.",
+        label="All Bar On",
+        description="Max warm white on Bar 1-7 plus BarLights1 and PoolTable (excludes House Lights).",
         action="white",
         category="everyday",
         pinned=True,
         brightness=1000,
-        colour_temp=650,
+        colour_temp=220,
+        plugs_on=("bar_lights_1", "pool_table_lights"),
+    ),
+    SceneSpec(
+        slug="darts",
+        label="All Darts On",
+        description="DartsLights & PoolTable on, Bar 1-7 at 30% natural white, lightning muted.",
+        action="white",
+        category="everyday",
+        pinned=True,
+        brightness=300,
+        colour_temp=500,
         darts_mode=True,
         mutes_lightning=True,
+        plugs_on=("darts_lights", "pool_table_lights"),
+    ),
+    SceneSpec(
+        slug="house_lights",
+        label="House Lights",
+        description="Toggle the overhead House Lights relay on or off.",
+        action="toggle_plug",
+        category="everyday",
+        pinned=True,
+        toggle_plug="house_lights",
     ),
     SceneSpec(
         slug="all_off",
@@ -599,6 +612,29 @@ class SceneEngine:
                     "errors": {},
                 }
 
+            if spec.action == "toggle_plug" and spec.toggle_plug:
+                new_state = False
+                if spec.toggle_plug in self._hw.plugs.slugs:
+                    new_state, plug_err = await asyncio.to_thread(self._hw.plugs.toggle, spec.toggle_plug)
+                    if plug_err:
+                        errors["plugs"] = {spec.toggle_plug: str(plug_err)}
+                else:
+                    errors["plugs"] = {spec.toggle_plug: "Plug/relay is not enabled in config.yaml"}
+                return {
+                    "ok": not errors,
+                    "accepted": True,
+                    "scene": spec.slug,
+                    "label": spec.label,
+                    "kind": spec.kind,
+                    "on": new_state,
+                    "darts_mode": bool(self._chaser.get_state().get("darts_mode", False)),
+                    "cancelled_sweep": False,
+                    "cancelled_effect": False,
+                    "cancelled_preset": None,
+                    "skipped_locked": [],
+                    "errors": errors,
+                }
+
             # Static / off scenes stop any active loop or burst without restoring the old snapshot.
             cancelled_sweep = await asyncio.to_thread(self._chaser.cancel, wait=True, timeout=5.0)
             stop_res = await asyncio.to_thread(
@@ -627,15 +663,32 @@ class SceneEngine:
                 }
 
             if spec.action == "white":
+                tasks: list[tuple[str, Any]] = []
                 if self._hw.bar_lights.enabled:
-                    bar_errs = await asyncio.to_thread(
-                        self._hw.bar_lights.set_white,
-                        spec.brightness,
-                        spec.colour_temp,
-                        turn_on=True,
-                    )
-                    if bar_errs:
-                        errors["bar_lights"] = {str(k): str(v) for k, v in bar_errs.items()}
+                    tasks.append((
+                        "bar_lights",
+                        asyncio.to_thread(
+                            self._hw.bar_lights.set_white,
+                            spec.brightness,
+                            spec.colour_temp,
+                            turn_on=True,
+                        ),
+                    ))
+                enabled_plugs = set(self._hw.plugs.slugs)
+                for p_slug in spec.plugs_on:
+                    if p_slug in enabled_plugs:
+                        tasks.append((f"plug:{p_slug}", asyncio.to_thread(self._hw.plugs.set_power, p_slug, True)))
+
+                if tasks:
+                    results = await asyncio.gather(*(coro for _, coro in tasks))
+                    plug_errs: dict[str, str] = {}
+                    for (tag, _), res in zip(tasks, results):
+                        if tag == "bar_lights" and res:
+                            errors["bar_lights"] = {str(k): str(v) for k, v in res.items()}
+                        elif tag.startswith("plug:") and res:
+                            plug_errs[tag.split(":", 1)[1]] = str(res)
+                    if plug_errs:
+                        errors["plugs"] = plug_errs
             elif spec.action == "servery":
                 if self._hw.bar_lights.enabled:
                     payloads = build_servery_payloads(

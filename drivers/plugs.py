@@ -2,6 +2,19 @@
 
 from __future__ import annotations
 
+import asyncio
+import json
+import os
+import urllib.request
+try:
+    from dotenv import dotenv_values
+except ImportError:
+    dotenv_values = None
+try:
+    from tapo import ApiClient as TapoApiClient
+except ImportError:
+    TapoApiClient = None
+
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 import logging
@@ -51,6 +64,8 @@ class _PlugSlot:
     next_retry_mono: float = 0.0
     fail_count: int = 0
     dev: tinytuya.Device | None = None
+    provider: str = "tuya"
+    rssi: int | None = None
 
 
 def _close_quietly(dev: tinytuya.Device | None) -> None:
@@ -102,6 +117,9 @@ class PlugsDriver:
         self.voltage_scale = float(defaults.get("voltage_scale", 0.1))
         self.dp_map = {**DEFAULT_DPS, **{k: str(v) for k, v in defaults.get("dps", {}).items()}}
         self._hub = hub
+        env_file = dotenv_values(".env") if dotenv_values else {}
+        self._tapo_user = (os.environ.get("TAPO_USERNAME") or env_file.get("TAPO_USERNAME") or "").strip()
+        self._tapo_pass = os.environ.get("TAPO_PASSWORD") or env_file.get("TAPO_PASSWORD") or ""
 
         self._slots: list[_PlugSlot] = []
         self.spare_count = 0
@@ -128,6 +146,7 @@ class PlugsDriver:
                     groups=tuple(str(g).strip() for g in raw_groups if str(g).strip()),
                     locked=bool(entry.get("locked", False)),
                     mock=bool(force_mock or entry.get("mock", False)),
+                    provider=str(entry.get("provider") or "tuya").strip().lower(),
                 )
             )
         self._by_slug = {item.slug: item for item in self._slots}
@@ -271,10 +290,99 @@ class PlugsDriver:
                 )
         return changed
 
+    def _poll_tapo_locked(self, slot: _PlugSlot) -> bool:
+        if TapoApiClient is None:
+            return self._mark_offline_locked(slot, "tapo package not installed")
+        if not self._tapo_user or not self._tapo_pass:
+            return self._mark_offline_locked(slot, "Missing TAPO_USERNAME/TAPO_PASSWORD in .env")
+        if not slot.ip:
+            return self._mark_offline_locked(slot, "Missing IP address")
+
+        async def _fetch() -> dict[str, Any]:
+            client = TapoApiClient(self._tapo_user, self._tapo_pass)
+            dev = await client.p100(slot.ip)
+            return (await dev.get_device_info()).to_dict()
+
+        try:
+            info = asyncio.run(_fetch())
+            slot.rssi = info.get("rssi")
+            return self._mark_online_locked(slot, {slot.switch_dp: bool(info.get("device_on", False))})
+        except Exception as exc:
+            return self._mark_offline_locked(slot, f"{type(exc).__name__}: {exc}", allow_buffer=True)
+
+    def _send_tapo_locked(self, slot: _PlugSlot, payload: dict[str, Any]) -> tuple[str | None, bool]:
+        if TapoApiClient is None:
+            return "tapo package not installed", self._mark_offline_locked(slot, "tapo package not installed")
+        if not self._tapo_user or not self._tapo_pass:
+            err = "Missing TAPO_USERNAME/TAPO_PASSWORD in .env"
+            return err, self._mark_offline_locked(slot, err)
+        if not slot.ip:
+            return "Missing IP address", self._mark_offline_locked(slot, "Missing IP address")
+        if slot.switch_dp not in payload:
+            return "Only power On/Off is supported on Tapo P100", False
+
+        turning_on = bool(payload[slot.switch_dp])
+
+        async def _switch() -> None:
+            client = TapoApiClient(self._tapo_user, self._tapo_pass)
+            dev = await client.p100(slot.ip)
+            if turning_on:
+                await dev.on()
+            else:
+                await dev.off()
+
+        try:
+            asyncio.run(_switch())
+            return None, self._mark_online_locked(slot, {slot.switch_dp: turning_on})
+        except Exception as exc:
+            err = f"{type(exc).__name__}: {exc}"
+            return err, self._mark_offline_locked(slot, err, allow_buffer=True)
+
+    def _shelly_rpc(self, ip: str, path: str) -> dict[str, Any]:
+        url = f"http://{ip}/rpc/{path}"
+        req = urllib.request.Request(url, method="GET")
+        with urllib.request.urlopen(req, timeout=min(self.timeout_s, 3.0)) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+
+    def _poll_shelly_locked(self, slot: _PlugSlot) -> bool:
+        if not slot.ip:
+            return self._mark_offline_locked(slot, "Missing IP address")
+        try:
+            data = self._shelly_rpc(slot.ip, "Switch.GetStatus?id=0")
+            dps: dict[str, Any] = {slot.switch_dp: bool(data.get("output", False))}
+            if slot.metering:
+                if "apower" in data and data["apower"] is not None:
+                    dps[self.dp_map["power_raw"]] = round(float(data["apower"]) / self.power_scale)
+                if "voltage" in data and data["voltage"] is not None:
+                    dps[self.dp_map["voltage_raw"]] = round(float(data["voltage"]) / self.voltage_scale)
+                if "current" in data and data["current"] is not None:
+                    dps[self.dp_map["current_ma"]] = round(float(data["current"]) * 1000)
+            return self._mark_online_locked(slot, dps)
+        except Exception as exc:
+            return self._mark_offline_locked(slot, f"{type(exc).__name__}: {exc}", allow_buffer=True)
+
+    def _send_shelly_locked(self, slot: _PlugSlot, payload: dict[str, Any]) -> tuple[str | None, bool]:
+        if not slot.ip:
+            return "Missing IP address", self._mark_offline_locked(slot, "Missing IP address")
+        if slot.switch_dp not in payload:
+            return "Only power On/Off is supported on Shelly relays", False
+        turning_on = bool(payload[slot.switch_dp])
+        on_str = "true" if turning_on else "false"
+        try:
+            self._shelly_rpc(slot.ip, f"Switch.Set?id=0&on={on_str}")
+            return None, self._mark_online_locked(slot, {slot.switch_dp: turning_on})
+        except Exception as exc:
+            err = f"{type(exc).__name__}: {exc}"
+            return err, self._mark_offline_locked(slot, err, allow_buffer=True)
+
     def _poll_slot(self, slot: _PlugSlot) -> bool:
         if slot.mock:
             return False
         with slot.lock:
+            if slot.provider == "tapo":
+                return self._poll_tapo_locked(slot)
+            if slot.provider == "shelly":
+                return self._poll_shelly_locked(slot)
             if not slot.local_key:
                 return self._mark_offline_locked(slot, f"Missing local_key for {mask_dev_id(slot.dev_id)}")
             if not slot.ip:
@@ -326,6 +434,11 @@ class PlugsDriver:
                 merged.setdefault(self.dp_map["current_ma"], 180 if turning_on else 0)
                 merged.setdefault(self.dp_map["power_raw"], 425 if turning_on else 0)
             return None, self._mark_online_locked(slot, merged)
+
+        if slot.provider == "tapo":
+            return self._send_tapo_locked(slot, payload)
+        if slot.provider == "shelly":
+            return self._send_shelly_locked(slot, payload)
 
         if not slot.local_key:
             err = f"Missing local_key for {mask_dev_id(slot.dev_id)}"
@@ -498,6 +611,8 @@ class PlugsDriver:
             "groups": list(slot.groups),
             "metering": slot.metering,
             "mock": slot.mock,
+            "provider": slot.provider,
+            "rssi": slot.rssi,
             "power_w": power_w,
             "voltage_v": voltage_v,
             "current_ma": current_ma,
