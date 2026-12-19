@@ -748,5 +748,5 @@ class PlugsDriver:
     def all_off(self, exclude: tuple[str, ...] | set[str] | None = None) -> dict[str, Any]:
         """Turn off every unlocked enabled plug in parallel, skipping locked and excluded entries."""
         excluded = set(exclude or ())
-        targets = [slug for slug in self._slots if slug not in excluded]
+        targets = [slot for slot in self._slots if slot.slug not in excluded]
         return self._set_many_power(targets, False)

@@ -130,7 +130,7 @@ DEFAULT_SCENES: tuple[SceneSpec, ...] = (
     SceneSpec(
         slug="all_off",
         label="All Off",
-        description="Turn off bar downlights and unlocked smart plugs (A/C optional).",
+        description="Turn off Bar 1-7, Pool Table bulbs, BarLights1/2, DartsLights, and House Lights (A/C optional).",
         action="off",
         category="everyday",
         pinned=True,
@@ -787,18 +787,23 @@ class SceneEngine:
                     off_tasks.append(("bar_lights", asyncio.to_thread(self._hw.bar_lights.set_power, False)))
                 if self._hw.pool_table_lights.enabled:
                     off_tasks.append(("pool_table_lights", asyncio.to_thread(self._hw.pool_table_lights.set_power, False)))
-                off_tasks.append(("plugs", asyncio.to_thread(self._hw.plugs.all_off, exclude=("pool_table_lights",))))
+                enabled_plugs = set(self._hw.plugs.slugs)
+                for p_slug in ("bar_lights_1", "bar_lights_2", "darts_lights", "house_lights"):
+                    if p_slug in enabled_plugs:
+                        off_tasks.append((f"plug:{p_slug}", asyncio.to_thread(self._hw.plugs.set_power, p_slug, False)))
 
                 off_results = await asyncio.gather(*(coro for _, coro in off_tasks))
                 plug_res: dict[str, Any] = {}
+                plug_errs: dict[str, str] = {}
                 for (tag, _), res in zip(off_tasks, off_results):
                     if tag == "bar_lights" and res:
                         errors["bar_lights"] = {str(k): str(v) for k, v in res.items()}
                     elif tag == "pool_table_lights" and res:
                         errors["pool_table_lights"] = {str(k): str(v) for k, v in res.items()}
-                    elif tag == "plugs" and isinstance(res, dict):
-                        plug_res = res
-
+                    elif tag.startswith("plug:") and res:
+                        plug_errs[tag.split(":", 1)[1]] = str(res)
+                if plug_errs:
+                    errors["plugs"] = plug_errs
                 skipped_locked = list(plug_res.get("skipped_locked", []))
                 if plug_res.get("errors"):
                     errors["plugs"] = dict(plug_res["errors"])
