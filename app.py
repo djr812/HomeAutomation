@@ -34,6 +34,7 @@ from effects import LightningChaser
 from mailer import send_password_reset_email, smtp_is_configured
 from scenes import SceneEngine
 from webhook_ws import build_webhook_ws_router
+from google_home import build_google_home_router
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 CONFIG_PATH = PROJECT_ROOT / "config.yaml"
@@ -579,6 +580,15 @@ def create_app(
             webhook_token=settings.webhook_token,
             limiter=limiter,
             shutdown_event=shutdown_event,
+        )
+    )
+    app.include_router(
+        build_google_home_router(
+            scope=scope,
+            db=db,
+            scenes=scenes,
+            current_user=current_user,
+            client_ip=client_ip,
         )
     )
 
