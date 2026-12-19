@@ -13,9 +13,10 @@ import { mountScenesAndLightning } from "./scenes_lightning.js?v=2";
 import { mountBarLights } from "./bar_lights.js?v=1";
 import { mountAircon } from "./aircon.js?v=1";
 import { mountPlugs } from "./plugs.js?v=1";
+import { mountPoolTableLights } from "./pool_table_lights.js?v=2";
 /* === CARD-IMPORTS === */
 
-const DOMAINS = ["bar_lights", "plugs", "aircon", "lightning", "scenes"];
+const DOMAINS = ["bar_lights", "pool_table_lights", "plugs", "aircon", "lightning", "scenes"];
 
 const BACKOFF_BASE_MS = 1000;
 const BACKOFF_MAX_MS = 15000;
@@ -40,6 +41,7 @@ const state = {
     startup_errors: {},
   },
   bar_lights: null,
+  pool_table_lights: null,
   plugs: null,
   aircon: null,
   lightning: null,
@@ -705,10 +707,12 @@ function init() {
   mountBarLights(dashboard);
   mountAircon(dashboard);
   mountPlugs(dashboard);
+  mountPoolTableLights(dashboard);
   /* === CARD-MOUNTS === */
 
   bindRefreshButton("btn-refresh-all", "/api/refresh", null, "All devices refreshed.");
   bindRefreshButton("btn-refresh-bar", "/api/bar-lights/refresh", "bar_lights", "Bar downlights refreshed.");
+  bindRefreshButton("btn-refresh-pool-table", "/api/pool-table-lights/refresh", "pool_table_lights", "Pool table lights refreshed.");
   bindRefreshButton("btn-refresh-aircon", "/api/aircon/refresh", "aircon", "Living/Media Room A/C refreshed.");
 
   document.addEventListener("visibilitychange", () => {

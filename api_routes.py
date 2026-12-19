@@ -215,6 +215,22 @@ def build_api_router(
             return JSONResponse(payload, status_code=502)
         return JSONResponse(payload)
 
+    def _pool_table_response(errs: dict[int, str]) -> JSONResponse:
+        str_errs = {str(k): v for k, v in errs.items()}
+        payload: dict[str, Any] = {
+            "ok": not str_errs,
+            "errors": str_errs,
+            "pool_table_lights": hw.pool_table_lights.get_state(),
+        }
+        if str_errs:
+            payload["error"] = f"{len(str_errs)} pool table bulb(s) failed to respond."
+            return JSONResponse(payload, status_code=502)
+        return JSONResponse(payload)
+
+    def _pool_table_valid_slots() -> list[int]:
+        raw = hw.pool_table_lights.slot_numbers
+        return raw() if callable(raw) else list(raw)
+
     # --- Combined state & refresh ---
 
     @router.get("/state")
@@ -386,6 +402,138 @@ def build_api_router(
         except RuntimeError as exc:
             return _err(str(exc), 503)
         return {"ok": True, "bar_lights": state}
+
+    # --- Pool table lights ---
+
+    @router.get("/pool-table-lights")
+    async def api_pool_table_get(request: Request):
+        _, err = _require_auth(request)
+        if err is not None:
+            return err
+        return {"ok": True, "pool_table_lights": hw.pool_table_lights.get_state()}
+
+    @router.post("/pool-table-lights/power")
+    async def api_pool_table_power(request: Request):
+        user, err = _require_write(request)
+        if err is not None:
+            return err
+        assert user is not None
+        try:
+            data = await _read_json(request, allowed={"on", "slots"})
+            on = _req_bool(data, "on")
+            slots = _opt_slots(data, _pool_table_valid_slots())
+            errs = await asyncio.to_thread(hw.pool_table_lights.set_power, on, slots)
+        except ValueError as exc:
+            return _err(str(exc), 400)
+        except RuntimeError as exc:
+            return _err(str(exc), 503)
+        scenes.clear_active_scene(clear_darts=False)
+        target = "all" if slots is None else ",".join(str(s) for s in slots)
+        _audit(user, request, "pool_table.power", target=target, detail=_fmt_detail({"on": on, "err_count": len(errs) or None}))
+        return _pool_table_response(errs)
+
+    @router.post("/pool-table-lights/white")
+    async def api_pool_table_white(request: Request):
+        user, err = _require_write(request)
+        if err is not None:
+            return err
+        assert user is not None
+        try:
+            data = await _read_json(request, allowed={"brightness", "colour_temp", "slots", "turn_on"})
+            brightness = _opt_int(data, "brightness")
+            colour_temp = _opt_int(data, "colour_temp")
+            if brightness is None and colour_temp is None:
+                raise ValueError("At least one of 'brightness' or 'colour_temp' is required.")
+            slots = _opt_slots(data, _pool_table_valid_slots())
+            turn_on = bool(_opt_bool(data, "turn_on", default=True))
+            errs = await asyncio.to_thread(
+                hw.pool_table_lights.set_white,
+                brightness=brightness,
+                temp=colour_temp,
+                on=turn_on,
+                slots=slots,
+            )
+        except ValueError as exc:
+            return _err(str(exc), 400)
+        except RuntimeError as exc:
+            return _err(str(exc), 503)
+        scenes.clear_active_scene(clear_darts=False)
+        target = "all" if slots is None else ",".join(str(s) for s in slots)
+        _audit(
+            user,
+            request,
+            "pool_table.white",
+            target=target,
+            detail=_fmt_detail({"bri": brightness, "ct": colour_temp, "err_count": len(errs) or None}),
+        )
+        return _pool_table_response(errs)
+
+    @router.post("/pool-table-lights/brightness")
+    async def api_pool_table_brightness(request: Request):
+        user, err = _require_write(request)
+        if err is not None:
+            return err
+        assert user is not None
+        try:
+            data = await _read_json(request, allowed={"brightness", "slots"})
+            brightness = _req_int(data, "brightness")
+            slots = _opt_slots(data, _pool_table_valid_slots())
+            errs = await asyncio.to_thread(hw.pool_table_lights.set_brightness, brightness, slots=slots)
+        except ValueError as exc:
+            return _err(str(exc), 400)
+        except RuntimeError as exc:
+            return _err(str(exc), 503)
+        scenes.clear_active_scene(clear_darts=False)
+        target = "all" if slots is None else ",".join(str(s) for s in slots)
+        _audit(
+            user,
+            request,
+            "pool_table.brightness",
+            target=target,
+            detail=_fmt_detail({"bri": brightness, "err_count": len(errs) or None}),
+        )
+        return _pool_table_response(errs)
+
+    @router.post("/pool-table-lights/temp")
+    async def api_pool_table_temp(request: Request):
+        user, err = _require_write(request)
+        if err is not None:
+            return err
+        assert user is not None
+        try:
+            data = await _read_json(request, allowed={"colour_temp", "slots"})
+            colour_temp = _req_int(data, "colour_temp")
+            slots = _opt_slots(data, _pool_table_valid_slots())
+            errs = await asyncio.to_thread(hw.pool_table_lights.set_temp, colour_temp, slots=slots)
+        except ValueError as exc:
+            return _err(str(exc), 400)
+        except RuntimeError as exc:
+            return _err(str(exc), 503)
+        scenes.clear_active_scene(clear_darts=False)
+        target = "all" if slots is None else ",".join(str(s) for s in slots)
+        _audit(
+            user,
+            request,
+            "pool_table.temp",
+            target=target,
+            detail=_fmt_detail({"ct": colour_temp, "err_count": len(errs) or None}),
+        )
+        return _pool_table_response(errs)
+
+    @router.post("/pool-table-lights/refresh")
+    async def api_pool_table_refresh(request: Request):
+        _, err = _require_write(request)
+        if err is not None:
+            return err
+        try:
+            data = await _read_json(request, allowed={"force_reconnect"}, allow_empty=True)
+            force_reconnect = bool(_opt_bool(data, "force_reconnect", default=False))
+            state = await asyncio.to_thread(hw.pool_table_lights.refresh_all, force_reconnect)
+        except ValueError as exc:
+            return _err(str(exc), 400)
+        except RuntimeError as exc:
+            return _err(str(exc), 503)
+        return {"ok": True, "pool_table_lights": state}
 
     # --- Smart plugs (static paths first before {slug}) ---
 

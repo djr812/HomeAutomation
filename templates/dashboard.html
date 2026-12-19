@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 {% block title %}{{ app_name or "HA" }} — Dashboard{% endblock %}
-{% block main_class %}container dash-container{% endblock %}
+{% block main_class %}container dash-container dash-tablet-root{% endblock %}
 
 {% block content %}
-<div class="dash-root" data-scope="{{ scope }}" data-username="{{ user.username }}">
+<div class="dash-root dash-zero-scroll" data-scope="{{ scope }}" data-username="{{ user.username }}">
 
   <section class="dash-toolbar" aria-label="Connection and sync status">
     <div class="dash-toolbar-status">
@@ -49,89 +49,180 @@
     </div>
   </section>
 
-  <div class="dash-grid">
-    <article id="card-bar-lights" class="card dash-card" aria-labelledby="heading-bar-lights">
-      <div class="dash-card-head">
-        <div class="dash-card-title">
-          <h2 id="heading-bar-lights">Bar Downlights</h2>
-        </div>
-        <div class="dash-card-meta">
-          <span id="bar-summary-badge" class="ha-pill ha-pill-muted">
-            {% if bulb_count is defined %}{{ bulb_count }} bulbs{% else %}Loading…{% endif %}
-          </span>
-          <button id="btn-refresh-bar" class="ha-btn ha-btn-ghost ha-btn-icon" type="button" aria-label="Refresh Bar Downlights" title="Refresh Bar Downlights">
-            <svg class="ha-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
-              <polyline points="21 3 21 9 15 9"/>
-            </svg>
-          </button>
-        </div>
+  <section class="launcher-grid" aria-label="Device controls">
+    <button type="button" class="card launcher-tile" data-modal-open="modal-bar-lights">
+      <div class="launcher-tile-head">
+        <span class="launcher-tile-title">Bar Downlights</span>
+        <span class="launcher-tile-chevron" aria-hidden="true">›</span>
       </div>
-
-      <div id="bar-lights-body" class="dash-card-body">
-        <span class="ha-skel ha-skel-bar" aria-hidden="true"></span>
-        <span class="ha-skel ha-skel-bar short" aria-hidden="true"></span>
-        <p class="muted small dash-loading-note">Loading bar downlights…</p>
+      <div class="launcher-tile-status">
+        <span id="tile-bar-status" class="ha-pill ha-pill-muted">Loading…</span>
       </div>
+    </button>
 
-      <div id="lightning-section" class="dash-subpanel" aria-label="Lightning Chaser">
-        <div id="lightning-body">
-          <p class="muted small dash-loading-note">Loading lightning chaser…</p>
-        </div>
+    <button type="button" class="card launcher-tile" data-modal-open="modal-pool-table">
+      <div class="launcher-tile-head">
+        <span class="launcher-tile-title">Pool Table Lights</span>
+        <span class="launcher-tile-chevron" aria-hidden="true">›</span>
       </div>
-    </article>
-
-    <article id="card-aircon" class="card dash-card" aria-labelledby="heading-aircon">
-      <div class="dash-card-head">
-        <div class="dash-card-title">
-          <h2 id="heading-aircon">{{ ac_name | default("Living/Media Room A/C", true) }}</h2>
-        </div>
-        <div class="dash-card-meta">
-          <span id="aircon-summary-badge" class="ha-pill ha-pill-muted">Loading…</span>
-          <button id="btn-refresh-aircon" class="ha-btn ha-btn-ghost ha-btn-icon" type="button" aria-label="Refresh Living/Media Room A/C" title="Refresh Living/Media Room A/C">
-            <svg class="ha-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
-              <polyline points="21 3 21 9 15 9"/>
-            </svg>
-          </button>
-        </div>
+      <div class="launcher-tile-status">
+        <span id="tile-pool-table-status" class="ha-pill ha-pill-muted">3 bulbs</span>
       </div>
+    </button>
 
-      <div id="aircon-body" class="dash-card-body">
-        <span class="ha-skel ha-skel-bar" aria-hidden="true"></span>
-        <span class="ha-skel ha-skel-bar short" aria-hidden="true"></span>
-        <p class="muted small dash-loading-note">Loading Living/Media Room A/C…</p>
+    <button type="button" class="card launcher-tile" data-modal-open="modal-plugs">
+      <div class="launcher-tile-head">
+        <span class="launcher-tile-title">Smart Plugs &amp; Relays</span>
+        <span class="launcher-tile-chevron" aria-hidden="true">›</span>
       </div>
-    </article>
-
-    <article id="card-plugs" class="card dash-card dash-span-full" aria-labelledby="heading-plugs">
-      <div class="dash-card-head">
-        <div class="dash-card-title">
-          <h2 id="heading-plugs">Smart Plugs</h2>
-        </div>
-        <div class="dash-card-meta">
-          <span id="plugs-power-badge" class="ha-pill ha-pill-muted">0.0 W</span>
-          <span id="plugs-summary-badge" class="ha-pill ha-pill-muted">
-            {% if active_plug_count is defined %}{{ active_plug_count }} active{% else %}Loading…{% endif %}
-          </span>
-        </div>
+      <div class="launcher-tile-status">
+        <span id="tile-plugs-status" class="ha-pill ha-pill-muted">Loading…</span>
+        <span id="tile-plugs-power" class="ha-pill ha-pill-muted">0.0 W</span>
       </div>
+    </button>
 
-      <div id="plugs-body" class="dash-card-body">
-        <div class="dash-skel-row" aria-hidden="true">
-          <span class="ha-skel ha-skel-card"></span>
-          <span class="ha-skel ha-skel-card"></span>
-        </div>
-        <p class="muted small dash-loading-note">Loading smart plugs…</p>
+    <button type="button" class="card launcher-tile" data-modal-open="modal-aircon">
+      <div class="launcher-tile-head">
+        <span class="launcher-tile-title">{{ ac_name | default("Living/Media Room A/C", true) }}</span>
+        <span class="launcher-tile-chevron" aria-hidden="true">›</span>
       </div>
-    </article>
-  </div>
+      <div class="launcher-tile-status">
+        <span id="tile-aircon-status" class="ha-pill ha-pill-muted">Loading…</span>
+      </div>
+    </button>
 
+    <button type="button" class="card launcher-tile" data-modal-open="modal-lightning">
+      <div class="launcher-tile-head">
+        <span class="launcher-tile-title">Lightning Chaser</span>
+        <span class="launcher-tile-chevron" aria-hidden="true">›</span>
+      </div>
+      <div class="launcher-tile-status">
+        <span id="tile-lightning-status" class="ha-pill ha-pill-muted">Effects &amp; Settings</span>
+      </div>
+    </button>
+  </section>
+
+</div>
+
+<!-- Device Control Modals -->
+<div id="modal-bar-lights" class="ha-modal" role="dialog" aria-modal="true" aria-labelledby="heading-bar-lights" hidden>
+  <div class="ha-modal-backdrop" data-modal-close></div>
+  <article id="card-bar-lights" class="card ha-modal-panel">
+    <div class="dash-card-head ha-modal-head">
+      <div class="dash-card-title">
+        <h2 id="heading-bar-lights">Bar Downlights</h2>
+      </div>
+      <div class="dash-card-meta">
+        <span id="bar-summary-badge" class="ha-pill ha-pill-muted">
+          {% if bulb_count is defined %}{{ bulb_count }} bulbs{% else %}Loading…{% endif %}
+        </span>
+        <button id="btn-refresh-bar" class="ha-btn ha-btn-ghost ha-btn-icon" type="button" aria-label="Refresh Bar Downlights" title="Refresh Bar Downlights">
+          <svg class="ha-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+            <polyline points="21 3 21 9 15 9"/>
+          </svg>
+        </button>
+        <button type="button" class="ha-btn ha-btn-ghost ha-modal-close-btn" data-modal-close aria-label="Close">✕</button>
+      </div>
+    </div>
+    <div id="bar-lights-body" class="dash-card-body ha-modal-body">
+      <span class="ha-skel ha-skel-bar" aria-hidden="true"></span>
+      <p class="muted small dash-loading-note">Loading bar downlights…</p>
+    </div>
+  </article>
+</div>
+
+<div id="modal-pool-table" class="ha-modal" role="dialog" aria-modal="true" aria-labelledby="heading-pool-table" hidden>
+  <div class="ha-modal-backdrop" data-modal-close></div>
+  <article id="card-pool-table" class="card ha-modal-panel">
+    <div class="dash-card-head ha-modal-head">
+      <div class="dash-card-title">
+        <h2 id="heading-pool-table">Pool Table Lights</h2>
+      </div>
+      <div class="dash-card-meta">
+        <span id="pool-table-summary-badge" class="ha-pill ha-pill-muted">3 bulbs</span>
+        <button id="btn-refresh-pool-table" class="ha-btn ha-btn-ghost ha-btn-icon" type="button" aria-label="Refresh Pool Table Lights" title="Refresh Pool Table Lights">
+          <svg class="ha-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+            <polyline points="21 3 21 9 15 9"/>
+          </svg>
+        </button>
+        <button type="button" class="ha-btn ha-btn-ghost ha-modal-close-btn" data-modal-close aria-label="Close">✕</button>
+      </div>
+    </div>
+    <div id="pool-table-body" class="dash-card-body ha-modal-body">
+      <p class="muted small">Pool Table bulb controls will be wired in Step 3.4.</p>
+    </div>
+  </article>
+</div>
+
+<div id="modal-plugs" class="ha-modal" role="dialog" aria-modal="true" aria-labelledby="heading-plugs" hidden>
+  <div class="ha-modal-backdrop" data-modal-close></div>
+  <article id="card-plugs" class="card ha-modal-panel ha-modal-panel-wide">
+    <div class="dash-card-head ha-modal-head">
+      <div class="dash-card-title">
+        <h2 id="heading-plugs">Smart Plugs &amp; Relays</h2>
+      </div>
+      <div class="dash-card-meta">
+        <span id="plugs-power-badge" class="ha-pill ha-pill-muted">0.0 W</span>
+        <span id="plugs-summary-badge" class="ha-pill ha-pill-muted">
+          {% if active_plug_count is defined %}{{ active_plug_count }} active{% else %}Loading…{% endif %}
+        </span>
+        <button type="button" class="ha-btn ha-btn-ghost ha-modal-close-btn" data-modal-close aria-label="Close">✕</button>
+      </div>
+    </div>
+    <div id="plugs-body" class="dash-card-body ha-modal-body">
+      <p class="muted small dash-loading-note">Loading smart plugs…</p>
+    </div>
+  </article>
+</div>
+
+<div id="modal-aircon" class="ha-modal" role="dialog" aria-modal="true" aria-labelledby="heading-aircon" hidden>
+  <div class="ha-modal-backdrop" data-modal-close></div>
+  <article id="card-aircon" class="card ha-modal-panel">
+    <div class="dash-card-head ha-modal-head">
+      <div class="dash-card-title">
+        <h2 id="heading-aircon">{{ ac_name | default("Living/Media Room A/C", true) }}</h2>
+      </div>
+      <div class="dash-card-meta">
+        <span id="aircon-summary-badge" class="ha-pill ha-pill-muted">Loading…</span>
+        <button id="btn-refresh-aircon" class="ha-btn ha-btn-ghost ha-btn-icon" type="button" aria-label="Refresh Living/Media Room A/C" title="Refresh Living/Media Room A/C">
+          <svg class="ha-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+            <polyline points="21 3 21 9 15 9"/>
+          </svg>
+        </button>
+        <button type="button" class="ha-btn ha-btn-ghost ha-modal-close-btn" data-modal-close aria-label="Close">✕</button>
+      </div>
+    </div>
+    <div id="aircon-body" class="dash-card-body ha-modal-body">
+      <span class="ha-skel ha-skel-bar" aria-hidden="true"></span>
+      <p class="muted small dash-loading-note">Loading Living/Media Room A/C…</p>
+    </div>
+  </article>
+</div>
+
+<div id="modal-lightning" class="ha-modal" role="dialog" aria-modal="true" aria-labelledby="heading-lightning" hidden>
+  <div class="ha-modal-backdrop" data-modal-close></div>
+  <article id="lightning-section" class="card ha-modal-panel">
+    <div class="dash-card-head ha-modal-head">
+      <div class="dash-card-title">
+        <h2 id="heading-lightning">Lightning Chaser</h2>
+      </div>
+      <div class="dash-card-meta">
+        <button type="button" class="ha-btn ha-btn-ghost ha-modal-close-btn" data-modal-close aria-label="Close">✕</button>
+      </div>
+    </div>
+    <div id="lightning-body" class="dash-card-body ha-modal-body">
+      <p class="muted small dash-loading-note">Loading lightning chaser…</p>
+    </div>
+  </article>
 </div>
 
 <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="false"></div>
 {% endblock %}
 
 {% block scripts %}
-<script type="module" src="/static/js/app.js?v=7"></script>
+<script type="module" src="/static/js/app.js?v=9"></script>
+<script type="module" src="/static/js/modals.js?v=1"></script>
 {% endblock %}
