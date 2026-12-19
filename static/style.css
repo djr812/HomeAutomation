@@ -2644,3 +2644,229 @@ body.ha-modal-open {
   align-items: center;
   gap: 0.55rem;
 }
+
+
+/* === PHASE 4.3: CUSTOM SCENE BUILDER MODAL === */
+.sb-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.6rem;
+}
+
+.sb-section-title {
+  margin: 0 0 0.6rem;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.sb-section-head .sb-section-title {
+  margin-bottom: 0;
+}
+
+.sb-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.sb-list-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.6rem 0.8rem;
+  border-radius: 10px;
+  background: rgba(11, 18, 32, 0.52);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+.sb-list-info,
+.sb-list-btns {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.sb-del-btn {
+  color: #f87171;
+}
+
+.sb-divider {
+  border: 0;
+  border-top: 1px solid rgba(148, 163, 184, 0.16);
+  margin: 1rem 0;
+}
+
+.sb-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.sb-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.sb-field label {
+  font-size: 0.88rem;
+  opacity: 0.85;
+}
+
+.sb-input,
+.sb-select {
+  width: 100%;
+  padding: 0.55rem 0.7rem;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  background: rgba(15, 23, 42, 0.85);
+  color: inherit;
+  font: inherit;
+}
+
+.sb-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.sb-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  cursor: pointer;
+  font-size: 0.92rem;
+}
+
+.sb-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 0.85rem;
+  border-radius: 10px;
+  background: rgba(11, 18, 32, 0.52);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+.sb-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.sb-group-head .sb-select {
+  width: auto;
+  min-width: 200px;
+}
+
+.sb-subbox {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding-top: 0.35rem;
+}
+
+.sb-swatch-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.sb-swatch {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+}
+
+.sb-plugs-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.5rem;
+}
+
+.sb-plug-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.4rem 0.6rem;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.55);
+}
+
+.sb-plug-select {
+  width: auto;
+  min-width: 72px;
+  padding: 0.3rem 0.45rem;
+}
+
+.sb-actions {
+  display: flex;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+
+/* === PHASE 4.3: GRADIENT SLIDERS === */
+.sb-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 14px;
+  border-radius: 999px;
+  outline: none;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  cursor: pointer;
+}
+
+.sb-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 2px solid #0f172a;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.55);
+  cursor: pointer;
+}
+
+.sb-range::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 2px solid #0f172a;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.55);
+  cursor: pointer;
+}
+
+.sb-range-hue {
+  background: linear-gradient(
+    to right,
+    #ff0000 0%,
+    #ffff00 17%,
+    #00ff00 33%,
+    #00ffff 50%,
+    #0000ff 67%,
+    #ff00ff 83%,
+    #ff0000 100%
+  );
+}
+
+.sb-range-temp {
+  background: linear-gradient(to right, #f59e0b 0%, #fef3c7 45%, #f8fafc 70%, #93c5fd 100%);
+}
+
+.sb-range-bri {
+  background: linear-gradient(to right, #0f172a 0%, #94a3b8 45%, #ffffff 100%);
+}

@@ -36,6 +36,7 @@
       </div>
       <div class="dash-card-meta">
         <span id="scenes-summary-badge" class="ha-pill ha-pill-muted">Loading…</span>
+        <button type="button" class="ha-btn ha-btn-ghost sb-open-btn" data-modal-open="modal-scene-builder">+ Custom</button>
       </div>
     </div>
     <div id="scenes-body" class="dash-card-body">
@@ -219,10 +220,28 @@
   </article>
 </div>
 
+
+<div id="modal-scene-builder" class="ha-modal" role="dialog" aria-modal="true" aria-labelledby="heading-scene-builder" hidden>
+  <div class="ha-modal-backdrop" data-modal-close></div>
+  <article id="card-scene-builder" class="card ha-modal-panel">
+    <div class="dash-card-head ha-modal-head">
+      <div class="dash-card-title">
+        <h2 id="heading-scene-builder">Custom Scene Builder</h2>
+      </div>
+      <div class="dash-card-meta">
+        <button type="button" class="ha-btn ha-btn-ghost ha-modal-close-btn" data-modal-close aria-label="Close">✕</button>
+      </div>
+    </div>
+    <div id="scene-builder-body" class="dash-card-body ha-modal-body">
+      <p class="muted small">Loading scene builder…</p>
+    </div>
+  </article>
+</div>
+
 <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="false"></div>
 {% endblock %}
 
 {% block scripts %}
-<script type="module" src="/static/js/app.js?v=9"></script>
+<script type="module" src="/static/js/app.js?v=15"></script>
 <script type="module" src="/static/js/modals.js?v=1"></script>
 {% endblock %}

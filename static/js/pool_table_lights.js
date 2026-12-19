@@ -104,7 +104,7 @@ export function mountPoolTableLights(dashboard) {
     min: "1",
     max: "100",
     value: "50",
-    className: "pt-slider",
+    className: "pt-slider sb-range sb-range-bri",
     "aria-label": "Pool Table Brightness",
   });
   briSlider.addEventListener("pointerdown", () => { draggingBri = true; });
@@ -121,7 +121,7 @@ export function mountPoolTableLights(dashboard) {
     min: "0",
     max: "100",
     value: "0",
-    className: "pt-slider pt-slider-temp",
+    className: "pt-slider sb-range sb-range-temp",
     "aria-label": "Pool Table Colour Temperature",
   });
   tempSlider.addEventListener("pointerdown", () => { draggingTemp = true; });

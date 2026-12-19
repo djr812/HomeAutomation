@@ -904,6 +904,100 @@ def build_api_router(
             )
         return {"ok": True, **res, "scenes": scenes.get_state()}
 
+    CUSTOM_SCENE_FIELDS = {
+        "label",
+        "slug",
+        "description",
+        "category",
+        "pinned",
+        "mutes_lightning",
+        "bar_mode",
+        "brightness",
+        "colour_temp",
+        "bar_hue",
+        "bar_sat",
+        "bar_val",
+        "pool_table_mode",
+        "pool_table_brightness",
+        "pool_table_temp",
+        "plugs_on",
+        "plugs_off",
+    }
+
+    @router.post("/scenes/custom/preview")
+    async def api_scene_custom_preview(request: Request):
+        user, err = _require_write(request)
+        if err is not None:
+            return err
+        assert user is not None
+        try:
+            data = await _read_json(request, allowed=CUSTOM_SCENE_FIELDS)
+            res = await scenes.preview_custom_scene(data)
+        except ValueError as exc:
+            return _err(str(exc), 400)
+        return {"ok": True, **res}
+
+    @router.post("/scenes/custom")
+    async def api_scene_custom_create(request: Request):
+        user, err = _require_write(request)
+        if err is not None:
+            return err
+        assert user is not None
+        try:
+            data = await _read_json(request, allowed=CUSTOM_SCENE_FIELDS)
+            created = scenes.create_custom_scene(data)
+        except ValueError as exc:
+            return _err(str(exc), 400)
+        _audit(
+            user,
+            request,
+            "scene.create",
+            target=created["slug"],
+            detail=_fmt_detail({"label": created["label"], "pinned": created["pinned"]}),
+        )
+        return {"ok": True, "scene": created, "scenes": scenes.get_state()}
+
+    @router.put("/scenes/custom/{slug}")
+    async def api_scene_custom_update(request: Request, slug: str):
+        user, err = _require_write(request)
+        if err is not None:
+            return err
+        assert user is not None
+        try:
+            data = await _read_json(request, allowed=CUSTOM_SCENE_FIELDS)
+            updated = scenes.update_custom_scene(slug, data)
+        except ValueError as exc:
+            status = 404 if "Unknown scene" in str(exc) else 400
+            return _err(str(exc), status)
+        _audit(
+            user,
+            request,
+            "scene.update",
+            target=updated["slug"],
+            detail=_fmt_detail({"label": updated["label"], "pinned": updated["pinned"]}),
+        )
+        return {"ok": True, "scene": updated, "scenes": scenes.get_state()}
+
+    @router.delete("/scenes/custom/{slug}")
+    async def api_scene_custom_delete(request: Request, slug: str):
+        user, err = _require_write(request)
+        if err is not None:
+            return err
+        assert user is not None
+        try:
+            deleted = scenes.delete_custom_scene(slug)
+        except ValueError as exc:
+            status = 404 if "Unknown scene" in str(exc) else 400
+            return _err(str(exc), status)
+        _audit(
+            user,
+            request,
+            "scene.delete",
+            target=deleted["deleted"],
+            detail=_fmt_detail({"label": deleted["label"]}),
+        )
+        return {"ok": True, **deleted, "scenes": scenes.get_state()}
+
     @router.post("/scenes/{slug}")
     async def api_scene_activate(request: Request, slug: str):
         user, err = _require_write(request)

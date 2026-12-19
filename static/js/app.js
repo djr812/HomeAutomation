@@ -13,7 +13,8 @@ import { mountScenesAndLightning } from "./scenes_lightning.js?v=2";
 import { mountBarLights } from "./bar_lights.js?v=1";
 import { mountAircon } from "./aircon.js?v=1";
 import { mountPlugs } from "./plugs.js?v=1";
-import { mountPoolTableLights } from "./pool_table_lights.js?v=2";
+import { mountPoolTableLights } from "./pool_table_lights.js?v=3";
+import { mountSceneBuilder } from "./scene_builder.js?v=5";
 /* === CARD-IMPORTS === */
 
 const DOMAINS = ["bar_lights", "pool_table_lights", "plugs", "aircon", "lightning", "scenes"];
@@ -708,6 +709,7 @@ function init() {
   mountAircon(dashboard);
   mountPlugs(dashboard);
   mountPoolTableLights(dashboard);
+  mountSceneBuilder(dashboard);
   /* === CARD-MOUNTS === */
 
   bindRefreshButton("btn-refresh-all", "/api/refresh", null, "All devices refreshed.");

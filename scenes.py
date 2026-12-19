@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+from pathlib import Path
+import re
+import os
+import json
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 import logging
@@ -66,6 +70,13 @@ class SceneSpec:
     toggle_plug: str | None = None
     pool_table_brightness: int | None = None
     pool_table_temp: int | None = None
+    custom: bool = False
+    bar_mode: str = "white"  # "unchanged", "off", "white", "colour"
+    bar_hue: int = 0
+    bar_sat: int = 1000
+    bar_val: int = 1000
+    pool_table_mode: str = "unchanged"  # "unchanged", "off", "white"
+    plugs_off: tuple[str, ...] = ()
 
     @property
     def kind(self) -> str:
@@ -216,6 +227,89 @@ def _validate_duration_minutes(raw: Any) -> float:
     return minutes
 
 
+
+CUSTOM_SCENES_PATH = Path(__file__).resolve().parent / "data" / "custom_scenes.json"
+
+
+def _slugify_scene(label: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "_", str(label or "").strip().lower()).strip("_")
+    return slug[:40] or "custom_scene"
+
+
+def _clamp_int(val: Any, lo: int, hi: int, default: int) -> int:
+    try:
+        return max(lo, min(hi, int(round(float(val)))))
+    except (TypeError, ValueError):
+        return default
+
+
+def _spec_to_custom_dict(spec: SceneSpec) -> dict[str, Any]:
+    return {
+        "slug": spec.slug,
+        "label": spec.label,
+        "description": spec.description,
+        "category": spec.category,
+        "pinned": bool(spec.pinned),
+        "mutes_lightning": bool(spec.mutes_lightning),
+        "bar_mode": spec.bar_mode,
+        "brightness": int(spec.brightness),
+        "colour_temp": int(spec.colour_temp),
+        "bar_hue": int(spec.bar_hue),
+        "bar_sat": int(spec.bar_sat),
+        "bar_val": int(spec.bar_val),
+        "pool_table_mode": spec.pool_table_mode,
+        "pool_table_brightness": spec.pool_table_brightness,
+        "pool_table_temp": spec.pool_table_temp,
+        "plugs_on": list(spec.plugs_on),
+        "plugs_off": list(spec.plugs_off),
+    }
+
+
+def _custom_dict_to_spec(data: dict[str, Any], *, slug_override: str | None = None) -> SceneSpec:
+    label = str(data.get("label") or "").strip()
+    if not label:
+        raise ValueError("Scene name (label) is required.")
+    slug = slug_override or str(data.get("slug") or "").strip().lower() or _slugify_scene(label)
+    slug = _slugify_scene(slug)
+
+    bar_mode = str(data.get("bar_mode") or "unchanged").strip().lower()
+    if bar_mode not in ("unchanged", "off", "white", "colour"):
+        bar_mode = "unchanged"
+
+    pt_mode = str(data.get("pool_table_mode") or "unchanged").strip().lower()
+    if pt_mode not in ("unchanged", "off", "white"):
+        pt_mode = "unchanged"
+
+    plugs_on = tuple(str(p).strip() for p in (data.get("plugs_on") or []) if str(p).strip())
+    plugs_off = tuple(
+        str(p).strip()
+        for p in (data.get("plugs_off") or [])
+        if str(p).strip() and str(p).strip() not in plugs_on
+    )
+
+    return SceneSpec(
+        slug=slug,
+        label=label[:60],
+        description=str(data.get("description") or "").strip()[:200],
+        action="custom",
+        category=str(data.get("category") or "custom").strip().lower() or "custom",
+        pinned=bool(data.get("pinned", False)),
+        brightness=_clamp_int(data.get("brightness"), 10, 1000, 500),
+        colour_temp=_clamp_int(data.get("colour_temp"), 0, 1000, 300),
+        mutes_lightning=bool(data.get("mutes_lightning", False)),
+        plugs_on=plugs_on,
+        plugs_off=plugs_off,
+        pool_table_brightness=_clamp_int(data.get("pool_table_brightness"), 10, 1000, 500) if pt_mode == "white" else None,
+        pool_table_temp=_clamp_int(data.get("pool_table_temp"), 0, 1000, 300) if pt_mode == "white" else None,
+        custom=True,
+        bar_mode=bar_mode,
+        bar_hue=_clamp_int(data.get("bar_hue"), 0, 360, 0),
+        bar_sat=_clamp_int(data.get("bar_sat"), 0, 1000, 1000),
+        bar_val=_clamp_int(data.get("bar_val"), 10, 1000, 1000),
+        pool_table_mode=pt_mode,
+    )
+
+
 class SceneEngine:
     """Executes lighting scenes, runs bar animation loops/bursts, and schedules A/C step-backs."""
 
@@ -229,7 +323,10 @@ class SceneEngine:
         self._hw = hw
         self._chaser = chaser
         self._on_event = on_event
-        self._scenes = {spec.slug: spec for spec in DEFAULT_SCENES}
+        self._builtin_slugs: set[str] = {spec.slug for spec in DEFAULT_SCENES}
+        self._custom_scenes_path: Path = CUSTOM_SCENES_PATH
+        self._scenes: dict[str, SceneSpec] = {spec.slug: spec for spec in DEFAULT_SCENES}
+        self._load_custom_scenes()
         self._options_meta = build_scene_options_metadata()
         self._presets: dict[str, dict[str, Any]] = {
             str(slug): dict(spec)
@@ -272,6 +369,157 @@ class SceneEngine:
     @property
     def preset_slugs(self) -> tuple[str, ...]:
         return tuple(self._presets.keys())
+
+    def _load_custom_scenes(self) -> None:
+        if not self._custom_scenes_path.exists():
+            return
+        try:
+            raw = json.loads(self._custom_scenes_path.read_text(encoding="utf-8"))
+        except Exception as exc:
+            log.warning("Failed to read %s: %s", self._custom_scenes_path, exc)
+            return
+        items = raw.get("scenes", []) if isinstance(raw, dict) else raw
+        if not isinstance(items, list):
+            return
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            try:
+                spec = _custom_dict_to_spec(item)
+                if spec.slug in self._builtin_slugs:
+                    continue
+                self._scenes[spec.slug] = spec
+            except Exception as exc:
+                log.warning("Skipping invalid custom scene entry: %s", exc)
+
+    def _save_custom_scenes(self) -> None:
+        self._custom_scenes_path.parent.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "version": 1,
+            "scenes": [
+                _spec_to_custom_dict(s)
+                for s in self._scenes.values()
+                if s.custom
+            ],
+        }
+        tmp = self._custom_scenes_path.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+        os.replace(tmp, self._custom_scenes_path)
+
+    def create_custom_scene(self, data: dict[str, Any]) -> dict[str, Any]:
+        with self._state_lock:
+            base_slug = _slugify_scene(str(data.get("slug") or data.get("label") or ""))
+            slug = base_slug
+            idx = 2
+            while slug in self._scenes:
+                slug = f"{base_slug}_{idx}"
+                idx += 1
+            spec = _custom_dict_to_spec(data, slug_override=slug)
+            self._scenes[spec.slug] = spec
+            self._save_custom_scenes()
+        self._emit_event("scene_create", spec.slug, spec.label)
+        self._publish()
+        return _spec_to_custom_dict(spec)
+
+    def update_custom_scene(self, slug: str, data: dict[str, Any]) -> dict[str, Any]:
+        clean = str(slug or "").strip().lower()
+        with self._state_lock:
+            existing = self._scenes.get(clean)
+            if existing is None:
+                raise ValueError(f"Unknown scene {slug!r}.")
+            if not existing.custom or clean in self._builtin_slugs:
+                raise ValueError(f"Built-in scene {clean!r} cannot be modified.")
+            spec = _custom_dict_to_spec(data, slug_override=clean)
+            self._scenes[clean] = spec
+            self._save_custom_scenes()
+        self._emit_event("scene_update", clean, spec.label)
+        self._publish()
+        return _spec_to_custom_dict(spec)
+
+    def delete_custom_scene(self, slug: str) -> dict[str, Any]:
+        clean = str(slug or "").strip().lower()
+        with self._state_lock:
+            existing = self._scenes.get(clean)
+            if existing is None:
+                raise ValueError(f"Unknown scene {slug!r}.")
+            if not existing.custom or clean in self._builtin_slugs:
+                raise ValueError(f"Built-in scene {clean!r} cannot be deleted.")
+            del self._scenes[clean]
+            if self._active_scene == clean:
+                self._active_scene = None
+            self._save_custom_scenes()
+        self._emit_event("scene_delete", clean, existing.label)
+        self._publish()
+        return {"deleted": clean, "label": existing.label}
+
+    async def preview_custom_scene(self, data: dict[str, Any]) -> dict[str, Any]:
+        payload = dict(data or {})
+        if not str(payload.get("label") or "").strip():
+            payload["label"] = "Preview"
+        spec = _custom_dict_to_spec(payload, slug_override="_preview")
+        errors: dict[str, Any] = {}
+
+        async with self._scene_lock:
+            tasks: list[tuple[str, Any]] = []
+            if self._hw.bar_lights.enabled:
+                if spec.bar_mode == "off":
+                    tasks.append(("bar_lights", asyncio.to_thread(self._hw.bar_lights.set_power, False)))
+                elif spec.bar_mode == "white":
+                    tasks.append((
+                        "bar_lights",
+                        asyncio.to_thread(
+                            self._hw.bar_lights.set_white,
+                            spec.brightness,
+                            spec.colour_temp,
+                            turn_on=True,
+                        ),
+                    ))
+                elif spec.bar_mode == "colour":
+                    colour_fn = getattr(self._hw.bar_lights, "set_colour", None) or getattr(self._hw.bar_lights, "set_hsv", None)
+                    if colour_fn is not None:
+                        tasks.append((
+                            "bar_lights",
+                            asyncio.to_thread(colour_fn, spec.bar_hue, spec.bar_sat, spec.bar_val, turn_on=True),
+                        ))
+
+            if self._hw.pool_table_lights.enabled:
+                if spec.pool_table_mode == "off":
+                    tasks.append(("pool_table_lights", asyncio.to_thread(self._hw.pool_table_lights.set_power, False)))
+                elif spec.pool_table_mode == "white" and spec.pool_table_brightness is not None:
+                    tasks.append((
+                        "pool_table_lights",
+                        asyncio.to_thread(
+                            self._hw.pool_table_lights.set_white,
+                            spec.pool_table_brightness,
+                            spec.pool_table_temp,
+                            on=True,
+                        ),
+                    ))
+
+            enabled_plugs = set(self._hw.plugs.slugs)
+            for p_slug in spec.plugs_on:
+                if p_slug in enabled_plugs:
+                    tasks.append((f"plug:{p_slug}", asyncio.to_thread(self._hw.plugs.set_power, p_slug, True)))
+            for p_slug in spec.plugs_off:
+                if p_slug in enabled_plugs:
+                    tasks.append((f"plug:{p_slug}", asyncio.to_thread(self._hw.plugs.set_power, p_slug, False)))
+
+            if tasks:
+                results = await asyncio.gather(*(coro for _, coro in tasks))
+                plug_errs: dict[str, str] = {}
+                for (tag, _), res in zip(tasks, results):
+                    if tag == "bar_lights" and res:
+                        errors["bar_lights"] = {str(k): str(v) for k, v in res.items()}
+                    elif tag == "pool_table_lights" and res:
+                        errors["pool_table_lights"] = {str(k): str(v) for k, v in res.items()}
+                    elif tag.startswith("plug:") and res:
+                        plug_errs[tag.split(":", 1)[1]] = str(res)
+                if plug_errs:
+                    errors["plugs"] = plug_errs
+
+        return {"ok": len(errors) == 0, "errors": errors}
+
+
 
     @property
     def effects(self) -> BarEffectRunner:
@@ -395,6 +643,8 @@ class SceneEngine:
                     "supports_speed": s.supports_speed,
                     "mutes_lightning": s.mutes_lightning,
                     "supports_seasonal_plugs": s.slug == "match_night",
+                    "custom": s.custom,
+                    "config": _spec_to_custom_dict(s) if s.custom else None,
                 }
                 for s in self._scenes.values()
             ],
@@ -707,6 +957,63 @@ class SceneEngine:
                 for p_slug in spec.plugs_on:
                     if p_slug in enabled_plugs:
                         tasks.append((f"plug:{p_slug}", asyncio.to_thread(self._hw.plugs.set_power, p_slug, True)))
+
+                if tasks:
+                    results = await asyncio.gather(*(coro for _, coro in tasks))
+                    plug_errs: dict[str, str] = {}
+                    for (tag, _), res in zip(tasks, results):
+                        if tag == "bar_lights" and res:
+                            errors["bar_lights"] = {str(k): str(v) for k, v in res.items()}
+                        elif tag == "pool_table_lights" and res:
+                            errors["pool_table_lights"] = {str(k): str(v) for k, v in res.items()}
+                        elif tag.startswith("plug:") and res:
+                            plug_errs[tag.split(":", 1)[1]] = str(res)
+                    if plug_errs:
+                        errors["plugs"] = plug_errs
+            elif spec.action == "custom":
+                tasks: list[tuple[str, Any]] = []
+                if self._hw.bar_lights.enabled:
+                    if spec.bar_mode == "off":
+                        tasks.append(("bar_lights", asyncio.to_thread(self._hw.bar_lights.set_power, False)))
+                    elif spec.bar_mode == "white":
+                        tasks.append((
+                            "bar_lights",
+                            asyncio.to_thread(
+                                self._hw.bar_lights.set_white,
+                                spec.brightness,
+                                spec.colour_temp,
+                                turn_on=True,
+                            ),
+                        ))
+                    elif spec.bar_mode == "colour":
+                        colour_fn = getattr(self._hw.bar_lights, "set_colour", None) or getattr(self._hw.bar_lights, "set_hsv", None)
+                        if colour_fn is not None:
+                            tasks.append((
+                                "bar_lights",
+                                asyncio.to_thread(colour_fn, spec.bar_hue, spec.bar_sat, spec.bar_val, turn_on=True),
+                            ))
+
+                if self._hw.pool_table_lights.enabled:
+                    if spec.pool_table_mode == "off":
+                        tasks.append(("pool_table_lights", asyncio.to_thread(self._hw.pool_table_lights.set_power, False)))
+                    elif spec.pool_table_mode == "white" and spec.pool_table_brightness is not None:
+                        tasks.append((
+                            "pool_table_lights",
+                            asyncio.to_thread(
+                                self._hw.pool_table_lights.set_white,
+                                spec.pool_table_brightness,
+                                spec.pool_table_temp,
+                                on=True,
+                            ),
+                        ))
+
+                enabled_plugs = set(self._hw.plugs.slugs)
+                for p_slug in spec.plugs_on:
+                    if p_slug in enabled_plugs:
+                        tasks.append((f"plug:{p_slug}", asyncio.to_thread(self._hw.plugs.set_power, p_slug, True)))
+                for p_slug in spec.plugs_off:
+                    if p_slug in enabled_plugs:
+                        tasks.append((f"plug:{p_slug}", asyncio.to_thread(self._hw.plugs.set_power, p_slug, False)))
 
                 if tasks:
                     results = await asyncio.gather(*(coro for _, coro in tasks))
