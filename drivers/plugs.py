@@ -745,6 +745,8 @@ class PlugsDriver:
             raise ValueError(f"Unknown plug group: {group!r}")
         return self._set_many_power(targets, on)
 
-    def all_off(self) -> dict[str, Any]:
-        """Turn off every unlocked enabled plug in parallel, skipping locked entries."""
-        return self._set_many_power(list(self._slots), False)
+    def all_off(self, exclude: tuple[str, ...] | set[str] | None = None) -> dict[str, Any]:
+        """Turn off every unlocked enabled plug in parallel, skipping locked and excluded entries."""
+        excluded = set(exclude or ())
+        targets = [slug for slug in self._slots if slug not in excluded]
+        return self._set_many_power(targets, False)

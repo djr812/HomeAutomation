@@ -64,6 +64,8 @@ class SceneSpec:
     mutes_lightning: bool = False
     plugs_on: tuple[str, ...] = ()
     toggle_plug: str | None = None
+    pool_table_brightness: int | None = None
+    pool_table_temp: int | None = None
 
     @property
     def kind(self) -> str:
@@ -78,23 +80,40 @@ DEFAULT_SCENES: tuple[SceneSpec, ...] = (
     SceneSpec(
         slug="bar_on",
         label="All Bar On",
-        description="Max warm white on Bar 1-7 plus BarLights1, BarLights2, and PoolTable (excludes House Lights).",
+        description="Max warm white on Bar 1-7, 25% warm glow on Pool Table bulbs, plus BarLights1 & BarLights2.",
         action="white",
         category="everyday",
         pinned=True,
         brightness=1000,
         colour_temp=220,
+        pool_table_brightness=250,
+        pool_table_temp=150,
+        plugs_on=("bar_lights_1", "bar_lights_2", "pool_table_lights"),
+    ),
+    SceneSpec(
+        slug="pool_game",
+        label="Pool Game",
+        description="100% crisp white on Pool Table bulbs, Bar 1-7 at 50% warm white, plus BarLights1 & BarLights2.",
+        action="white",
+        category="everyday",
+        pinned=True,
+        brightness=500,
+        colour_temp=300,
+        pool_table_brightness=1000,
+        pool_table_temp=850,
         plugs_on=("bar_lights_1", "bar_lights_2", "pool_table_lights"),
     ),
     SceneSpec(
         slug="darts",
         label="All Darts On",
-        description="DartsLights & PoolTable on, Bar 1-7 at 30% natural white, lightning muted.",
+        description="DartsLights on, Pool Table bulbs at 20% warm white, Bar 1-7 at 30% natural white, lightning muted.",
         action="white",
         category="everyday",
         pinned=True,
         brightness=300,
         colour_temp=500,
+        pool_table_brightness=200,
+        pool_table_temp=200,
         darts_mode=True,
         mutes_lightning=True,
         plugs_on=("darts_lights", "pool_table_lights"),
@@ -674,6 +693,16 @@ class SceneEngine:
                             turn_on=True,
                         ),
                     ))
+                if self._hw.pool_table_lights.enabled and spec.pool_table_brightness is not None:
+                    tasks.append((
+                        "pool_table_lights",
+                        asyncio.to_thread(
+                            self._hw.pool_table_lights.set_white,
+                            spec.pool_table_brightness,
+                            spec.pool_table_temp,
+                            on=True,
+                        ),
+                    ))
                 enabled_plugs = set(self._hw.plugs.slugs)
                 for p_slug in spec.plugs_on:
                     if p_slug in enabled_plugs:
@@ -685,6 +714,8 @@ class SceneEngine:
                     for (tag, _), res in zip(tasks, results):
                         if tag == "bar_lights" and res:
                             errors["bar_lights"] = {str(k): str(v) for k, v in res.items()}
+                        elif tag == "pool_table_lights" and res:
+                            errors["pool_table_lights"] = {str(k): str(v) for k, v in res.items()}
                         elif tag.startswith("plug:") and res:
                             plug_errs[tag.split(":", 1)[1]] = str(res)
                     if plug_errs:
@@ -751,18 +782,22 @@ class SceneEngine:
                 with self._state_lock:
                     self._match_palette = pal_key
             elif spec.action == "off":
-                bar_task = (
-                    asyncio.to_thread(self._hw.bar_lights.set_power, False)
-                    if self._hw.bar_lights.enabled
-                    else None
-                )
-                plug_task = asyncio.to_thread(self._hw.plugs.all_off)
-                if bar_task is not None:
-                    bar_errs, plug_res = await asyncio.gather(bar_task, plug_task)
-                    if bar_errs:
-                        errors["bar_lights"] = {str(k): str(v) for k, v in bar_errs.items()}
-                else:
-                    plug_res = await plug_task
+                off_tasks: list[tuple[str, Any]] = []
+                if self._hw.bar_lights.enabled:
+                    off_tasks.append(("bar_lights", asyncio.to_thread(self._hw.bar_lights.set_power, False)))
+                if self._hw.pool_table_lights.enabled:
+                    off_tasks.append(("pool_table_lights", asyncio.to_thread(self._hw.pool_table_lights.set_power, False)))
+                off_tasks.append(("plugs", asyncio.to_thread(self._hw.plugs.all_off, exclude=("pool_table_lights",))))
+
+                off_results = await asyncio.gather(*(coro for _, coro in off_tasks))
+                plug_res: dict[str, Any] = {}
+                for (tag, _), res in zip(off_tasks, off_results):
+                    if tag == "bar_lights" and res:
+                        errors["bar_lights"] = {str(k): str(v) for k, v in res.items()}
+                    elif tag == "pool_table_lights" and res:
+                        errors["pool_table_lights"] = {str(k): str(v) for k, v in res.items()}
+                    elif tag == "plugs" and isinstance(res, dict):
+                        plug_res = res
 
                 skipped_locked = list(plug_res.get("skipped_locked", []))
                 if plug_res.get("errors"):
