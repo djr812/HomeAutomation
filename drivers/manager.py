@@ -32,6 +32,7 @@ from drivers.base import (
     utc_now_iso,
 )
 from drivers.plugs import PlugsDriver
+from drivers.pool_table_lights import PoolTableLightsDriver
 
 logger = logging.getLogger("ha.drivers.manager")
 
@@ -62,14 +63,17 @@ class HardwareManager:
         self.integrations: dict[str, Any] = copy.deepcopy(cfg.get("integrations") or {})
 
         bar_cfg = copy.deepcopy(cfg.get("bar_lights") or {})
+        pool_cfg = copy.deepcopy(cfg.get("pool_table_bulbs") or {})
         ac_cfg = copy.deepcopy(cfg.get("aircon") or {})
         plugs_cfg = copy.deepcopy(cfg.get("plugs") or {})
         plug_defaults = copy.deepcopy(cfg.get("plug_defaults") or {})
         if self.force_mock:
             bar_cfg["mock"] = True
+            pool_cfg["mock"] = True
             ac_cfg["mock"] = True
 
         self.bar_lights = BarLightsDriver(bar_cfg, local_keys, hub=self.hub)
+        self.pool_table_lights = PoolTableLightsDriver(pool_cfg, local_keys, hub=self.hub)
         self.plugs = PlugsDriver(
             plugs_cfg,
             plug_defaults,
@@ -121,6 +125,7 @@ class HardwareManager:
     async def _stop_all(self) -> None:
         await asyncio.gather(
             self._run_stop("bar_lights", asyncio.to_thread(self.bar_lights.stop)),
+            self._run_stop("pool_table_lights", asyncio.to_thread(self.pool_table_lights.stop)),
             self._run_stop("plugs", asyncio.to_thread(self.plugs.stop)),
             self._run_stop("aircon", self.aircon.stop()),
         )
@@ -136,6 +141,10 @@ class HardwareManager:
                     self._run_start(
                         "bar_lights",
                         asyncio.to_thread(self.bar_lights.start, connect_now=connect_now),
+                    ),
+                    self._run_start(
+                        "pool_table_lights",
+                        asyncio.to_thread(self.pool_table_lights.start, connect_now=connect_now),
                     ),
                     self._run_start(
                         "plugs",
@@ -189,6 +198,20 @@ class HardwareManager:
                     asyncio.to_thread(self.bar_lights.refresh_all, force_reconnect=force_reconnect),
                 )
             )
+        if "pool_table_lights" in self._startup_errors:
+            tasks.append(
+                self._retry_start(
+                    "pool_table_lights",
+                    asyncio.to_thread(self.pool_table_lights.start, connect_now=True),
+                )
+            )
+        else:
+            tasks.append(
+                self._run_refresh(
+                    "pool_table_lights",
+                    asyncio.to_thread(self.pool_table_lights.refresh_all, force_reconnect=force_reconnect),
+                )
+            )
         if "plugs" in self._startup_errors:
             tasks.append(
                 self._retry_start(
@@ -227,6 +250,7 @@ class HardwareManager:
             "mock": self.force_mock,
             "startup_errors": dict(self._startup_errors),
             "bar_lights": self.bar_lights.get_state(),
+            "pool_table_lights": self.pool_table_lights.get_state(),
             "plugs": self.plugs.get_state(),
             "aircon": self.aircon.get_state(),
         }
@@ -234,6 +258,7 @@ class HardwareManager:
     def get_health(self) -> dict[str, Any]:
         """Return compact online counts suitable for /health checks and logs."""
         bar = self.bar_lights.get_state()
+        pool = self.pool_table_lights.get_state()
         plugs = self.plugs.get_state()
         ac = self.aircon.get_state()
         return {
@@ -241,6 +266,7 @@ class HardwareManager:
             "subscribers": self.hub.subscriber_count,
             "startup_errors": dict(self._startup_errors),
             "bar_lights": f"{bar['online_count']}/{bar['total_count']}",
+            "pool_table_lights": f"{pool['online_count']}/{pool['total_count']}",
             "plugs": f"{plugs['online_count']}/{plugs['total_count']} (+{plugs['spare_count']} spares)",
             "aircon": "online" if ac["online"] else "offline",
         }
