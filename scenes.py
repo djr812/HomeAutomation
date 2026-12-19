@@ -78,13 +78,13 @@ DEFAULT_SCENES: tuple[SceneSpec, ...] = (
     SceneSpec(
         slug="bar_on",
         label="All Bar On",
-        description="Max warm white on Bar 1-7 plus BarLights1 and PoolTable (excludes House Lights).",
+        description="Max warm white on Bar 1-7 plus BarLights1, BarLights2, and PoolTable (excludes House Lights).",
         action="white",
         category="everyday",
         pinned=True,
         brightness=1000,
         colour_temp=220,
-        plugs_on=("bar_lights_1", "pool_table_lights"),
+        plugs_on=("bar_lights_1", "bar_lights_2", "pool_table_lights"),
     ),
     SceneSpec(
         slug="darts",
