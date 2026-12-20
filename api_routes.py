@@ -1160,4 +1160,133 @@ def build_api_router(
         _audit(user, request, "lightning.settings", target="bar_lights", detail=detail)
         return {"ok": True, "lightning": state}
 
+    # --- Yamaha RX-V6A & SUB/WAVE Radio ---
+
+    @router.get("/yamaha")
+    async def api_yamaha_get(request: Request):
+        _, err = _require_auth(request)
+        if err is not None:
+            return err
+        return {"ok": True, "yamaha": hw.yamaha.get_state()}
+
+    @router.post("/yamaha/refresh")
+    async def api_yamaha_refresh(request: Request):
+        _, err = _require_write(request)
+        if err is not None:
+            return err
+        state = await hw.yamaha.refresh()
+        return {"ok": True, "yamaha": state}
+
+    @router.post("/yamaha/power")
+    async def api_yamaha_power(request: Request):
+        user, err = _require_write(request)
+        if err is not None:
+            return err
+        assert user is not None
+        try:
+            data = await _read_json(request, allowed={"zone", "on"})
+            zone = _opt_str(data, "zone") or "main"
+            on = _req_bool(data, "on")
+            state = await hw.yamaha.set_power(zone, on)
+        except ValueError as exc:
+            return _err(str(exc), 400)
+        except Exception as exc:
+            return _err(f"Yamaha power command failed: {exc}", 502)
+        _audit(user, request, "yamaha.power", target=zone, detail=_fmt_detail({"on": on}))
+        return {"ok": True, "yamaha": state}
+
+    @router.post("/yamaha/mute")
+    async def api_yamaha_mute(request: Request):
+        user, err = _require_write(request)
+        if err is not None:
+            return err
+        assert user is not None
+        try:
+            data = await _read_json(request, allowed={"zone", "muted"})
+            zone = _opt_str(data, "zone") or "main"
+            muted = _req_bool(data, "muted")
+            state = await hw.yamaha.set_mute(zone, muted)
+        except ValueError as exc:
+            return _err(str(exc), 400)
+        except Exception as exc:
+            return _err(f"Yamaha mute command failed: {exc}", 502)
+        _audit(user, request, "yamaha.mute", target=zone, detail=_fmt_detail({"muted": muted}))
+        return {"ok": True, "yamaha": state}
+
+    @router.post("/yamaha/volume")
+    async def api_yamaha_volume(request: Request):
+        user, err = _require_write(request)
+        if err is not None:
+            return err
+        assert user is not None
+        try:
+            data = await _read_json(request, allowed={"zone", "level", "delta"})
+            zone = _opt_str(data, "zone") or "main"
+            level = _opt_num(data, "level")
+            delta = _opt_num(data, "delta")
+            if level is None and delta is None:
+                raise ValueError("Provide either 'level' or 'delta'.")
+            if level is not None and delta is not None:
+                raise ValueError("Provide only one of 'level' or 'delta', not both.")
+            if level is not None:
+                state = await hw.yamaha.set_volume(zone, float(level))
+            else:
+                state = await hw.yamaha.step_volume(zone, float(delta))
+        except ValueError as exc:
+            return _err(str(exc), 400)
+        except Exception as exc:
+            return _err(f"Yamaha volume command failed: {exc}", 502)
+        _audit(user, request, "yamaha.volume", target=zone, detail=_fmt_detail({"level": level, "delta": delta}))
+        return {"ok": True, "yamaha": state}
+
+    @router.post("/yamaha/input")
+    async def api_yamaha_input(request: Request):
+        user, err = _require_write(request)
+        if err is not None:
+            return err
+        assert user is not None
+        try:
+            data = await _read_json(request, allowed={"zone", "input"})
+            zone = _opt_str(data, "zone") or "main"
+            inp = _opt_str(data, "input")
+            if not inp:
+                raise ValueError("'input' is required.")
+            state = await hw.yamaha.set_input(zone, inp)
+        except ValueError as exc:
+            return _err(str(exc), 400)
+        except Exception as exc:
+            return _err(f"Yamaha input command failed: {exc}", 502)
+        _audit(user, request, "yamaha.input", target=zone, detail=_fmt_detail({"input": inp}))
+        return {"ok": True, "yamaha": state}
+
+    @router.post("/yamaha/subwave/play")
+    async def api_yamaha_subwave_play(request: Request):
+        user, err = _require_write(request)
+        if err is not None:
+            return err
+        assert user is not None
+        try:
+            data = await _read_json(request, allowed={"zone"}, allow_empty=True)
+            zone = _opt_str(data, "zone") or "both"
+            state = await hw.yamaha.play_subwave(zone=zone)
+        except ValueError as exc:
+            return _err(str(exc), 400)
+        except Exception as exc:
+            return _err(f"SUB/WAVE play failed: {exc}", 502)
+        _audit(user, request, "yamaha.subwave.play", target=zone)
+        return {"ok": True, "yamaha": state}
+
+    @router.post("/yamaha/subwave/stop")
+    async def api_yamaha_subwave_stop(request: Request):
+        user, err = _require_write(request)
+        if err is not None:
+            return err
+        assert user is not None
+        try:
+            state = await hw.yamaha.stop_subwave()
+        except Exception as exc:
+            return _err(f"SUB/WAVE stop failed: {exc}", 502)
+        _audit(user, request, "yamaha.subwave.stop", target="yamaha")
+        return {"ok": True, "yamaha": state}
+
     return router

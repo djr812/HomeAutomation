@@ -14,10 +14,11 @@ import { mountBarLights } from "./bar_lights.js?v=1";
 import { mountAircon } from "./aircon.js?v=1";
 import { mountPlugs } from "./plugs.js?v=1";
 import { mountPoolTableLights } from "./pool_table_lights.js?v=3";
+import { mountYamaha } from "./yamaha.js?v=5";
 import { mountSceneBuilder } from "./scene_builder.js?v=5";
 /* === CARD-IMPORTS === */
 
-const DOMAINS = ["bar_lights", "pool_table_lights", "plugs", "aircon", "lightning", "scenes"];
+const DOMAINS = ["bar_lights", "pool_table_lights", "plugs", "aircon", "yamaha", "lightning", "scenes"];
 
 const BACKOFF_BASE_MS = 1000;
 const BACKOFF_MAX_MS = 15000;
@@ -45,6 +46,7 @@ const state = {
   pool_table_lights: null,
   plugs: null,
   aircon: null,
+  yamaha: null,
   lightning: null,
   scenes: null,
   wsStatus: "connecting",
@@ -709,6 +711,7 @@ function init() {
   mountAircon(dashboard);
   mountPlugs(dashboard);
   mountPoolTableLights(dashboard);
+  mountYamaha(dashboard);
   mountSceneBuilder(dashboard);
   /* === CARD-MOUNTS === */
 

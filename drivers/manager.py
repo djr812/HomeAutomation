@@ -33,6 +33,7 @@ from drivers.base import (
 )
 from drivers.plugs import PlugsDriver
 from drivers.pool_table_lights import PoolTableLightsDriver
+from drivers.yamaha import YamahaDriver
 
 logger = logging.getLogger("ha.drivers.manager")
 
@@ -65,12 +66,14 @@ class HardwareManager:
         bar_cfg = copy.deepcopy(cfg.get("bar_lights") or {})
         pool_cfg = copy.deepcopy(cfg.get("pool_table_bulbs") or {})
         ac_cfg = copy.deepcopy(cfg.get("aircon") or {})
+        yamaha_cfg = copy.deepcopy(cfg.get("yamaha") or {})
         plugs_cfg = copy.deepcopy(cfg.get("plugs") or {})
         plug_defaults = copy.deepcopy(cfg.get("plug_defaults") or {})
         if self.force_mock:
             bar_cfg["mock"] = True
             pool_cfg["mock"] = True
             ac_cfg["mock"] = True
+            yamaha_cfg["mock"] = True
 
         self.bar_lights = BarLightsDriver(bar_cfg, local_keys, hub=self.hub)
         self.pool_table_lights = PoolTableLightsDriver(pool_cfg, local_keys, hub=self.hub)
@@ -82,6 +85,7 @@ class HardwareManager:
             force_mock=self.force_mock,
         )
         self.aircon = AirconDriver(ac_cfg, hub=self.hub)
+        self.yamaha = YamahaDriver(yamaha_cfg, hub=self.hub)
 
         self._lifecycle_lock = asyncio.Lock()
         self._started = False
@@ -128,6 +132,7 @@ class HardwareManager:
             self._run_stop("pool_table_lights", asyncio.to_thread(self.pool_table_lights.stop)),
             self._run_stop("plugs", asyncio.to_thread(self.plugs.stop)),
             self._run_stop("aircon", self.aircon.stop()),
+            self._run_stop("yamaha", self.yamaha.stop()),
         )
 
     async def start(self, connect_now: bool = True) -> dict[str, Any]:
@@ -153,6 +158,10 @@ class HardwareManager:
                     self._run_start(
                         "aircon",
                         self.aircon.start(poll_now=connect_now),
+                    ),
+                    self._run_start(
+                        "yamaha",
+                        self.yamaha.start(poll_now=connect_now),
                     ),
                 )
             except BaseException:
@@ -237,6 +246,20 @@ class HardwareManager:
                     self.aircon.refresh(force_reconnect=force_reconnect),
                 )
             )
+        if "yamaha" in self._startup_errors:
+            tasks.append(
+                self._retry_start(
+                    "yamaha",
+                    self.yamaha.start(poll_now=True),
+                )
+            )
+        else:
+            tasks.append(
+                self._run_refresh(
+                    "yamaha",
+                    self.yamaha.refresh(),
+                )
+            )
         if tasks:
             await asyncio.gather(*tasks)
         return self.get_state()
@@ -253,6 +276,7 @@ class HardwareManager:
             "pool_table_lights": self.pool_table_lights.get_state(),
             "plugs": self.plugs.get_state(),
             "aircon": self.aircon.get_state(),
+            "yamaha": self.yamaha.get_state(),
         }
 
     def get_health(self) -> dict[str, Any]:
@@ -261,6 +285,7 @@ class HardwareManager:
         pool = self.pool_table_lights.get_state()
         plugs = self.plugs.get_state()
         ac = self.aircon.get_state()
+        yamaha = self.yamaha.get_state()
         return {
             "started": self._started,
             "subscribers": self.hub.subscriber_count,
@@ -269,6 +294,7 @@ class HardwareManager:
             "pool_table_lights": f"{pool['online_count']}/{pool['total_count']}",
             "plugs": f"{plugs['online_count']}/{plugs['total_count']} (+{plugs['spare_count']} spares)",
             "aircon": "online" if ac["online"] else "offline",
+            "yamaha": "online" if yamaha["online"] else "offline",
         }
 
 
@@ -350,6 +376,23 @@ def _print_summary(state: dict[str, Any], elapsed_ms: float) -> None:
             f"runtime={_fmt_runtime(ac['runtime_sec'])} | "
             f"fault={ac['fault']}"
         )
+
+    ym = state.get("yamaha") or {}
+    print(f"\nYamaha RX-V6A ({ym.get('host', '-')}):")
+    if not ym.get("online"):
+        print(f"  OFFLINE — {ym.get('last_error')}")
+    else:
+        for zkey in ("main", "zone2"):
+            z = (ym.get("zones") or {}).get(zkey) or {}
+            pwr = "ON " if z.get("on") else "OFF"
+            mute = " [MUTED]" if z.get("mute") else ""
+            print(
+                f"  {zkey:<6} {pwr} | vol={z.get('volume_display', 0.0):.1f}{mute} | "
+                f"input={z.get('input_text') or z.get('input') or '-'}"
+            )
+        np = ym.get("now_playing") or {}
+        if np.get("title"):
+            print(f"  SUB/WAVE: {np.get('artist')} - {np.get('title')} ({np.get('show')})")
 
 
 async def _async_main(args: argparse.Namespace) -> int:
