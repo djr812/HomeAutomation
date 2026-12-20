@@ -15,7 +15,7 @@ import { mountAircon } from "./aircon.js?v=1";
 import { mountPlugs } from "./plugs.js?v=1";
 import { mountPoolTableLights } from "./pool_table_lights.js?v=3";
 import { mountYamaha } from "./yamaha.js?v=9";
-import { mountSpotify } from "./spotify.js?v=5";
+import { mountSpotify } from "./spotify.js?v=6";
 import { mountFireTV } from "./firetv.js?v=2";
 import { mountSceneBuilder } from "./scene_builder.js?v=5";
 /* === CARD-IMPORTS === */
