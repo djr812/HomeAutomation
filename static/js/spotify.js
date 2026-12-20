@@ -466,13 +466,14 @@ export function mountSpotify() {
     }
   });
 
-  // Poll every 4s while the Jukebox modal is open
+  // Poll every 15s while the Jukebox modal is open and tab is visible
   window.setInterval(() => {
+    if (document.hidden) return;
     const modal = document.getElementById("modal-spotify");
     if (modal && !modal.hidden) {
       fetchSpotifyJukebox();
     }
-  }, 4000);
+  }, 15000);
 
   fetchSpotifyJukebox();
 }

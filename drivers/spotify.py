@@ -180,6 +180,11 @@ class SpotifyDriver:
         params: dict[str, Any] | None = None,
         json_body: dict[str, Any] | None = None,
     ) -> Any:
+        now = time.monotonic()
+        if method == "GET" and now < getattr(self, "_rate_limit_until", 0.0):
+            wait_s = int(getattr(self, "_rate_limit_until", 0.0) - now) + 1
+            raise RuntimeError(f"Spotify API 429 cooldown ({wait_s}s remaining)")
+
         token = await self._get_access_token()
         url = f"{SPOTIFY_API_BASE}{path}"
         headers = {"Authorization": f"Bearer {token}"}
@@ -192,7 +197,16 @@ class SpotifyDriver:
                 json=json_body,
                 timeout=aiohttp.ClientTimeout(total=15),
             ) as resp:
+                if resp.status == 429:
+                    try:
+                        retry_after = int(resp.headers.get("Retry-After") or 10)
+                    except ValueError:
+                        retry_after = 10
+                    self._rate_limit_until = time.monotonic() + retry_after
+                    raise RuntimeError(f"Spotify API 429 on {method} {path}: Too Many Requests (retry after {retry_after}s)")
                 if resp.status == 204:
+                    if method != "GET":
+                        self._playback_cache_ts = 0.0
                     return None
                 text = await resp.text()
                 data = None
@@ -204,6 +218,8 @@ class SpotifyDriver:
                 if resp.status >= 400:
                     msg = data.get("error", {}).get("message") if isinstance(data, dict) else text
                     raise RuntimeError(f"Spotify API {resp.status} on {method} {path}: {msg}")
+                if method != "GET":
+                    self._playback_cache_ts = 0.0
                 return data
 
     # --- Devices & Playback ---
@@ -214,38 +230,53 @@ class SpotifyDriver:
 
     async def find_yamaha_device(self, preferred_name: str | None = None) -> dict[str, Any] | None:
         target = (preferred_name or self.preferred_device_name or "Media Room").lower()
+        cached_dev = getattr(self, "_cached_yamaha_device", None)
+        cached_ts = getattr(self, "_cached_yamaha_ts", 0.0)
+        if cached_dev and (time.monotonic() - cached_ts) < 300.0:
+            return cached_dev
         devices = await self.get_devices()
         for dev in devices:
             name = str(dev.get("name") or "").lower()
             if target in name or "rx-v6a" in name or "yamaha" in name:
+                self._cached_yamaha_device = dev
+                self._cached_yamaha_ts = time.monotonic()
                 return dev
         return None
 
     async def get_playback_state(self) -> dict[str, Any]:
         if not self.linked:
             return {"linked": False, "is_playing": False}
+        now = time.monotonic()
+        cached = getattr(self, "_playback_cache", None)
+        cache_ts = getattr(self, "_playback_cache_ts", 0.0)
+        if cached is not None and ((now - cache_ts) < 30.0 or now < getattr(self, "_rate_limit_until", 0.0)):
+            return cached
         data = await self._api_request("GET", "/me/player")
         if not data:
-            return {"linked": True, "is_playing": False, "device": None, "track": None}
-        item = data.get("item") or {}
-        artists = ", ".join(a.get("name", "") for a in (item.get("artists") or []) if a.get("name"))
-        images = (item.get("album") or {}).get("images") or []
-        return {
-            "linked": True,
-            "is_playing": bool(data.get("is_playing")),
-            "shuffle_state": bool(data.get("shuffle_state")),
-            "repeat_state": data.get("repeat_state"),
-            "progress_ms": data.get("progress_ms", 0),
-            "duration_ms": item.get("duration_ms", 0),
-            "device": data.get("device"),
-            "track": {
-                "uri": item.get("uri"),
-                "name": item.get("name"),
-                "artist": artists,
-                "album": (item.get("album") or {}).get("name"),
-                "art_url": images[0].get("url") if images else None,
-            } if item else None,
-        }
+            result: dict[str, Any] = {"linked": True, "is_playing": False, "device": None, "track": None}
+        else:
+            item = data.get("item") or {}
+            artists = ", ".join(a.get("name", "") for a in (item.get("artists") or []) if a.get("name"))
+            images = (item.get("album") or {}).get("images") or []
+            result = {
+                "linked": True,
+                "is_playing": bool(data.get("is_playing")),
+                "shuffle_state": bool(data.get("shuffle_state")),
+                "repeat_state": data.get("repeat_state"),
+                "progress_ms": data.get("progress_ms", 0),
+                "duration_ms": item.get("duration_ms", 0),
+                "device": data.get("device"),
+                "track": {
+                    "uri": item.get("uri"),
+                    "name": item.get("name"),
+                    "artist": artists,
+                    "album": (item.get("album") or {}).get("name"),
+                    "art_url": images[0].get("url") if images else None,
+                } if item else None,
+            }
+        self._playback_cache = result
+        self._playback_cache_ts = time.monotonic()
+        return result
 
     async def transfer_playback(self, device_id: str, *, play: bool = True) -> None:
         await self._api_request(

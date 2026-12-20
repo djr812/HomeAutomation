@@ -317,7 +317,12 @@ class PoolTableLightsDriver:
         return errors
 
     def set_power(self, on: bool, slots: Iterable[int] | None = None) -> dict[int, str]:
-        return self.apply_raw_dps({"20": bool(on)}, slots=slots)
+        import time
+        errs = self.apply_raw_dps({"20": bool(on)}, slots=slots)
+        if not on or errs:
+            time.sleep(0.35)
+            errs = self.apply_raw_dps({"20": bool(on)}, slots=slots)
+        return errs
 
     def set_white(
         self,

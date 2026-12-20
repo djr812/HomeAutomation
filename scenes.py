@@ -242,7 +242,7 @@ DEFAULT_SCENES: tuple[SceneSpec, ...] = (
         mutes_lightning=True,
         pool_table_brightness=300,
         pool_table_temp=150,
-        yamaha_action="play_subwave",
+        yamaha_action="play_spotify_liked",
         yamaha_zone="zone2",
         bartv_action="ambient",
         plugs_on=("darts_lights", "bar_lights_1", "bar_lights_2", "pool_table_lights"),
@@ -560,6 +560,7 @@ class SceneEngine:
                 if plug_errs:
                     errors["plugs"] = plug_errs
 
+
         return {"ok": len(errors) == 0, "errors": errors}
 
 
@@ -789,8 +790,16 @@ class SceneEngine:
                 for zkey in zones:
                     await self._hw.yamaha.set_power(zkey, True)
                     await self._hw.yamaha.set_input(zkey, "spotify")
-                await asyncio.sleep(1.0)
-                await self._hw.spotify.play_liked_songs(shuffle=True)
+                dev = None
+                for _ in range(3):
+                    await asyncio.sleep(2.5)
+                    dev = await self._hw.spotify.find_yamaha_device()
+                    if dev:
+                        break
+                await self._hw.spotify.play_liked_songs(
+                    device_id=(dev["id"] if dev else None),
+                    shuffle=True,
+                )
                 await self._hw.yamaha.refresh()
         except Exception as exc:
             errors["yamaha"] = str(exc)
@@ -821,11 +830,15 @@ class SceneEngine:
                 if has_tv:
                     await self._hw.bartv.set_power(True)
                 if has_fs:
+                    await self._hw.firetv.send_key("home")
+                    await asyncio.sleep(0.8)
                     await self._hw.firetv.launch_ambient()
                 if has_tv:
+                    await asyncio.sleep(0.5)
                     await self._hw.bartv.mute()
         except Exception as exc:
-            errors["bartv"] = str(exc)
+            logger.warning("BarTV scene action %r failed: %r", action, exc)
+            errors["bartv"] = repr(exc)
 
     async def activate_scene(
         self,
@@ -1239,8 +1252,7 @@ class SceneEngine:
                 off_tasks: list[tuple[str, Any]] = []
                 if self._hw.bar_lights.enabled:
                     off_tasks.append(("bar_lights", asyncio.to_thread(self._hw.bar_lights.set_power, False)))
-                if self._hw.pool_table_lights.enabled:
-                    off_tasks.append(("pool_table_lights", asyncio.to_thread(self._hw.pool_table_lights.set_power, False)))
+
                 enabled_plugs = set(self._hw.plugs.slugs)
                 for p_slug in ("bar_lights_1", "bar_lights_2", "darts_lights", "house_lights"):
                     if p_slug in enabled_plugs:
@@ -1253,7 +1265,10 @@ class SceneEngine:
                     if tag == "bar_lights" and res:
                         errors["bar_lights"] = {str(k): str(v) for k, v in res.items()}
                     elif tag == "pool_table_lights" and res:
-                        errors["pool_table_lights"] = {str(k): str(v) for k, v in res.items()}
+                        await asyncio.sleep(0.6)
+                        retry_res = await asyncio.to_thread(self._hw.pool_table_lights.set_power, False)
+                        if retry_res:
+                            errors["pool_table_lights"] = {str(k): str(v) for k, v in retry_res.items()}
                     elif tag.startswith("plug:") and res:
                         plug_errs[tag.split(":", 1)[1]] = str(res)
                 if plug_errs:
@@ -1261,6 +1276,14 @@ class SceneEngine:
                 skipped_locked = list(plug_res.get("skipped_locked", []))
                 if plug_res.get("errors"):
                     errors["plugs"] = dict(plug_res["errors"])
+                if self._hw.pool_table_lights.enabled:
+                    await asyncio.sleep(0.4)
+                    pt_res = await asyncio.to_thread(self._hw.pool_table_lights.set_power, False)
+                    if pt_res:
+                        await asyncio.sleep(0.6)
+                        pt_res = await asyncio.to_thread(self._hw.pool_table_lights.set_power, False)
+                        if pt_res:
+                            errors["pool_table_lights"] = {str(k): str(v) for k, v in pt_res.items()}
 
                 if include_aircon:
                     cancel_res = await self.cancel_ac_preset(reason="all_off")
