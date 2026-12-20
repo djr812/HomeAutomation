@@ -80,6 +80,7 @@ class SceneSpec:
     loop_effect: str | None = None
     yamaha_action: str | None = None  # "play_subwave" | "stop_subwave"
     yamaha_zone: str = "zone2"  # "main" | "zone2" | "both"
+    bartv_action: str | None = None  # "kayo" | "ambient" | "off"
 
     @property
     def kind(self) -> str:
@@ -144,13 +145,14 @@ DEFAULT_SCENES: tuple[SceneSpec, ...] = (
     SceneSpec(
         slug="all_off",
         label="All Off",
-        description="Turn off Bar 1-7, Pool Table bulbs, BarLights1/2, DartsLights, House Lights, and Zone 2 audio (A/C optional).",
+        description="Turn off Bar 1-7, Pool Table bulbs, BarLights1/2, DartsLights, House Lights, Bar TV/Firestick, and Zone 2 audio (A/C optional).",
         action="off",
         category="everyday",
         pinned=True,
         supports_include_aircon=True,
         yamaha_action="stop_subwave",
         yamaha_zone="zone2",
+        bartv_action="off",
     ),
     SceneSpec(
         slug="spotify_liked",
@@ -161,6 +163,15 @@ DEFAULT_SCENES: tuple[SceneSpec, ...] = (
         pinned=True,
         yamaha_action="play_spotify_liked",
         yamaha_zone="zone2",
+    ),
+    SceneSpec(
+        slug="kayo_sports",
+        label="Kayo Sports",
+        description="Turn on the Kogan Bar TV, switch to the Firestick, and launch Kayo Sports (leaves lights untouched).",
+        action="audio",
+        category="everyday",
+        pinned=True,
+        bartv_action="kayo",
     ),
     SceneSpec(
         slug="servery_focus",
@@ -233,6 +244,7 @@ DEFAULT_SCENES: tuple[SceneSpec, ...] = (
         pool_table_temp=150,
         yamaha_action="play_subwave",
         yamaha_zone="zone2",
+        bartv_action="ambient",
         plugs_on=("darts_lights", "bar_lights_1", "bar_lights_2", "pool_table_lights"),
     ),
     SceneSpec(
@@ -783,6 +795,38 @@ class SceneEngine:
         except Exception as exc:
             errors["yamaha"] = str(exc)
 
+    async def _run_bartv_scene_action(self, spec: SceneSpec, errors: dict[str, Any]) -> None:
+        action = (spec.bartv_action or "").strip().lower()
+        if not action:
+            return
+        has_tv = hasattr(self._hw, "bartv")
+        has_fs = hasattr(self._hw, "firetv")
+        if not has_tv and not has_fs:
+            return
+        try:
+            if action == "off":
+                if has_tv:
+                    await self._hw.bartv.set_power(False)
+                if has_fs:
+                    try:
+                        await self._hw.firetv.sleep()
+                    except Exception:
+                        pass
+            elif action == "kayo":
+                if has_tv:
+                    await self._hw.bartv.set_power(True)
+                if has_fs:
+                    await self._hw.firetv.launch_app("kayo")
+            elif action == "ambient":
+                if has_tv:
+                    await self._hw.bartv.set_power(True)
+                if has_fs:
+                    await self._hw.firetv.launch_ambient()
+                if has_tv:
+                    await self._hw.bartv.mute()
+        except Exception as exc:
+            errors["bartv"] = str(exc)
+
     async def activate_scene(
         self,
         slug: str,
@@ -832,6 +876,7 @@ class SceneEngine:
         async with self._scene_lock:
             if spec.action == "audio":
                 await self._run_yamaha_scene_action(spec, errors)
+                await self._run_bartv_scene_action(spec, errors)
                 return {
                     "ok": not bool(errors),
                     "accepted": True,
@@ -931,6 +976,7 @@ class SceneEngine:
                         "errors": {},
                     }
                 await self._run_yamaha_scene_action(spec, errors)
+                await self._run_bartv_scene_action(spec, errors)
                 loop_tasks: list[tuple[str, Any]] = []
                 if self._hw.pool_table_lights.enabled and spec.pool_table_brightness is not None:
                     loop_tasks.append((
@@ -1226,6 +1272,7 @@ class SceneEngine:
                             errors["aircon"] = ac_err
 
             await self._run_yamaha_scene_action(spec, errors)
+            await self._run_bartv_scene_action(spec, errors)
             self._chaser.set_darts_mode(spec.darts_mode)
             with self._state_lock:
                 self._pre_effect_scene = None

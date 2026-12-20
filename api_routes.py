@@ -1415,6 +1415,53 @@ def build_api_router(
         except Exception as exc:
             return JSONResponse({"ok": False, "error": str(exc)}, status_code=500)
 
+    @router.get("/bartv/status")
+    async def api_bartv_status(request: Request):
+        _, err = _require_auth(request)
+        if err is not None:
+            return err
+        state = await hw.bartv.get_status()
+        return {"ok": True, "bartv": state}
+
+    @router.post("/bartv/power")
+    async def api_bartv_power(request: Request):
+        user, err = _require_write(request)
+        if err is not None:
+            return err
+        assert user is not None
+        try:
+            data = await _read_json(request, allowed={"on", "switch_firestick"}, allow_empty=False)
+            on = _req_bool(data, "on")
+            switch_fs = bool(data.get("switch_firestick", on))
+            tv_state = await hw.bartv.set_power(on)
+            fs_state = None
+            if on and switch_fs:
+                fs_state = await hw.firetv.send_key("home")
+            elif not on:
+                try:
+                    fs_state = await hw.firetv.sleep()
+                except Exception:
+                    pass
+        except ValueError as exc:
+            return _err(str(exc), 400)
+        except Exception as exc:
+            return _err(f"BarTV power command failed: {exc}", 502)
+        _audit(user, request, "bartv.power", target="bar_tv", detail=_fmt_detail({"on": on}))
+        return {"ok": True, "bartv": tv_state, "firetv": fs_state}
+
+    @router.post("/bartv/mute")
+    async def api_bartv_mute(request: Request):
+        user, err = _require_write(request)
+        if err is not None:
+            return err
+        assert user is not None
+        try:
+            tv_state = await hw.bartv.mute()
+        except Exception as exc:
+            return _err(f"BarTV mute command failed: {exc}", 502)
+        _audit(user, request, "bartv.mute", target="bar_tv")
+        return {"ok": True, "bartv": tv_state}
+
     @router.get("/firetv/status")
     async def api_firetv_status(request: Request):
         _, err = _require_auth(request)

@@ -9,7 +9,7 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_AMBIENT_URL = "https://www.youtube.com/watch?v=8Z1eMy2FoX4"
+DEFAULT_AMBIENT_URL = "https://www.youtube.com/watch?v=gDGnIwi6Cfc"
 
 ALLOWED_KEYS: dict[str, str] = {
     "home": "KEYCODE_HOME",
@@ -31,6 +31,10 @@ ALLOWED_KEYS: dict[str, str] = {
 APPS: dict[str, str] = {
     "kayo": "au.com.streamotion.ctv.kayo",
     "smarttube": "org.smarttube.stable",
+}
+
+APP_ACTIVITIES: dict[str, str] = {
+    "kayo": "au.com.streamotion.ctv.kayo/com.dazn.MainActivity",
 }
 
 
@@ -130,12 +134,34 @@ class FireTVDriver:
         return await self.get_status()
 
     async def launch_app(self, app_key: str) -> dict[str, Any]:
-        pkg = APPS.get(app_key.lower())
+        key = app_key.lower()
+        pkg = APPS.get(key)
         if not pkg:
             raise ValueError(f"Unknown app: {app_key}")
         await self._shell("input", "keyevent", "KEYCODE_WAKEUP")
         await asyncio.sleep(0.3)
-        await self._shell("monkey", "-p", pkg, "-c", "android.intent.category.LAUNCHER", "1")
+
+        already_focused = False
+        if key == "kayo":
+            try:
+                focus_out = await self._shell("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'")
+                already_focused = pkg in focus_out
+            except Exception:
+                already_focused = False
+
+        activity = APP_ACTIVITIES.get(key)
+        if activity:
+            await self._shell("am", "start", "-n", activity)
+        else:
+            try:
+                await self._shell("monkey", "-p", pkg, "-c", "android.intent.category.LEANBACK_LAUNCHER", "1")
+            except Exception:
+                await self._shell("monkey", "-p", pkg, "-c", "android.intent.category.LAUNCHER", "1")
+
+        if key == "kayo" and not already_focused:
+            await asyncio.sleep(6.0)
+            await self._shell("input", "keyevent", "KEYCODE_DPAD_CENTER")
+
         await asyncio.sleep(0.5)
         return await self.get_status()
 

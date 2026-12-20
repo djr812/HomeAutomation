@@ -48,3 +48,6 @@ Thumbs.db
 *.swp
 *.tmp
 spotify_tokens.json
+
+bartv_cert.pem
+bartv_key.pem
