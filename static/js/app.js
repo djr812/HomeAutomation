@@ -16,6 +16,7 @@ import { mountPlugs } from "./plugs.js?v=1";
 import { mountPoolTableLights } from "./pool_table_lights.js?v=3";
 import { mountYamaha } from "./yamaha.js?v=9";
 import { mountSpotify } from "./spotify.js?v=5";
+import { mountFireTV } from "./firetv.js?v=1";
 import { mountSceneBuilder } from "./scene_builder.js?v=5";
 /* === CARD-IMPORTS === */
 
@@ -714,6 +715,7 @@ function init() {
   mountPoolTableLights(dashboard);
   mountYamaha(dashboard);
   mountSpotify();
+  mountFireTV();
   mountSceneBuilder(dashboard);
   /* === CARD-MOUNTS === */
 

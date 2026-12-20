@@ -1415,6 +1415,93 @@ def build_api_router(
         except Exception as exc:
             return JSONResponse({"ok": False, "error": str(exc)}, status_code=500)
 
+    @router.get("/firetv/status")
+    async def api_firetv_status(request: Request):
+        _, err = _require_auth(request)
+        if err is not None:
+            return err
+        state = await hw.firetv.get_status()
+        return {"ok": True, "firetv": state}
+
+    @router.post("/firetv/wake")
+    async def api_firetv_wake(request: Request):
+        user, err = _require_write(request)
+        if err is not None:
+            return err
+        assert user is not None
+        try:
+            state = await hw.firetv.wake()
+        except Exception as exc:
+            return _err(f"FireTV wake failed: {exc}", 502)
+        _audit(user, request, "firetv.wake", target="bar_firetv")
+        return {"ok": True, "firetv": state}
+
+    @router.post("/firetv/sleep")
+    async def api_firetv_sleep(request: Request):
+        user, err = _require_write(request)
+        if err is not None:
+            return err
+        assert user is not None
+        try:
+            state = await hw.firetv.sleep()
+        except Exception as exc:
+            return _err(f"FireTV sleep failed: {exc}", 502)
+        _audit(user, request, "firetv.sleep", target="bar_firetv")
+        return {"ok": True, "firetv": state}
+
+    @router.post("/firetv/key")
+    async def api_firetv_key(request: Request):
+        user, err = _require_write(request)
+        if err is not None:
+            return err
+        assert user is not None
+        try:
+            data = await _read_json(request, allowed={"key"})
+            key = _opt_str(data, "key")
+            if not key:
+                raise ValueError("'key' is required.")
+            state = await hw.firetv.send_key(key)
+        except ValueError as exc:
+            return _err(str(exc), 400)
+        except Exception as exc:
+            return _err(f"FireTV key command failed: {exc}", 502)
+        _audit(user, request, "firetv.key", target="bar_firetv", detail=_fmt_detail({"key": key}))
+        return {"ok": True, "firetv": state}
+
+    @router.post("/firetv/launch")
+    async def api_firetv_launch(request: Request):
+        user, err = _require_write(request)
+        if err is not None:
+            return err
+        assert user is not None
+        try:
+            data = await _read_json(request, allowed={"app"})
+            app = _opt_str(data, "app")
+            if not app:
+                raise ValueError("'app' is required.")
+            state = await hw.firetv.launch_app(app)
+        except ValueError as exc:
+            return _err(str(exc), 400)
+        except Exception as exc:
+            return _err(f"FireTV launch failed: {exc}", 502)
+        _audit(user, request, "firetv.launch", target="bar_firetv", detail=_fmt_detail({"app": app}))
+        return {"ok": True, "firetv": state}
+
+    @router.post("/firetv/ambient")
+    async def api_firetv_ambient(request: Request):
+        user, err = _require_write(request)
+        if err is not None:
+            return err
+        assert user is not None
+        try:
+            data = await _read_json(request, allowed={"url"}, allow_empty=True)
+            url = _opt_str(data, "url")
+            state = await hw.firetv.launch_ambient(url) if url else await hw.firetv.launch_ambient()
+        except Exception as exc:
+            return _err(f"FireTV ambient launch failed: {exc}", 502)
+        _audit(user, request, "firetv.ambient", target="bar_firetv")
+        return {"ok": True, "firetv": state}
+
     @router.get("/spotify/playlists")
     async def api_spotify_playlists():
         try:

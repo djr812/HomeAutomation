@@ -110,6 +110,15 @@
       </div>
     </button>
 
+    <button type="button" class="card launcher-tile" data-modal-open="modal-firetv">
+      <div class="launcher-tile-head">
+        <span class="launcher-tile-title">Bar Firestick</span>
+        <span class="launcher-tile-chevron" aria-hidden="true">›</span>
+      </div>
+      <div class="launcher-tile-status">
+        <span id="tile-firetv-status" class="ha-pill ha-pill-muted">Loading…</span>
+      </div>
+    </button>
     <button type="button" class="card launcher-tile" data-modal-open="modal-lightning">
       <div class="launcher-tile-head">
         <span class="launcher-tile-title">Lightning Chaser</span>
@@ -215,6 +224,25 @@
   </article>
 </div>
 
+<div id="modal-firetv" class="ha-modal" role="dialog" aria-modal="true" aria-labelledby="heading-firetv" hidden>
+  <div class="ha-modal-backdrop" data-modal-close></div>
+  <article id="card-firetv" class="card ha-modal-panel">
+    <div class="dash-card-head ha-modal-head">
+      <div>
+        <h2 id="heading-firetv">Bar Firestick 4K Max</h2>
+      </div>
+      <div class="dash-card-actions">
+        <span id="firetv-summary-badge" class="ha-pill ha-pill-muted">Loading…</span>
+        <button id="btn-refresh-firetv" class="ha-btn ha-btn-ghost ha-btn-icon" type="button" aria-label="Refresh Bar Firestick" title="Refresh Bar Firestick">↻</button>
+        <button type="button" class="ha-btn ha-btn-ghost ha-modal-close-btn" data-modal-close aria-label="Close">✕</button>
+      </div>
+    </div>
+    <div id="firetv-body" class="dash-card-body ha-modal-body">
+      <span class="ha-pill ha-pill-muted">Loading…</span>
+    </div>
+  </article>
+</div>
+
 <div id="modal-yamaha" class="ha-modal" role="dialog" aria-modal="true" aria-labelledby="heading-yamaha" hidden>
   <div class="ha-modal-backdrop" data-modal-close></div>
   <article id="card-yamaha" class="card ha-modal-panel ha-modal-panel-wide">
@@ -298,6 +326,6 @@
 {% endblock %}
 
 {% block scripts %}
-<script type="module" src="/static/js/app.js?v=27"></script>
+<script type="module" src="/static/js/app.js?v=28"></script>
 <script type="module" src="/static/js/modals.js?v=2"></script>
 {% endblock %}
