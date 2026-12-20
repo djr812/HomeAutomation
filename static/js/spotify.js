@@ -53,6 +53,45 @@ function updateSummaryBadges() {
   }
 }
 
+let searchMode = "track";
+let savedPlaylists = [];
+let playlistsLoaded = false;
+
+function renderSavedPlaylists() {
+  const sel = document.getElementById("sp-saved-playlist");
+  if (!sel) return;
+  if (!playlistsLoaded) {
+    sel.innerHTML = `<option value="">Loading playlists…</option>`;
+    return;
+  }
+  if (!savedPlaylists.length) {
+    sel.innerHTML = `<option value="">No saved playlists found</option>`;
+    return;
+  }
+  const prev = sel.value;
+  sel.innerHTML = savedPlaylists.map((pl) => {
+    const count = pl.tracks ? ` (${pl.tracks})` : "";
+    return `<option value="${esc(pl.uri)}">${esc(pl.name)}${count}</option>`;
+  }).join("");
+  if (prev && savedPlaylists.some((pl) => pl.uri === prev)) {
+    sel.value = prev;
+  }
+}
+
+async function fetchSavedPlaylists(force = false) {
+  if (playlistsLoaded && !force) return;
+  try {
+    const res = await apiGet("/api/spotify/playlists");
+    if (res?.ok) {
+      savedPlaylists = res.playlists || [];
+      playlistsLoaded = true;
+      renderSavedPlaylists();
+    }
+  } catch (err) {
+    console.warn("Spotify playlists fetch failed:", err);
+  }
+}
+
 function renderSearchResults() {
   const box = document.getElementById("sp-search-results");
   if (!box) return;
@@ -62,9 +101,30 @@ function renderSearchResults() {
     return;
   }
   if (!searchResults.length) {
-    box.innerHTML = lastSearchQuery
-      ? `<div class="muted small" style="padding:8px 0;">No tracks found for "${esc(lastSearchQuery)}".</div>`
-      : `<div class="muted small" style="padding:8px 0;">Search for a song or artist to add it to the Up Next queue.</div>`;
+    if (lastSearchQuery) {
+      const noun = searchMode === "playlist" ? "playlists" : "tracks";
+      box.innerHTML = `<div class="muted small" style="padding:8px 0;">No ${noun} found for "${esc(lastSearchQuery)}".</div>`;
+    } else {
+      box.innerHTML = searchMode === "playlist"
+        ? `<div class="muted small" style="padding:8px 0;">Search public playlists (e.g. Christmas, 90s rock) to play on the selected zone.</div>`
+        : `<div class="muted small" style="padding:8px 0;">Search for a song or artist to add it to the Up Next queue.</div>`;
+    }
+    return;
+  }
+
+  if (searchMode === "playlist") {
+    box.innerHTML = searchResults.map((pl) => `
+      <div style="display:flex; align-items:center; gap:10px; padding:6px 8px; border-radius:8px; background:rgba(255,255,255,0.04);">
+        ${pl.art_url
+          ? `<img src="${esc(pl.art_url)}" alt="" style="width:40px; height:40px; border-radius:6px; object-fit:cover; flex-shrink:0;" />`
+          : `<div style="width:40px; height:40px; border-radius:6px; background:rgba(255,255,255,0.08); flex-shrink:0;"></div>`}
+        <div style="min-width:0; flex:1;">
+          <div style="font-weight:600; font-size:0.92rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(pl.name)}</div>
+          <div style="font-size:0.8rem; opacity:0.75; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(pl.owner || "Spotify")}${pl.tracks ? ` · ${pl.tracks} tracks` : ""}</div>
+        </div>
+        <button type="button" class="ha-btn ha-btn-primary" data-sp-play-uri="${esc(pl.uri)}" data-sp-play-name="${esc(pl.name)}" style="flex-shrink:0;">▶ Play</button>
+      </div>
+    `).join("");
     return;
   }
 
@@ -214,7 +274,22 @@ export function mountSpotify() {
       <section id="sp-up-next" style="border:1px solid var(--border, rgba(255,255,255,0.12)); border-radius:12px; padding:12px; display:flex; flex-direction:column; gap:8px;"></section>
 
       <section style="border:1px solid var(--border, rgba(255,255,255,0.12)); border-radius:12px; padding:14px; display:flex; flex-direction:column; gap:10px;">
-        <div style="font-size:0.78rem; opacity:0.75; text-transform:uppercase; letter-spacing:0.04em;">Jukebox — Search &amp; Add to Queue</div>
+        <div style="font-size:0.78rem; opacity:0.75; text-transform:uppercase; letter-spacing:0.04em;">Saved &amp; Shared Playlists</div>
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+          <select id="sp-saved-playlist" class="ha-btn ha-btn-ghost" aria-label="Saved Playlists" style="flex:1; min-width:180px; text-align:left;"></select>
+          <button type="button" id="sp-play-saved-playlist" class="ha-btn ha-btn-primary">▶ Play</button>
+          <button type="button" id="sp-refresh-playlists" class="ha-btn ha-btn-ghost" title="Reload playlists" aria-label="Reload playlists">↻</button>
+        </div>
+      </section>
+
+      <section style="border:1px solid var(--border, rgba(255,255,255,0.12)); border-radius:12px; padding:14px; display:flex; flex-direction:column; gap:10px;">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+          <div style="font-size:0.78rem; opacity:0.75; text-transform:uppercase; letter-spacing:0.04em;">Jukebox — Search</div>
+          <div style="display:flex; gap:6px;">
+            <button type="button" class="ha-btn ha-btn-primary" data-sp-search-mode="track">Tracks</button>
+            <button type="button" class="ha-btn ha-btn-ghost" data-sp-search-mode="playlist">Playlists</button>
+          </div>
+        </div>
         <form id="sp-search-form" style="display:flex; gap:8px;">
           <input id="sp-search-input" type="search" placeholder="Search song or artist…" autocomplete="off"
                  style="flex:1; padding:8px 12px; border-radius:8px; border:1px solid var(--border, rgba(255,255,255,0.18)); background:rgba(0,0,0,0.25); color:inherit; font-size:0.95rem;" />
@@ -228,7 +303,9 @@ export function mountSpotify() {
 
   renderNowPlaying();
   renderUpNext();
+  renderSavedPlaylists();
   renderSearchResults();
+  fetchSavedPlaylists();
 
   const refreshBtn = document.getElementById("btn-refresh-spotify");
   if (refreshBtn) {
@@ -269,8 +346,8 @@ export function mountSpotify() {
     isSearching = true;
     renderSearchResults();
     try {
-      const res = await apiGet(`/api/spotify/search?q=${encodeURIComponent(q)}`);
-      searchResults = res?.tracks || [];
+      const res = await apiGet(`/api/spotify/search?q=${encodeURIComponent(q)}&type=${encodeURIComponent(searchMode)}`);
+      searchResults = searchMode === "playlist" ? (res?.playlists || []) : (res?.tracks || []);
     } catch (err) {
       showToast(err?.message || "Spotify search failed", "error");
       searchResults = [];
@@ -283,6 +360,63 @@ export function mountSpotify() {
   body.addEventListener("click", async (e) => {
     if (e.target.closest("#sp-search-clear")) {
       clearSearch();
+      return;
+    }
+    const modeBtn = e.target.closest("[data-sp-search-mode]");
+    if (modeBtn) {
+      const nextMode = modeBtn.getAttribute("data-sp-search-mode") === "playlist" ? "playlist" : "track";
+      if (nextMode !== searchMode) {
+        searchMode = nextMode;
+        body.querySelectorAll("[data-sp-search-mode]").forEach((b) => {
+          const isAct = b.getAttribute("data-sp-search-mode") === searchMode;
+          b.classList.toggle("ha-btn-primary", isAct);
+          b.classList.toggle("ha-btn-ghost", !isAct);
+        });
+        const inp = document.getElementById("sp-search-input");
+        if (inp) {
+          inp.placeholder = searchMode === "playlist"
+            ? "Search public playlists (e.g. Christmas)…"
+            : "Search song or artist…";
+        }
+        searchResults = [];
+        lastSearchQuery = "";
+        renderSearchResults();
+      }
+      return;
+    }
+    if (e.target.closest("#sp-refresh-playlists")) {
+      fetchSavedPlaylists(true);
+      showToast("Refreshing playlists…", "ok");
+      return;
+    }
+    if (e.target.closest("#sp-play-saved-playlist")) {
+      const sel = document.getElementById("sp-saved-playlist");
+      const uri = sel?.value;
+      if (!uri) {
+        showToast("No playlist selected", "error");
+        return;
+      }
+      const label = sel.options[sel.selectedIndex]?.textContent || "Playlist";
+      try {
+        await apiPost("/api/spotify/play-uri", { uri, zone: selectedZone, shuffle: true });
+        showToast(`Playing: ${label}`, "ok");
+        window.setTimeout(fetchSpotifyJukebox, 1000);
+      } catch (err) {
+        showToast(err?.message || "Failed to start playlist", "error");
+      }
+      return;
+    }
+    const playPlBtn = e.target.closest("[data-sp-play-uri]");
+    if (playPlBtn) {
+      const uri = playPlBtn.getAttribute("data-sp-play-uri");
+      const name = playPlBtn.getAttribute("data-sp-play-name") || "Playlist";
+      try {
+        await apiPost("/api/spotify/play-uri", { uri, zone: selectedZone, shuffle: true });
+        showToast(`Playing: ${name}`, "ok");
+        window.setTimeout(fetchSpotifyJukebox, 1000);
+      } catch (err) {
+        showToast(err?.message || "Failed to start playlist", "error");
+      }
       return;
     }
     const qBtn = e.target.closest("[data-sp-queue-uri]");

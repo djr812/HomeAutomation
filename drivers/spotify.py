@@ -359,6 +359,28 @@ class SpotifyDriver:
             })
         return out
 
+    async def search_playlists(self, query: str, limit: int = 10) -> list[dict[str, Any]]:
+        data = await self._api_request(
+            "GET",
+            "/search",
+            params={"q": query, "type": "playlist", "limit": min(limit, 10)},
+        )
+        out = []
+        for item in ((data or {}).get("playlists") or {}).get("items") or []:
+            if not isinstance(item, dict) or not item.get("uri"):
+                continue
+            images = item.get("images") or []
+            owner = (item.get("owner") or {}).get("display_name") or ""
+            tracks_total = (item.get("tracks") or {}).get("total", 0)
+            out.append({
+                "uri": item.get("uri"),
+                "name": item.get("name") or "Untitled Playlist",
+                "owner": owner,
+                "tracks": tracks_total,
+                "art_url": images[-1].get("url") if images else None,
+            })
+        return out
+
     async def add_to_queue(self, uri: str, device_id: str | None = None) -> None:
         params: dict[str, Any] = {"uri": uri}
         if device_id:

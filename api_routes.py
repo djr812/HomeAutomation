@@ -1424,13 +1424,17 @@ def build_api_router(
             return JSONResponse({"ok": False, "error": str(exc)}, status_code=500)
 
     @router.get("/spotify/search")
-    async def api_spotify_search(q: str = ""):
+    async def api_spotify_search(q: str = "", type: str = "track"):
         q = q.strip()
+        search_type = "playlist" if type.strip().lower() == "playlist" else "track"
         if not q:
-            return {"ok": True, "tracks": []}
+            return {"ok": True, "type": search_type, "tracks": [], "playlists": []}
         try:
+            if search_type == "playlist":
+                playlists = await hw.spotify.search_playlists(q, limit=10)
+                return {"ok": True, "type": "playlist", "playlists": playlists}
             tracks = await hw.spotify.search_tracks(q, limit=10)
-            return {"ok": True, "tracks": tracks}
+            return {"ok": True, "type": "track", "tracks": tracks}
         except Exception as exc:
             return JSONResponse({"ok": False, "error": str(exc)}, status_code=500)
 
