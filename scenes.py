@@ -153,6 +153,16 @@ DEFAULT_SCENES: tuple[SceneSpec, ...] = (
         yamaha_zone="zone2",
     ),
     SceneSpec(
+        slug="spotify_liked",
+        label="Spotify Liked",
+        description="Shuffle your Spotify Liked Songs on Yamaha Zone 2 (leaves lights and Main Zone untouched).",
+        action="audio",
+        category="everyday",
+        pinned=True,
+        yamaha_action="play_spotify_liked",
+        yamaha_zone="zone2",
+    ),
+    SceneSpec(
         slug="servery_focus",
         label="Servery Focus",
         description="Crisp warm white on Bar 1\u20134 with a relaxed tapered accent on Bar 5\u20137.",
@@ -757,6 +767,19 @@ class SceneEngine:
                 except Exception:
                     pass
                 await self._hw.yamaha.set_power(zone, False)
+            elif action == "play_spotify_liked":
+                zones = ["main", "zone2"] if zone == "both" else [zone]
+                if zones == ["zone2"]:
+                    try:
+                        await self._hw.yamaha._yxc_get("system/setPartyMode?enable=false")
+                    except Exception:
+                        pass
+                for zkey in zones:
+                    await self._hw.yamaha.set_power(zkey, True)
+                    await self._hw.yamaha.set_input(zkey, "spotify")
+                await asyncio.sleep(1.0)
+                await self._hw.spotify.play_liked_songs(shuffle=True)
+                await self._hw.yamaha.refresh()
         except Exception as exc:
             errors["yamaha"] = str(exc)
 
@@ -807,6 +830,21 @@ class SceneEngine:
         seasonal_group: str | None = None
 
         async with self._scene_lock:
+            if spec.action == "audio":
+                await self._run_yamaha_scene_action(spec, errors)
+                return {
+                    "ok": not bool(errors),
+                    "accepted": True,
+                    "scene": spec.slug,
+                    "label": spec.label,
+                    "kind": spec.kind,
+                    "darts_mode": bool(self._chaser.get_state().get("darts_mode", False)),
+                    "cancelled_sweep": False,
+                    "cancelled_effect": False,
+                    "cancelled_preset": None,
+                    "skipped_locked": [],
+                    "errors": errors,
+                }
             if spec.action == "burst":
                 loop_running = self._effects.get_state().get("mode") == "loop"
                 cancelled_sweep = (

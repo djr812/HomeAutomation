@@ -5,6 +5,7 @@ let spotifyState = null;
 let selectedSubwaveZone = "both";
 let selectedSpotifyZone = "zone2";
 let pendingApply = null;
+let lastSpotifyFetchAt = 0;
 
 function formatZoneSource(z, subwavePlaying) {
   const src = (z?.input === "server" && subwavePlaying)
@@ -130,9 +131,18 @@ function renderSpotifySection() {
   `;
 }
 
+function isYamahaOnSpotify(slice) {
+  const m = slice?.zones?.main;
+  const z2 = slice?.zones?.zone2;
+  return Boolean((m?.on && m?.input === "spotify") || (z2?.on && z2?.input === "spotify"));
+}
+
 function render(slice) {
   lastState = slice;
   updateSummaryBadge(slice);
+  if (isYamahaOnSpotify(slice) && (Date.now() - lastSpotifyFetchAt > 3000)) {
+    window.setTimeout(fetchSpotifyStatus, 1200);
+  }
 
   const body = document.getElementById("yamaha-body");
   if (!body) return;
@@ -178,6 +188,7 @@ function render(slice) {
 }
 
 async function fetchSpotifyStatus() {
+  lastSpotifyFetchAt = Date.now();
   try {
     const res = await apiGet("/api/spotify/status");
     if (res?.ok) {
@@ -280,6 +291,13 @@ export function mountYamaha(dashboard) {
       }
     });
   }
+
+  window.setInterval(() => {
+    const el = document.getElementById("yamaha-body");
+    if (el && el.offsetParent !== null && isYamahaOnSpotify(lastState)) {
+      fetchSpotifyStatus();
+    }
+  }, 5000);
 
   fetchSpotifyStatus();
   if (lastState) render(lastState);
