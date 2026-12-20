@@ -78,6 +78,8 @@ class SceneSpec:
     pool_table_mode: str = "unchanged"  # "unchanged", "off", "white"
     plugs_off: tuple[str, ...] = ()
     loop_effect: str | None = None
+    yamaha_action: str | None = None  # "play_subwave" | "stop_subwave"
+    yamaha_zone: str = "zone2"  # "main" | "zone2" | "both"
 
     @property
     def kind(self) -> str:
@@ -142,11 +144,13 @@ DEFAULT_SCENES: tuple[SceneSpec, ...] = (
     SceneSpec(
         slug="all_off",
         label="All Off",
-        description="Turn off Bar 1-7, Pool Table bulbs, BarLights1/2, DartsLights, and House Lights (A/C optional).",
+        description="Turn off Bar 1-7, Pool Table bulbs, BarLights1/2, DartsLights, House Lights, and Zone 2 audio (A/C optional).",
         action="off",
         category="everyday",
         pinned=True,
         supports_include_aircon=True,
+        yamaha_action="stop_subwave",
+        yamaha_zone="zone2",
     ),
     SceneSpec(
         slug="servery_focus",
@@ -217,6 +221,8 @@ DEFAULT_SCENES: tuple[SceneSpec, ...] = (
         mutes_lightning=True,
         pool_table_brightness=300,
         pool_table_temp=150,
+        yamaha_action="play_subwave",
+        yamaha_zone="zone2",
         plugs_on=("darts_lights", "bar_lights_1", "bar_lights_2", "pool_table_lights"),
     ),
     SceneSpec(
@@ -737,6 +743,23 @@ class SceneEngine:
             "active_scene": current_scene,
         }
 
+    async def _run_yamaha_scene_action(self, spec: SceneSpec, errors: dict[str, Any]) -> None:
+        action = (spec.yamaha_action or "").strip().lower()
+        if not action or not hasattr(self._hw, "yamaha"):
+            return
+        zone = spec.yamaha_zone or "zone2"
+        try:
+            if action == "play_subwave":
+                await self._hw.yamaha.play_subwave(zone=zone)
+            elif action == "stop_subwave":
+                try:
+                    await self._hw.yamaha.stop_subwave()
+                except Exception:
+                    pass
+                await self._hw.yamaha.set_power(zone, False)
+        except Exception as exc:
+            errors["yamaha"] = str(exc)
+
     async def activate_scene(
         self,
         slug: str,
@@ -869,6 +892,7 @@ class SceneEngine:
                         "skipped_locked": [],
                         "errors": {},
                     }
+                await self._run_yamaha_scene_action(spec, errors)
                 loop_tasks: list[tuple[str, Any]] = []
                 if self._hw.pool_table_lights.enabled and spec.pool_table_brightness is not None:
                     loop_tasks.append((
@@ -1163,6 +1187,7 @@ class SceneEngine:
                         if ac_err:
                             errors["aircon"] = ac_err
 
+            await self._run_yamaha_scene_action(spec, errors)
             self._chaser.set_darts_mode(spec.darts_mode)
             with self._state_lock:
                 self._pre_effect_scene = None
