@@ -77,6 +77,7 @@ class SceneSpec:
     bar_val: int = 1000
     pool_table_mode: str = "unchanged"  # "unchanged", "off", "white"
     plugs_off: tuple[str, ...] = ()
+    loop_effect: str | None = None
 
     @property
     def kind(self) -> str:
@@ -203,6 +204,20 @@ DEFAULT_SCENES: tuple[SceneSpec, ...] = (
         category="animated",
         supports_speed=True,
         mutes_lightning=True,
+    ),
+    SceneSpec(
+        slug="lets_party",
+        label="Let's Party",
+        description="Bar Downlights Party effect, Darts Lights, BarLights1 & BarLights2 on, and Pool Table at 30% warm white.",
+        action="loop",
+        loop_effect="party",
+        category="animated",
+        pinned=True,
+        supports_speed=True,
+        mutes_lightning=True,
+        pool_table_brightness=300,
+        pool_table_temp=150,
+        plugs_on=("darts_lights", "bar_lights_1", "bar_lights_2", "pool_table_lights"),
     ),
     SceneSpec(
         slug="celebrate",
@@ -831,7 +846,7 @@ class SceneEngine:
                 cancelled_sweep = await asyncio.to_thread(self._chaser.cancel, wait=True, timeout=5.0)
                 loop_res = await asyncio.to_thread(
                     self._effects.start_loop,
-                    spec.slug,
+                    spec.loop_effect or spec.slug,
                     speed=chosen_speed,
                     source=source,
                     preserve_snapshot=True,
@@ -854,6 +869,30 @@ class SceneEngine:
                         "skipped_locked": [],
                         "errors": {},
                     }
+                loop_tasks: list[tuple[str, Any]] = []
+                if self._hw.pool_table_lights.enabled and spec.pool_table_brightness is not None:
+                    loop_tasks.append((
+                        "pool_table_lights",
+                        asyncio.to_thread(
+                            self._hw.pool_table_lights.set_white,
+                            spec.pool_table_brightness,
+                            spec.pool_table_temp,
+                            on=True,
+                        ),
+                    ))
+                if spec.plugs_on:
+                    enabled_plugs = set(self._hw.plugs.slugs)
+                    for p_slug in spec.plugs_on:
+                        if p_slug in enabled_plugs:
+                            loop_tasks.append((
+                                f"plug:{p_slug}",
+                                asyncio.to_thread(self._hw.plugs.set_power, p_slug, True),
+                            ))
+                if loop_tasks:
+                    results = await asyncio.gather(*(t for _, t in loop_tasks), return_exceptions=True)
+                    for (name, _), res in zip(loop_tasks, results):
+                        if isinstance(res, Exception):
+                            errors[name] = str(res)
                 with self._state_lock:
                     if not was_loop:
                         self._pre_effect_scene = prev_scene
@@ -861,7 +900,7 @@ class SceneEngine:
                     self._active_scene = spec.slug
                     self._last_scene_at = utc_now_iso()
                     self._last_scene_source = source
-                    self._last_scene_errors = {}
+                    self._last_scene_errors = dict(errors)
                 self._chaser.set_darts_mode(False)
                 self._publish()
                 return {
