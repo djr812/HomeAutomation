@@ -14,7 +14,8 @@ import { mountBarLights } from "./bar_lights.js?v=1";
 import { mountAircon } from "./aircon.js?v=1";
 import { mountPlugs } from "./plugs.js?v=1";
 import { mountPoolTableLights } from "./pool_table_lights.js?v=3";
-import { mountYamaha } from "./yamaha.js?v=7";
+import { mountYamaha } from "./yamaha.js?v=8";
+import { mountSpotify } from "./spotify.js?v=3";
 import { mountSceneBuilder } from "./scene_builder.js?v=5";
 /* === CARD-IMPORTS === */
 
@@ -712,6 +713,7 @@ function init() {
   mountPlugs(dashboard);
   mountPoolTableLights(dashboard);
   mountYamaha(dashboard);
+  mountSpotify();
   mountSceneBuilder(dashboard);
   /* === CARD-MOUNTS === */
 

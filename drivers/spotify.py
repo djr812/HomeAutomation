@@ -322,6 +322,12 @@ class SpotifyDriver:
         else:
             raise ValueError(f"Unsupported Spotify playback action: {action}")
 
+    async def set_shuffle(self, state: bool, device_id: str | None = None) -> None:
+        params: dict[str, Any] = {"state": str(bool(state)).lower()}
+        if device_id:
+            params["device_id"] = device_id
+        await self._api_request("PUT", "/me/player/shuffle", params=params)
+
     async def get_playlists(self, limit: int = 20) -> list[dict[str, Any]]:
         data = await self._api_request("GET", "/me/playlists", params={"limit": min(limit, 50)})
         out = []
@@ -358,3 +364,18 @@ class SpotifyDriver:
         if device_id:
             params["device_id"] = device_id
         await self._api_request("POST", "/me/player/queue", params=params)
+
+    async def get_queue(self, limit: int = 5) -> list[dict[str, Any]]:
+        data = await self._api_request("GET", "/me/player/queue")
+        out = []
+        for item in ((data or {}).get("queue") or [])[:limit]:
+            artists = ", ".join(a.get("name", "") for a in (item.get("artists") or []) if a.get("name"))
+            images = (item.get("album") or {}).get("images") or []
+            out.append({
+                "uri": item.get("uri"),
+                "name": item.get("name"),
+                "artist": artists,
+                "album": (item.get("album") or {}).get("name"),
+                "art_url": images[-1].get("url") if images else None,
+            })
+        return out

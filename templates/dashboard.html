@@ -100,6 +100,15 @@
         <span id="tile-yamaha-status" class="ha-pill ha-pill-muted" style="white-space:normal; max-width:100%; line-height:1.3; text-align:left; height:auto; padding-top:4px; padding-bottom:4px;">Loading…</span>
       </div>
     </button>
+      <button type="button" class="card launcher-tile" data-modal-open="modal-spotify">
+      <div class="launcher-tile-head">
+        <span class="launcher-tile-title">Spotify Jukebox</span>
+        <span class="launcher-tile-chevron" aria-hidden="true">›</span>
+      </div>
+      <div class="launcher-tile-status">
+        <span id="spotify-tile-meta" class="ha-pill ha-pill-muted" style="white-space:normal; max-width:100%; line-height:1.3; text-align:left; height:auto; padding-top:4px; padding-bottom:4px;">Loading…</span>
+      </div>
+    </button>
 
     <button type="button" class="card launcher-tile" data-modal-open="modal-lightning">
       <div class="launcher-tile-head">
@@ -187,6 +196,25 @@
   </article>
 </div>
 
+<div id="modal-spotify" class="ha-modal" role="dialog" aria-modal="true" aria-labelledby="heading-spotify" hidden>
+  <div class="ha-modal-backdrop" data-modal-close></div>
+  <article id="card-spotify" class="card ha-modal-panel ha-modal-panel-wide">
+    <div class="dash-card-head ha-modal-head">
+      <div>
+        <h2 id="heading-spotify">Spotify Jukebox</h2>
+      </div>
+      <div class="dash-card-actions">
+        <span id="spotify-summary-badge" class="ha-pill ha-pill-muted">Loading…</span>
+        <button id="btn-refresh-spotify" type="button" class="ha-btn ha-btn-ghost">Refresh</button>
+        <button type="button" class="ha-btn ha-btn-ghost" data-modal-close aria-label="Close">✕</button>
+      </div>
+    </div>
+    <div id="spotify-body" class="dash-card-body ha-modal-body">
+      <p class="muted small dash-loading-note">Loading Spotify Jukebox…</p>
+    </div>
+  </article>
+</div>
+
 <div id="modal-yamaha" class="ha-modal" role="dialog" aria-modal="true" aria-labelledby="heading-yamaha" hidden>
   <div class="ha-modal-backdrop" data-modal-close></div>
   <article id="card-yamaha" class="card ha-modal-panel ha-modal-panel-wide">
@@ -270,6 +298,6 @@
 {% endblock %}
 
 {% block scripts %}
-<script type="module" src="/static/js/app.js?v=21"></script>
+<script type="module" src="/static/js/app.js?v=24"></script>
 <script type="module" src="/static/js/modals.js?v=2"></script>
 {% endblock %}

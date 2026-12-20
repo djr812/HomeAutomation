@@ -1,0 +1,321 @@
+import { apiGet, apiPost, showToast } from "./api.js?v=1";
+
+let spData = null;
+let selectedZone = "zone2";
+let searchResults = [];
+let isSearching = false;
+let lastSearchQuery = "";
+
+function esc(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function fmtMs(ms) {
+  const total = Math.max(0, Math.floor(Number(ms || 0) / 1000));
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+function updateSummaryBadges() {
+  const linked = spData?.spotify?.linked ?? false;
+  const pb = spData?.playback;
+  const track = pb?.track;
+
+  const modalBadge = document.getElementById("spotify-summary-badge");
+  const tileMeta = document.getElementById("spotify-tile-meta");
+
+  let label = "Idle";
+  let pillClass = "ha-pill-muted";
+
+  if (!linked) {
+    label = "Not Linked";
+    pillClass = "ha-pill-offline";
+  } else if (pb?.is_playing && track?.name) {
+    label = `${track.artist ? `${track.artist} — ` : ""}${track.name}`;
+    pillClass = "ha-pill-ok";
+  } else if (track?.name) {
+    label = `Paused: ${track.name}`;
+    pillClass = "ha-pill-accent";
+  }
+
+  if (modalBadge) {
+    modalBadge.className = `ha-pill ${pillClass}`;
+    modalBadge.textContent = pb?.is_playing ? "Playing" : (linked ? "Ready" : "Not Linked");
+  }
+  if (tileMeta) {
+    tileMeta.className = `ha-pill ${pillClass}`;
+    tileMeta.textContent = label;
+  }
+}
+
+function renderSearchResults() {
+  const box = document.getElementById("sp-search-results");
+  if (!box) return;
+
+  if (isSearching) {
+    box.innerHTML = `<div class="muted small" style="padding:8px 0;">Searching Spotify…</div>`;
+    return;
+  }
+  if (!searchResults.length) {
+    box.innerHTML = lastSearchQuery
+      ? `<div class="muted small" style="padding:8px 0;">No tracks found for "${esc(lastSearchQuery)}".</div>`
+      : `<div class="muted small" style="padding:8px 0;">Search for a song or artist to add it to the Up Next queue.</div>`;
+    return;
+  }
+
+  box.innerHTML = searchResults.map((t) => `
+    <div style="display:flex; align-items:center; gap:10px; padding:6px 8px; border-radius:8px; background:rgba(255,255,255,0.04);">
+      ${t.art_url
+        ? `<img src="${esc(t.art_url)}" alt="" style="width:40px; height:40px; border-radius:6px; object-fit:cover; flex-shrink:0;" />`
+        : `<div style="width:40px; height:40px; border-radius:6px; background:rgba(255,255,255,0.08); flex-shrink:0;"></div>`}
+      <div style="min-width:0; flex:1;">
+        <div style="font-weight:600; font-size:0.92rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(t.name)}</div>
+        <div style="font-size:0.8rem; opacity:0.75; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(t.artist)} · ${esc(t.album)}</div>
+      </div>
+      <button type="button" class="ha-btn ha-btn-primary" data-sp-queue-uri="${esc(t.uri)}" data-sp-queue-name="${esc(t.name)}" style="flex-shrink:0;">+ Queue</button>
+    </div>
+  `).join("");
+}
+
+function renderNowPlaying() {
+  const npBox = document.getElementById("sp-now-playing");
+  if (!npBox) return;
+
+  const linked = spData?.spotify?.linked ?? true;
+  if (!linked) {
+    npBox.innerHTML = `
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:12px;">
+        <span>Spotify is not linked yet.</span>
+        <a href="/api/spotify/login" class="ha-btn ha-btn-primary">Connect Spotify</a>
+      </div>`;
+    return;
+  }
+
+  const pb = spData?.playback || {};
+  const track = pb.track || null;
+  const playing = Boolean(pb.is_playing);
+  const shuffle = Boolean(pb.shuffle_state);
+  const prog = Number(pb.progress_ms || 0);
+  const dur = Number(pb.duration_ms || 0);
+  const pct = dur > 0 ? Math.min(100, Math.max(0, (prog / dur) * 100)) : 0;
+  const devName = pb.device?.name || "Media Room";
+
+  npBox.innerHTML = `
+    <div style="display:flex; gap:16px; align-items:center; flex-wrap:wrap;">
+      ${track?.art_url
+        ? `<img src="${esc(track.art_url)}" alt="Album art" style="width:128px; height:128px; border-radius:12px; object-fit:cover; box-shadow:0 6px 20px rgba(0,0,0,0.4); flex-shrink:0;" />`
+        : `<div style="width:128px; height:128px; border-radius:12px; background:rgba(255,255,255,0.06); display:flex; align-items:center; justify-content:center; font-size:2.4rem; flex-shrink:0;">🎵</div>`}
+
+      <div style="min-width:220px; flex:1; display:flex; flex-direction:column; gap:8px;">
+        <div>
+          <div style="font-size:0.75rem; opacity:0.7; text-transform:uppercase; letter-spacing:0.05em;">${esc(devName)}</div>
+          <div style="font-size:1.25rem; font-weight:700; line-height:1.2;">${track?.name ? esc(track.name) : "Nothing playing"}</div>
+          <div style="font-size:0.95rem; opacity:0.85;">${track?.artist ? esc(track.artist) : "Tap Liked Songs to start"}</div>
+          ${track?.album ? `<div style="font-size:0.8rem; opacity:0.65;">${esc(track.album)}</div>` : ""}
+        </div>
+
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span style="font-size:0.75rem; opacity:0.75; font-variant-numeric:tabular-nums;">${fmtMs(prog)}</span>
+          <div style="flex:1; height:6px; border-radius:999px; background:rgba(255,255,255,0.12); overflow:hidden;">
+            <div style="width:${pct.toFixed(1)}%; height:100%; background:var(--accent, #1db954); transition:width 0.4s ease;"></div>
+          </div>
+          <span style="font-size:0.75rem; opacity:0.75; font-variant-numeric:tabular-nums;">${fmtMs(dur)}</span>
+        </div>
+
+        <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:2px;">
+          <button type="button" class="ha-btn ha-btn-ghost" data-sp-action="previous" aria-label="Previous">⏮</button>
+          <button type="button" class="ha-btn ha-btn-primary" data-sp-action="${playing ? "pause" : "play"}" aria-label="${playing ? "Pause" : "Play"}">${playing ? "⏸ Pause" : "▶ Play"}</button>
+          <button type="button" class="ha-btn ha-btn-ghost" data-sp-action="next" aria-label="Next">⏭</button>
+          <button type="button" class="ha-btn ${shuffle ? "ha-btn-primary" : "ha-btn-ghost"}" data-sp-action="shuffle" data-sp-val="${shuffle ? "0" : "1"}">🔀 Shuffle: ${shuffle ? "On" : "Off"}</button>
+          <span style="flex:1;"></span>
+          <select id="sp-modal-zone" class="ha-btn ha-btn-ghost" aria-label="Spotify zone">
+            <option value="zone2" ${selectedZone === "zone2" ? "selected" : ""}>Zone 2</option>
+            <option value="main" ${selectedZone === "main" ? "selected" : ""}>Main Zone</option>
+            <option value="both" ${selectedZone === "both" ? "selected" : ""}>Both Zones</option>
+          </select>
+          <button type="button" class="ha-btn ha-btn-primary" data-sp-action="liked">♥ Liked Songs</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderUpNext() {
+  const box = document.getElementById("sp-up-next");
+  if (!box) return;
+  const items = spData?.queue || [];
+  if (!items.length) {
+    box.innerHTML = `<div style="font-size:0.78rem; opacity:0.75; text-transform:uppercase; letter-spacing:0.04em;">Up Next</div><div class="muted small">Queue is empty.</div>`;
+    return;
+  }
+  const [first, ...rest] = items;
+  box.innerHTML = `
+    <div style="font-size:0.78rem; opacity:0.75; text-transform:uppercase; letter-spacing:0.04em;">Up Next</div>
+    <div style="display:flex; align-items:center; gap:10px; padding:6px 8px; border-radius:8px; background:rgba(29,185,84,0.12); border:1px solid rgba(29,185,84,0.28);">
+      ${first.art_url
+        ? `<img src="${esc(first.art_url)}" alt="" style="width:36px; height:36px; border-radius:6px; object-fit:cover; flex-shrink:0;" />`
+        : `<div style="width:36px; height:36px; border-radius:6px; background:rgba(255,255,255,0.08); flex-shrink:0;"></div>`}
+      <div style="min-width:0; flex:1;">
+        <div style="font-weight:600; font-size:0.92rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(first.name)}</div>
+        <div style="font-size:0.8rem; opacity:0.8; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(first.artist)}</div>
+      </div>
+      <span class="ha-pill ha-pill-ok" style="flex-shrink:0;">Next</span>
+    </div>
+    ${rest.length ? `
+    <div style="display:flex; flex-wrap:wrap; gap:6px; font-size:0.78rem; opacity:0.78;">
+      ${rest.slice(0, 3).map((t, i) => `<span style="padding:3px 8px; border-radius:6px; background:rgba(255,255,255,0.05);">${i + 2}. ${esc(t.name)} — ${esc(t.artist)}</span>`).join("")}
+    </div>` : ""}
+  `;
+}
+
+export async function fetchSpotifyJukebox() {
+  try {
+    const res = await apiGet("/api/spotify/status");
+    if (res?.ok) {
+      spData = res;
+      updateSummaryBadges();
+      renderNowPlaying();
+      renderUpNext();
+    }
+  } catch (err) {
+    console.warn("Spotify jukebox status failed:", err);
+  }
+}
+
+export function openSpotifyJukebox() {
+  const ymModal = document.getElementById("modal-yamaha");
+  if (ymModal && !ymModal.hidden) ymModal.hidden = true;
+
+  const trigger = document.querySelector('[data-modal-open="modal-spotify"]');
+  const spModal = document.getElementById("modal-spotify");
+  if (trigger && spModal?.hidden) {
+    trigger.click();
+  } else if (spModal) {
+    spModal.hidden = false;
+  }
+  fetchSpotifyJukebox();
+}
+
+window.openSpotifyJukebox = openSpotifyJukebox;
+
+export function mountSpotify() {
+  const body = document.getElementById("spotify-body");
+  if (!body) return;
+
+  body.innerHTML = `
+    <div style="display:flex; flex-direction:column; gap:14px;">
+      <section id="sp-now-playing" style="border:1px solid var(--border, rgba(255,255,255,0.12)); border-radius:12px; padding:14px;"></section>
+
+      <section id="sp-up-next" style="border:1px solid var(--border, rgba(255,255,255,0.12)); border-radius:12px; padding:12px; display:flex; flex-direction:column; gap:8px;"></section>
+
+      <section style="border:1px solid var(--border, rgba(255,255,255,0.12)); border-radius:12px; padding:14px; display:flex; flex-direction:column; gap:10px;">
+        <div style="font-size:0.78rem; opacity:0.75; text-transform:uppercase; letter-spacing:0.04em;">Jukebox — Search &amp; Add to Queue</div>
+        <form id="sp-search-form" style="display:flex; gap:8px;">
+          <input id="sp-search-input" type="search" placeholder="Search song or artist…" autocomplete="off"
+                 style="flex:1; padding:8px 12px; border-radius:8px; border:1px solid var(--border, rgba(255,255,255,0.18)); background:rgba(0,0,0,0.25); color:inherit; font-size:0.95rem;" />
+          <button type="submit" class="ha-btn ha-btn-primary">Search</button>
+        </form>
+        <div id="sp-search-results" style="display:flex; flex-direction:column; gap:6px; max-height:240px; overflow-y:auto;"></div>
+      </section>
+    </div>
+  `;
+
+  renderNowPlaying();
+  renderUpNext();
+  renderSearchResults();
+
+  const refreshBtn = document.getElementById("btn-refresh-spotify");
+  if (refreshBtn) {
+    refreshBtn.addEventListener("click", () => fetchSpotifyJukebox());
+  }
+
+  body.addEventListener("change", (e) => {
+    if (e.target?.id === "sp-modal-zone") {
+      selectedZone = e.target.value;
+    }
+  });
+
+  body.addEventListener("submit", async (e) => {
+    if (e.target?.id !== "sp-search-form") return;
+    e.preventDefault();
+    const input = document.getElementById("sp-search-input");
+    const q = (input?.value || "").trim();
+    if (!q) return;
+    lastSearchQuery = q;
+    isSearching = true;
+    renderSearchResults();
+    try {
+      const res = await apiGet(`/api/spotify/search?q=${encodeURIComponent(q)}`);
+      searchResults = res?.tracks || [];
+    } catch (err) {
+      showToast(err?.message || "Spotify search failed", "error");
+      searchResults = [];
+    } finally {
+      isSearching = false;
+      renderSearchResults();
+    }
+  });
+
+  body.addEventListener("click", async (e) => {
+    const qBtn = e.target.closest("[data-sp-queue-uri]");
+    if (qBtn) {
+      const uri = qBtn.getAttribute("data-sp-queue-uri");
+      const name = qBtn.getAttribute("data-sp-queue-name") || "Track";
+      try {
+        await apiPost("/api/spotify/queue", { uri });
+        showToast(`Queued: ${name}`, "ok");
+        window.setTimeout(fetchSpotifyJukebox, 800);
+      } catch (err) {
+        showToast(err?.message || "Could not add to queue", "error");
+      }
+      return;
+    }
+
+    const btn = e.target.closest("[data-sp-action]");
+    if (!btn) return;
+    const action = btn.getAttribute("data-sp-action");
+    try {
+      if (action === "liked") {
+        showToast(`Starting Liked Songs on ${selectedZone}…`, "info");
+        await apiPost("/api/spotify/play-liked", { zone: selectedZone, shuffle: true });
+        window.setTimeout(fetchSpotifyJukebox, 1200);
+      } else if (action === "shuffle") {
+        const nextVal = btn.getAttribute("data-sp-val") === "1";
+        await apiPost("/api/spotify/shuffle", { state: nextVal });
+        showToast(`Shuffle ${nextVal ? "On" : "Off"}`, "info");
+        window.setTimeout(fetchSpotifyJukebox, 600);
+      } else {
+        await apiPost("/api/spotify/playback", { action });
+        window.setTimeout(fetchSpotifyJukebox, 800);
+      }
+    } catch (err) {
+      showToast(err?.message || "Spotify command failed", "error");
+    }
+  });
+
+  // Auto-open Jukebox when tapping the Spotify Liked scene on the dashboard
+  document.addEventListener("click", (e) => {
+    const sceneBtn = e.target.closest('[data-scene="spotify_liked"], [data-scene-slug="spotify_liked"]');
+    if (sceneBtn) {
+      window.setTimeout(() => openSpotifyJukebox(), 700);
+    }
+    if (e.target.closest('[data-modal-open="modal-spotify"]')) {
+      fetchSpotifyJukebox();
+    }
+  });
+
+  // Poll every 4s while the Jukebox modal is open
+  window.setInterval(() => {
+    const modal = document.getElementById("modal-spotify");
+    if (modal && !modal.hidden) {
+      fetchSpotifyJukebox();
+    }
+  }, 4000);
+
+  fetchSpotifyJukebox();
+}

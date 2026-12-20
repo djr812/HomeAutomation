@@ -119,6 +119,7 @@ function renderSpotifySection() {
             <option value="both" ${selectedSpotifyZone === "both" ? "selected" : ""}>Both Zones</option>
           </select>
           <button type="button" class="ha-btn ha-btn-primary" data-ym-action="spotify-liked">♥ Liked Songs</button>
+          <button type="button" class="ha-btn ha-btn-ghost" data-ym-action="open-jukebox">🎵 Jukebox</button>
           <button type="button" class="ha-btn ha-btn-ghost" data-ym-action="spotify-ctl" data-sp-cmd="previous" aria-label="Previous">⏮</button>
           <button type="button" class="ha-btn ha-btn-ghost" data-ym-action="spotify-ctl" data-sp-cmd="${pb?.is_playing ? "pause" : "play"}" aria-label="${pb?.is_playing ? "Pause" : "Play"}">${pb?.is_playing ? "⏸" : "▶"}</button>
           <button type="button" class="ha-btn ha-btn-ghost" data-ym-action="spotify-ctl" data-sp-cmd="next" aria-label="Next">⏭</button>
@@ -284,6 +285,8 @@ export function mountYamaha(dashboard) {
         showToast(`Starting Liked Songs on ${selectedSpotifyZone}...`, "info");
         await sendYamaha("/api/spotify/play-liked", { zone: selectedSpotifyZone, shuffle: true });
         window.setTimeout(fetchSpotifyStatus, 1200);
+      } else if (action === "open-jukebox") {
+        window.openSpotifyJukebox?.();
       } else if (action === "spotify-ctl") {
         const cmd = btn.getAttribute("data-sp-cmd");
         await sendYamaha("/api/spotify/playback", { action: cmd });

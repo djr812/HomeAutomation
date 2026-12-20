@@ -1328,12 +1328,17 @@ def build_api_router(
     async def api_spotify_status():
         summary = hw.spotify.status_summary()
         playback = None
+        queue: list[dict[str, Any]] = []
         if hw.spotify.linked:
             try:
                 playback = await hw.spotify.get_playback_state()
             except Exception as exc:
                 summary["error"] = str(exc)
-        return {"ok": True, "spotify": summary, "playback": playback}
+            try:
+                queue = await hw.spotify.get_queue(limit=5)
+            except Exception:
+                queue = []
+        return {"ok": True, "spotify": summary, "playback": playback, "queue": queue}
 
     @router.post("/spotify/play-liked")
     async def api_spotify_play_liked(request: Request):
@@ -1390,6 +1395,16 @@ def build_api_router(
         try:
             tracks = await hw.spotify.search_tracks(q, limit=10)
             return {"ok": True, "tracks": tracks}
+        except Exception as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=500)
+
+    @router.post("/spotify/shuffle")
+    async def api_spotify_shuffle(request: Request):
+        body = await request.json()
+        state = bool(body.get("state", True))
+        try:
+            await hw.spotify.set_shuffle(state)
+            return {"ok": True, "shuffle": state}
         except Exception as exc:
             return JSONResponse({"ok": False, "error": str(exc)}, status_code=500)
 
