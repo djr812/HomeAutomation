@@ -219,6 +219,7 @@ export function mountSpotify() {
           <input id="sp-search-input" type="search" placeholder="Search song or artist…" autocomplete="off"
                  style="flex:1; padding:8px 12px; border-radius:8px; border:1px solid var(--border, rgba(255,255,255,0.18)); background:rgba(0,0,0,0.25); color:inherit; font-size:0.95rem;" />
           <button type="submit" class="ha-btn ha-btn-primary">Search</button>
+          <button type="button" id="sp-search-clear" class="ha-btn ha-btn-ghost">Clear</button>
         </form>
         <div id="sp-search-results" style="display:flex; flex-direction:column; gap:6px; max-height:240px; overflow-y:auto;"></div>
       </section>
@@ -234,11 +235,29 @@ export function mountSpotify() {
     refreshBtn.addEventListener("click", () => fetchSpotifyJukebox());
   }
 
+  function clearSearch() {
+    const input = document.getElementById("sp-search-input");
+    if (input) input.value = "";
+    lastSearchQuery = "";
+    searchResults = [];
+    isSearching = false;
+    renderSearchResults();
+  }
+
   body.addEventListener("change", (e) => {
     if (e.target?.id === "sp-modal-zone") {
       selectedZone = e.target.value;
     }
   });
+
+  // Handle native search-input clear (X) or backspacing to empty
+  const onSearchEmpty = (e) => {
+    if (e.target?.id === "sp-search-input" && !e.target.value.trim()) {
+      clearSearch();
+    }
+  };
+  body.addEventListener("search", onSearchEmpty);
+  body.addEventListener("input", onSearchEmpty);
 
   body.addEventListener("submit", async (e) => {
     if (e.target?.id !== "sp-search-form") return;
@@ -262,6 +281,10 @@ export function mountSpotify() {
   });
 
   body.addEventListener("click", async (e) => {
+    if (e.target.closest("#sp-search-clear")) {
+      clearSearch();
+      return;
+    }
     const qBtn = e.target.closest("[data-sp-queue-uri]");
     if (qBtn) {
       const uri = qBtn.getAttribute("data-sp-queue-uri");
