@@ -1,7 +1,9 @@
-import { apiPost, debounce, showToast } from "./api.js?v=1";
+import { apiGet, apiPost, debounce, showToast } from "./api.js?v=1";
 
 let lastState = null;
+let spotifyState = null;
 let selectedSubwaveZone = "both";
+let selectedSpotifyZone = "zone2";
 let pendingApply = null;
 
 function formatZoneSource(z, subwavePlaying) {
@@ -83,7 +85,45 @@ function renderZoneCard(zoneKey, label, z) {
         </div>` : `<div></div>`}
         <div style="display:flex; gap:6px;">
           <button type="button" class="ha-btn ${z?.input === "server" ? "ha-btn-primary" : "ha-btn-ghost"}" data-ym-action="input" data-zone="${zoneKey}" data-input="server">SERVER</button>
+          <button type="button" class="ha-btn ${z?.input === "spotify" ? "ha-btn-primary" : "ha-btn-ghost"}" data-ym-action="input" data-zone="${zoneKey}" data-input="spotify">Spotify</button>
           <button type="button" class="ha-btn ${z?.input === "hdmi5" ? "ha-btn-primary" : "ha-btn-ghost"}" data-ym-action="input" data-zone="${zoneKey}" data-input="hdmi5">FireStick</button>
+        </div>
+      </div>
+    </section>
+  `;
+}
+
+function renderSpotifySection() {
+  const linked = spotifyState?.spotify?.linked ?? true;
+  const pb = spotifyState?.playback;
+  const track = pb?.track;
+  const spText = !linked
+    ? "Not linked — tap Connect to authorize Spotify"
+    : track?.name
+      ? `${escapeHtml(track.artist || "")}${track.artist ? " — " : ""}${escapeHtml(track.name)}`
+      : "Spotify Connect (Media Room)";
+
+  return `
+    <section style="border:1px solid var(--border, rgba(255,255,255,0.12)); border-radius:12px; padding:12px; display:flex; flex-direction:column; gap:10px;">
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+        <div style="min-width:0; flex:1;">
+          <div style="font-size:0.78rem; opacity:0.75; text-transform:uppercase; letter-spacing:0.04em;">Spotify</div>
+          <div style="font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${spText}</div>
+        </div>
+        <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+          ${linked ? `
+          <select id="ym-spotify-zone" class="ha-btn ha-btn-ghost" aria-label="Spotify target zone">
+            <option value="zone2" ${selectedSpotifyZone === "zone2" ? "selected" : ""}>Zone 2</option>
+            <option value="main" ${selectedSpotifyZone === "main" ? "selected" : ""}>Main Zone</option>
+            <option value="both" ${selectedSpotifyZone === "both" ? "selected" : ""}>Both Zones</option>
+          </select>
+          <button type="button" class="ha-btn ha-btn-primary" data-ym-action="spotify-liked">♥ Liked Songs</button>
+          <button type="button" class="ha-btn ha-btn-ghost" data-ym-action="spotify-ctl" data-sp-cmd="previous" aria-label="Previous">⏮</button>
+          <button type="button" class="ha-btn ha-btn-ghost" data-ym-action="spotify-ctl" data-sp-cmd="${pb?.is_playing ? "pause" : "play"}" aria-label="${pb?.is_playing ? "Pause" : "Play"}">${pb?.is_playing ? "⏸" : "▶"}</button>
+          <button type="button" class="ha-btn ha-btn-ghost" data-ym-action="spotify-ctl" data-sp-cmd="next" aria-label="Next">⏭</button>
+          ` : `
+          <a href="/api/spotify/login" class="ha-btn ha-btn-primary">Connect Spotify</a>
+          `}
         </div>
       </div>
     </section>
@@ -111,7 +151,7 @@ function render(slice) {
     <div style="display:flex; flex-direction:column; gap:12px;">
       <section style="border:1px solid var(--border, rgba(255,255,255,0.12)); border-radius:12px; padding:12px; display:flex; flex-direction:column; gap:10px;">
         <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
-          <div style="min-width:0;">
+          <div style="min-width:0; flex:1;">
             <div style="font-size:0.78rem; opacity:0.75; text-transform:uppercase; letter-spacing:0.04em;">SUB/WAVE Radio</div>
             <div style="font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${trackText}</div>
           </div>
@@ -127,12 +167,26 @@ function render(slice) {
         </div>
       </section>
 
+      ${renderSpotifySection()}
+
       <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:12px;">
         ${renderZoneCard("main", "Main Zone", slice.zones?.main)}
         ${renderZoneCard("zone2", "Zone 2", slice.zones?.zone2)}
       </div>
     </div>
   `;
+}
+
+async function fetchSpotifyStatus() {
+  try {
+    const res = await apiGet("/api/spotify/status");
+    if (res?.ok) {
+      spotifyState = res;
+      if (lastState) render(lastState);
+    }
+  } catch (err) {
+    console.warn("Spotify status fetch failed:", err);
+  }
 }
 
 async function sendYamaha(path, payload = {}) {
@@ -142,8 +196,10 @@ async function sendYamaha(path, payload = {}) {
       if (pendingApply) pendingApply(res);
       else render(res.yamaha);
     }
+    return res;
   } catch (err) {
     showToast(err?.message || "Yamaha command failed", "error");
+    return null;
   }
 }
 
@@ -160,14 +216,26 @@ export function mountYamaha(dashboard) {
 
   const refreshBtn = document.getElementById("btn-refresh-yamaha");
   if (refreshBtn) {
-    refreshBtn.addEventListener("click", () => sendYamaha("/api/yamaha/refresh", {}));
+    refreshBtn.addEventListener("click", () => {
+      sendYamaha("/api/yamaha/refresh", {});
+      fetchSpotifyStatus();
+    });
   }
+
+  // Refresh Spotify status whenever the Yamaha tile opens the modal
+  document.addEventListener("click", (e) => {
+    if (e.target.closest('[data-modal-open="modal-yamaha"]')) {
+      fetchSpotifyStatus();
+    }
+  });
 
   const body = document.getElementById("yamaha-body");
   if (body) {
     body.addEventListener("change", (e) => {
       if (e.target?.id === "ym-subwave-zone") {
         selectedSubwaveZone = e.target.value;
+      } else if (e.target?.id === "ym-spotify-zone") {
+        selectedSpotifyZone = e.target.value;
       }
     });
 
@@ -181,7 +249,7 @@ export function mountYamaha(dashboard) {
       debouncedVolume(zone, val);
     });
 
-    body.addEventListener("click", (e) => {
+    body.addEventListener("click", async (e) => {
       const btn = e.target.closest("[data-ym-action]");
       if (!btn) return;
       const action = btn.getAttribute("data-ym-action");
@@ -201,9 +269,18 @@ export function mountYamaha(dashboard) {
         sendYamaha("/api/yamaha/subwave/play", { zone: selectedSubwaveZone });
       } else if (action === "subwave-stop") {
         sendYamaha("/api/yamaha/subwave/stop", {});
+      } else if (action === "spotify-liked") {
+        showToast(`Starting Liked Songs on ${selectedSpotifyZone}...`, "info");
+        await sendYamaha("/api/spotify/play-liked", { zone: selectedSpotifyZone, shuffle: true });
+        window.setTimeout(fetchSpotifyStatus, 1200);
+      } else if (action === "spotify-ctl") {
+        const cmd = btn.getAttribute("data-sp-cmd");
+        await sendYamaha("/api/spotify/playback", { action: cmd });
+        window.setTimeout(fetchSpotifyStatus, 800);
       }
     });
   }
 
+  fetchSpotifyStatus();
   if (lastState) render(lastState);
 }

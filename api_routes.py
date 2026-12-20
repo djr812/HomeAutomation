@@ -8,7 +8,7 @@ import math
 from typing import Any, Callable
 
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 
 from auth import AuthDB
 from drivers.manager import HardwareManager
@@ -1289,4 +1289,121 @@ def build_api_router(
         _audit(user, request, "yamaha.subwave.stop", target="yamaha")
         return {"ok": True, "yamaha": state}
 
+
+    # --- Spotify Web API (OAuth2 + Playback + Jukebox Queue) ---
+
+    async def _prep_yamaha_for_spotify(zone: str) -> None:
+        """Wake Yamaha target zone(s) on 'spotify' input so RX-V6A appears in Spotify Connect."""
+        z = (zone or "zone2").strip().lower()
+        zones = ["main", "zone2"] if z == "both" else [z]
+        if zones == ["zone2"]:
+            try:
+                await hw.yamaha._yxc_get("system/setPartyMode?enable=false")
+            except Exception:
+                pass
+        for zkey in zones:
+            await hw.yamaha.set_power(zkey, True)
+            await hw.yamaha.set_input(zkey, "spotify")
+        await asyncio.sleep(1.0)
+
+    @router.get("/spotify/login")
+    async def api_spotify_login():
+        if not hw.spotify.configured:
+            return JSONResponse({"ok": False, "error": "Spotify credentials missing in .env"}, status_code=500)
+        return RedirectResponse(url=hw.spotify.get_authorize_url())
+
+    @router.get("/spotify/callback")
+    async def api_spotify_callback(code: str = "", error: str = ""):
+        if error:
+            return JSONResponse({"ok": False, "error": f"Spotify auth error: {error}"}, status_code=400)
+        if not code:
+            return JSONResponse({"ok": False, "error": "Missing OAuth code"}, status_code=400)
+        try:
+            await hw.spotify.exchange_code(code)
+        except Exception as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=500)
+        return RedirectResponse(url="/?spotify=linked")
+
+    @router.get("/spotify/status")
+    async def api_spotify_status():
+        summary = hw.spotify.status_summary()
+        playback = None
+        if hw.spotify.linked:
+            try:
+                playback = await hw.spotify.get_playback_state()
+            except Exception as exc:
+                summary["error"] = str(exc)
+        return {"ok": True, "spotify": summary, "playback": playback}
+
+    @router.post("/spotify/play-liked")
+    async def api_spotify_play_liked(request: Request):
+        body = await request.json() if (await request.body()) else {}
+        zone = str(body.get("zone") or "zone2")
+        shuffle = bool(body.get("shuffle", True))
+        try:
+            await _prep_yamaha_for_spotify(zone)
+            res = await hw.spotify.play_liked_songs(shuffle=shuffle)
+            ym = await hw.yamaha.refresh()
+            return {"ok": True, "result": res, "yamaha": ym}
+        except Exception as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=500)
+
+    @router.post("/spotify/play-uri")
+    async def api_spotify_play_uri(request: Request):
+        body = await request.json()
+        uri = str(body.get("uri") or "").strip()
+        zone = str(body.get("zone") or "zone2")
+        shuffle = body.get("shuffle", None)
+        if not uri:
+            return JSONResponse({"ok": False, "error": "Missing uri"}, status_code=400)
+        try:
+            await _prep_yamaha_for_spotify(zone)
+            res = await hw.spotify.play_uri(uri, shuffle=shuffle)
+            ym = await hw.yamaha.refresh()
+            return {"ok": True, "result": res, "yamaha": ym}
+        except Exception as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=500)
+
+    @router.post("/spotify/playback")
+    async def api_spotify_playback(request: Request):
+        body = await request.json()
+        action = str(body.get("action") or "").strip().lower()
+        try:
+            await hw.spotify.playback_control(action)
+            return {"ok": True, "action": action}
+        except Exception as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=500)
+
+    @router.get("/spotify/playlists")
+    async def api_spotify_playlists():
+        try:
+            items = await hw.spotify.get_playlists(limit=25)
+            return {"ok": True, "playlists": items}
+        except Exception as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=500)
+
+    @router.get("/spotify/search")
+    async def api_spotify_search(q: str = ""):
+        q = q.strip()
+        if not q:
+            return {"ok": True, "tracks": []}
+        try:
+            tracks = await hw.spotify.search_tracks(q, limit=10)
+            return {"ok": True, "tracks": tracks}
+        except Exception as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=500)
+
+    @router.post("/spotify/queue")
+    async def api_spotify_queue(request: Request):
+        body = await request.json()
+        uri = str(body.get("uri") or "").strip()
+        if not uri:
+            return JSONResponse({"ok": False, "error": "Missing uri"}, status_code=400)
+        try:
+            await hw.spotify.add_to_queue(uri)
+            return {"ok": True, "queued": uri}
+        except Exception as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=500)
+
     return router
+

@@ -34,6 +34,7 @@ from drivers.base import (
 from drivers.plugs import PlugsDriver
 from drivers.pool_table_lights import PoolTableLightsDriver
 from drivers.yamaha import YamahaDriver
+from drivers.spotify import SpotifyDriver
 
 logger = logging.getLogger("ha.drivers.manager")
 
@@ -86,6 +87,7 @@ class HardwareManager:
         )
         self.aircon = AirconDriver(ac_cfg, hub=self.hub)
         self.yamaha = YamahaDriver(yamaha_cfg, hub=self.hub)
+        self.spotify = SpotifyDriver(token_path=Path(__file__).resolve().parent.parent / 'spotify_tokens.json')
 
         self._lifecycle_lock = asyncio.Lock()
         self._started = False

@@ -47,3 +47,4 @@ __pycache__/
 Thumbs.db
 *.swp
 *.tmp
+spotify_tokens.json
