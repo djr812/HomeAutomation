@@ -191,6 +191,7 @@ class YamahaDriver:
             "mute": bool(raw.get("mute", False)),
             "input": str(raw.get("input") or ""),
             "input_text": str(raw.get("input_text") or "").strip(),
+            "dialogue_level": clamp_int(raw.get("dialogue_level", 0), 0, 3),
         }
 
     async def _fetch_now_playing(self) -> dict[str, Any] | None:
@@ -226,12 +227,14 @@ class YamahaDriver:
             return self.snapshot()
 
         try:
-            main_raw, z2_raw = await asyncio.gather(
+            main_raw, z2_raw, func_raw = await asyncio.gather(
                 self._yxc_get("main/getStatus"),
                 self._yxc_get("zone2/getStatus"),
+                self._yxc_get("system/getFuncStatus"),
             )
             self._state["zones"]["main"] = self._parse_zone_status("main", main_raw)
             self._state["zones"]["zone2"] = self._parse_zone_status("zone2", z2_raw)
+            self._state["party_mode"] = bool(func_raw.get("party_mode", False))
             self._state["online"] = True
             self._state["last_error"] = None
 
@@ -360,6 +363,30 @@ class YamahaDriver:
                 *(self._yxc_get(f"{z}/setInput?input={clean}") for z in zones)
             )
             return await self.refresh()
+
+    async def set_party_mode(self, enable: bool) -> dict[str, Any]:
+        flag = "true" if enable else "false"
+        if self.mock:
+            self._state["party_mode"] = bool(enable)
+            self._state["last_updated_utc"] = utc_now_iso()
+            self._publish()
+            return self.snapshot()
+        await self._yxc_get(f"system/setPartyMode?enable={flag}")
+        await asyncio.sleep(0.25)
+        return await self.refresh()
+
+    async def set_dialogue_level(self, level: int) -> dict[str, Any]:
+        lvl = int(level)
+        if lvl < 0 or lvl > 3:
+            raise ValueError("dialogue_level must be between 0 and 3.")
+        if self.mock:
+            self._state["zones"]["main"]["dialogue_level"] = lvl
+            self._state["last_updated_utc"] = utc_now_iso()
+            self._publish()
+            return self.snapshot()
+        await self._yxc_get(f"main/setDialogueLevel?value={lvl}")
+        await asyncio.sleep(0.2)
+        return await self.refresh()
 
     async def _get_av_transport(self):
         requester = AiohttpRequester(timeout=self.timeout_s)

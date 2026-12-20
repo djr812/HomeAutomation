@@ -180,6 +180,25 @@ function render(slice) {
 
       ${renderSpotifySection()}
 
+      <section style="border:1px solid var(--border, rgba(255,255,255,0.12)); border-radius:12px; padding:12px; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span style="font-size:0.78rem; opacity:0.75; text-transform:uppercase; letter-spacing:0.04em;">Party Mode</span>
+          <button type="button"
+                  class="ha-btn ${slice.party_mode ? "ha-btn-primary" : "ha-btn-ghost"}"
+                  data-ym-action="party-mode"
+                  data-enable="${slice.party_mode ? "false" : "true"}">
+            ${slice.party_mode ? "🎉 On (Mirrored)" : "Off"}
+          </button>
+        </div>
+        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+          <span style="font-size:0.78rem; opacity:0.75; text-transform:uppercase; letter-spacing:0.04em;">Dialogue Boost</span>
+          ${[0, 1, 2, 3].map((lvl) => {
+            const active = Number(slice.zones?.main?.dialogue_level ?? 0) === lvl;
+            return `<button type="button" class="ha-btn ${active ? "ha-btn-primary" : "ha-btn-ghost"}" data-ym-action="dialogue-level" data-level="${lvl}">${lvl === 0 ? "0" : `+${lvl}`}</button>`;
+          }).join("")}
+        </div>
+      </section>
+
       <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:12px;">
         ${renderZoneCard("main", "Main Zone", slice.zones?.main)}
         ${renderZoneCard("zone2", "Zone 2", slice.zones?.zone2)}
@@ -263,6 +282,19 @@ export function mountYamaha(dashboard) {
 
     body.addEventListener("click", async (e) => {
       const btn = e.target.closest("[data-ym-action]");
+      if (btn) {
+        const ymAct = btn.getAttribute("data-ym-action");
+        if (ymAct === "party-mode") {
+          const enable = btn.getAttribute("data-enable") === "true";
+          await sendYamaha("/api/yamaha/party-mode", { enable });
+          return;
+        }
+        if (ymAct === "dialogue-level") {
+          const level = Number(btn.getAttribute("data-level"));
+          await sendYamaha("/api/yamaha/dialogue-level", { level });
+          return;
+        }
+      }
       if (!btn) return;
       const action = btn.getAttribute("data-ym-action");
       const zone = btn.getAttribute("data-zone") || "main";

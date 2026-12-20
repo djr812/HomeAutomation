@@ -1259,6 +1259,42 @@ def build_api_router(
         _audit(user, request, "yamaha.input", target=zone, detail=_fmt_detail({"input": inp}))
         return {"ok": True, "yamaha": state}
 
+    @router.post("/yamaha/party-mode")
+    async def api_yamaha_party_mode(request: Request):
+        user, err = _require_write(request)
+        if err is not None:
+            return err
+        assert user is not None
+        try:
+            data = await _read_json(request, allowed={"enable"})
+            enable = _req_bool(data, "enable")
+            state = await hw.yamaha.set_party_mode(enable)
+        except ValueError as exc:
+            return _err(str(exc), 400)
+        except Exception as exc:
+            return _err(f"Yamaha party mode command failed: {exc}", 502)
+        _audit(user, request, "yamaha.party_mode", target="system", detail=_fmt_detail({"enable": enable}))
+        return {"ok": True, "yamaha": state}
+
+    @router.post("/yamaha/dialogue-level")
+    async def api_yamaha_dialogue_level(request: Request):
+        user, err = _require_write(request)
+        if err is not None:
+            return err
+        assert user is not None
+        try:
+            data = await _read_json(request, allowed={"level"})
+            level = _opt_num(data, "level")
+            if level is None:
+                raise ValueError("'level' is required (0-3).")
+            state = await hw.yamaha.set_dialogue_level(int(level))
+        except ValueError as exc:
+            return _err(str(exc), 400)
+        except Exception as exc:
+            return _err(f"Yamaha dialogue level command failed: {exc}", 502)
+        _audit(user, request, "yamaha.dialogue_level", target="main", detail=_fmt_detail({"level": int(level)}))
+        return {"ok": True, "yamaha": state}
+
     @router.post("/yamaha/subwave/play")
     async def api_yamaha_subwave_play(request: Request):
         user, err = _require_write(request)
