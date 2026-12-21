@@ -782,7 +782,12 @@ class SceneEngine:
                 await self._hw.yamaha.set_power(zone, False)
             elif action == "play_spotify_liked":
                 zones = ["main", "zone2"] if zone == "both" else [zone]
+                main_before: dict[str, Any] | None = None
                 if zones == ["zone2"]:
+                    try:
+                        main_before = await self._hw.yamaha._yxc_get("main/getStatus")
+                    except Exception:
+                        main_before = None
                     try:
                         await self._hw.yamaha._yxc_get("system/setPartyMode?enable=false")
                     except Exception:
@@ -800,6 +805,19 @@ class SceneEngine:
                     device_id=(dev["id"] if dev else None),
                     shuffle=True,
                 )
+                if zones == ["zone2"] and isinstance(main_before, dict):
+                    await asyncio.sleep(1.0)
+                    prev_power = str(main_before.get("power") or "").lower()
+                    prev_input = str(main_before.get("input") or "")
+                    try:
+                        if prev_power == "on":
+                            if prev_input and prev_input != "spotify":
+                                await self._hw.yamaha.set_input("main", prev_input)
+                        else:
+                            await self._hw.yamaha.set_power("main", False)
+                        await self._hw.yamaha.set_input("zone2", "spotify")
+                    except Exception as restore_exc:
+                        logger.warning("Failed to restore Main Zone after Zone 2 Spotify start: %r", restore_exc)
                 await self._hw.yamaha.refresh()
         except Exception as exc:
             errors["yamaha"] = str(exc)

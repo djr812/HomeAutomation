@@ -141,12 +141,17 @@ function isYamahaOnSpotify(slice) {
 function render(slice) {
   lastState = slice;
   updateSummaryBadge(slice);
-  if (isYamahaOnSpotify(slice) && (Date.now() - lastSpotifyFetchAt > 3000)) {
-    window.setTimeout(fetchSpotifyStatus, 1200);
-  }
-
   const body = document.getElementById("yamaha-body");
   if (!body) return;
+
+  if (
+    !document.hidden &&
+    body.offsetParent !== null &&
+    isYamahaOnSpotify(slice) &&
+    (Date.now() - lastSpotifyFetchAt > 15000)
+  ) {
+    window.setTimeout(fetchSpotifyStatus, 1200);
+  }
 
   if (!slice || !slice.online) {
     body.innerHTML = `<div class="ha-pill ha-pill-offline">Yamaha RX-V6A offline${slice?.last_error ? `: ${escapeHtml(slice.last_error)}` : ""}</div>`;
@@ -321,18 +326,19 @@ export function mountYamaha(dashboard) {
         window.openSpotifyJukebox?.();
       } else if (action === "spotify-ctl") {
         const cmd = btn.getAttribute("data-sp-cmd");
-        await sendYamaha("/api/spotify/playback", { action: cmd });
+        await sendYamaha("/api/spotify/playback", { action: cmd, zone: selectedSpotifyZone });
         window.setTimeout(fetchSpotifyStatus, 800);
       }
     });
   }
 
   window.setInterval(() => {
+    if (document.hidden) return;
     const el = document.getElementById("yamaha-body");
     if (el && el.offsetParent !== null && isYamahaOnSpotify(lastState)) {
       fetchSpotifyStatus();
     }
-  }, 5000);
+  }, 15000);
 
   fetchSpotifyStatus();
   if (lastState) render(lastState);

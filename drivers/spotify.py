@@ -249,8 +249,13 @@ class SpotifyDriver:
         now = time.monotonic()
         cached = getattr(self, "_playback_cache", None)
         cache_ts = getattr(self, "_playback_cache_ts", 0.0)
-        if cached is not None and ((now - cache_ts) < 30.0 or now < getattr(self, "_rate_limit_until", 0.0)):
-            return cached
+        if cached is not None:
+            ttl = 30.0
+            if cached.get("is_playing") and cached.get("duration_ms"):
+                rem_s = max(0.0, (float(cached["duration_ms"]) - float(cached.get("progress_ms") or 0)) / 1000.0)
+                ttl = min(30.0, max(2.0, rem_s + 1.5))
+            if (now - cache_ts) < ttl or now < getattr(self, "_rate_limit_until", 0.0):
+                return cached
         data = await self._api_request("GET", "/me/player")
         if not data:
             result: dict[str, Any] = {"linked": True, "is_playing": False, "device": None, "track": None}

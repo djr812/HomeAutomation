@@ -142,6 +142,41 @@ function renderSearchResults() {
   `).join("");
 }
 
+let spSyncedAt = 0;
+let spLastProgKey = "";
+let spEndFetchUri = "";
+
+function getLiveProgressMs(pb) {
+  const base = Number(pb?.progress_ms || 0);
+  const dur = Number(pb?.duration_ms || 0);
+  if (!pb?.is_playing || !spSyncedAt) return base;
+  const elapsed = Math.max(0, Date.now() - spSyncedAt);
+  const live = base + elapsed;
+  return dur > 0 ? Math.min(dur, live) : live;
+}
+
+function tickSpotifyProgress() {
+  if (document.hidden) return;
+  const modal = document.getElementById("modal-spotify");
+  if (!modal || modal.hidden) return;
+  const pb = spData?.playback;
+  if (!pb?.is_playing) return;
+  const dur = Number(pb.duration_ms || 0);
+  const live = getLiveProgressMs(pb);
+  const pct = dur > 0 ? Math.min(100, Math.max(0, (live / dur) * 100)) : 0;
+  const timeEl = document.getElementById("sp-prog-time");
+  const barEl = document.getElementById("sp-prog-bar");
+  if (timeEl) timeEl.textContent = fmtMs(live);
+  if (barEl) barEl.style.width = `${pct.toFixed(1)}%`;
+  if (dur > 0 && live >= dur) {
+    const uri = pb.track?.uri || "";
+    if (uri && spEndFetchUri !== uri) {
+      spEndFetchUri = uri;
+      window.setTimeout(() => fetchSpotifyJukebox(), 1800);
+    }
+  }
+}
+
 function renderNowPlaying() {
   const npBox = document.getElementById("sp-now-playing");
   if (!npBox) return;
@@ -160,7 +195,7 @@ function renderNowPlaying() {
   const track = pb.track || null;
   const playing = Boolean(pb.is_playing);
   const shuffle = Boolean(pb.shuffle_state);
-  const prog = Number(pb.progress_ms || 0);
+  const prog = getLiveProgressMs(pb);
   const dur = Number(pb.duration_ms || 0);
   const pct = dur > 0 ? Math.min(100, Math.max(0, (prog / dur) * 100)) : 0;
   const devName = pb.device?.name || "Media Room";
@@ -180,9 +215,9 @@ function renderNowPlaying() {
         </div>
 
         <div style="display:flex; align-items:center; gap:8px;">
-          <span style="font-size:0.75rem; opacity:0.75; font-variant-numeric:tabular-nums;">${fmtMs(prog)}</span>
+          <span id="sp-prog-time" style="font-size:0.75rem; opacity:0.75; font-variant-numeric:tabular-nums;">${fmtMs(prog)}</span>
           <div style="flex:1; height:6px; border-radius:999px; background:rgba(255,255,255,0.12); overflow:hidden;">
-            <div style="width:${pct.toFixed(1)}%; height:100%; background:var(--accent, #1db954); transition:width 0.4s ease;"></div>
+            <div id="sp-prog-bar" style="width:${pct.toFixed(1)}%; height:100%; background:var(--accent, #1db954); transition:width 0.4s ease;"></div>
           </div>
           <span style="font-size:0.75rem; opacity:0.75; font-variant-numeric:tabular-nums;">${fmtMs(dur)}</span>
         </div>
@@ -238,6 +273,12 @@ export async function fetchSpotifyJukebox() {
     const res = await apiGet("/api/spotify/status");
     if (res?.ok) {
       spData = res;
+      const pb = res.playback || {};
+      const key = `${pb.track?.uri || ""}|${pb.progress_ms || 0}|${Boolean(pb.is_playing)}`;
+      if (key !== spLastProgKey) {
+        spLastProgKey = key;
+        spSyncedAt = Date.now();
+      }
       updateSummaryBadges();
       renderNowPlaying();
       renderUpNext();
@@ -461,6 +502,10 @@ export function mountSpotify() {
     if (sceneBtn) {
       window.setTimeout(() => openSpotifyJukebox(), 700);
     }
+    const partyBtn = e.target.closest('[data-scene="lets_party"], [data-scene-slug="lets_party"]');
+    if (partyBtn) {
+      window.setTimeout(() => fetchSpotifyJukebox(), 6000);
+    }
     if (e.target.closest('[data-modal-open="modal-spotify"]')) {
       fetchSpotifyJukebox();
     }
@@ -477,3 +522,5 @@ export function mountSpotify() {
 
   fetchSpotifyJukebox();
 }
+
+window.setInterval(tickSpotifyProgress, 1000);

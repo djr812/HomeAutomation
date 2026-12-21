@@ -1409,7 +1409,18 @@ def build_api_router(
     async def api_spotify_playback(request: Request):
         body = await request.json()
         action = str(body.get("action") or "").strip().lower()
+        zone = str(body.get("zone") or "").strip().lower()
         try:
+            if action == "play" and zone:
+                await _prep_yamaha_for_spotify(zone)
+                dev = await hw.spotify.find_yamaha_device()
+                dev_id = dev.get("id") if dev else None
+                try:
+                    await hw.spotify.playback_control("play", device_id=dev_id)
+                except Exception:
+                    await hw.spotify.play_liked_songs(shuffle=True)
+                ym = await hw.yamaha.refresh()
+                return {"ok": True, "action": action, "yamaha": ym}
             await hw.spotify.playback_control(action)
             return {"ok": True, "action": action}
         except Exception as exc:
