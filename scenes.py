@@ -174,6 +174,22 @@ DEFAULT_SCENES: tuple[SceneSpec, ...] = (
         bartv_action="kayo",
     ),
     SceneSpec(
+        slug="media_cool_on",
+        label="Media Cool On",
+        description="Start Media Room A/C (Cool 23°C, Auto fan) and set both Media Room fans to Speed 3 (leaves lights and audio untouched).",
+        action="climate",
+        category="everyday",
+        pinned=True,
+    ),
+    SceneSpec(
+        slug="media_cool_off",
+        label="Media Cool Off",
+        description="Turn off Media Room A/C and both Media Room ceiling fans (leaves lights and audio untouched).",
+        action="climate",
+        category="everyday",
+        pinned=True,
+    ),
+    SceneSpec(
         slug="servery_focus",
         label="Servery Focus",
         description="Crisp warm white on Bar 1\u20134 with a relaxed tapered accent on Bar 5\u20137.",
@@ -915,6 +931,65 @@ class SceneEngine:
         seasonal_group: str | None = None
 
         async with self._scene_lock:
+            if spec.action == "climate":
+                cancelled_preset_local = None
+                if spec.slug == "media_cool_on":
+                    if self._hw.aircon.enabled:
+                        ac_err = await self._hw.aircon.apply_state(
+                            power=True, mode="cool", setpoint=23, fan_speed="auto"
+                        )
+                        if ac_err:
+                            errors["aircon"] = ac_err
+                    if getattr(self._hw, "broadlink", None) and self._hw.broadlink.enabled:
+                        for idx, fan in enumerate(("media_fan_left", "media_fan_right")):
+                            if idx > 0:
+                                await asyncio.sleep(0.25)
+                            try:
+                                res = await asyncio.to_thread(self._hw.broadlink.send_command, fan, "speed_3")
+                                if not res.get("ok"):
+                                    errors[fan] = res.get("error", "send failed")
+                            except Exception as exc:
+                                errors[fan] = str(exc)
+                elif spec.slug == "media_cool_off":
+                    cancel_res = await self.cancel_ac_preset(reason="media_cool_off")
+                    if cancel_res["cancelled"]:
+                        cancelled_preset_local = cancel_res["preset"]
+                    if self._hw.aircon.enabled:
+                        ac_err = await self._hw.aircon.apply_state(power=False)
+                        if ac_err:
+                            errors["aircon"] = ac_err
+                    if getattr(self._hw, "broadlink", None) and self._hw.broadlink.enabled:
+                        for idx, fan in enumerate(("media_fan_left", "media_fan_right")):
+                            if idx > 0:
+                                await asyncio.sleep(0.25)
+                            try:
+                                res = await asyncio.to_thread(self._hw.broadlink.send_command, fan, "off")
+                                if not res.get("ok"):
+                                    errors[fan] = res.get("error", "send failed")
+                            except Exception as exc:
+                                errors[fan] = str(exc)
+
+                with self._state_lock:
+                    self._active_scene = spec.slug
+                    self._last_scene_at = utc_now_iso()
+                    self._last_scene_source = source
+                    self._last_scene_errors = dict(errors)
+
+                state = self.get_state()
+                self._hw.hub.publish("scenes", state)
+                return {
+                    "ok": not errors,
+                    "scene": spec.slug,
+                    "label": spec.label,
+                    "kind": spec.kind,
+                    "darts_mode": bool(self._chaser.get_state().get("darts_mode", False)),
+                    "cancelled_sweep": False,
+                    "cancelled_effect": False,
+                    "cancelled_preset": cancelled_preset_local,
+                    "skipped_locked": [],
+                    "errors": errors,
+                }
+
             if spec.action == "audio":
                 await self._run_yamaha_scene_action(spec, errors)
                 await self._run_bartv_scene_action(spec, errors)
