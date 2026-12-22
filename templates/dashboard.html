@@ -84,9 +84,18 @@
         <span id="tile-aircon-status" class="ha-pill ha-pill-muted">Loading…</span>
       </div>
     </button>
+    <button type="button" class="card launcher-tile" data-modal-open="modal-fans">
+      <div class="launcher-tile-head">
+        <span class="launcher-tile-title">Fans</span>
+        <span class="launcher-tile-chevron" aria-hidden="true">›</span>
+      </div>
+      <div class="launcher-tile-status">
+        <span id="tile-fans-status" class="ha-pill ha-pill-muted">3 fan groups</span>
+      </div>
+    </button>
     <button type="button" class="card launcher-tile" data-modal-open="modal-broadlink">
       <div class="launcher-tile-head">
-        <span class="launcher-tile-title">Remotes &amp; Fans</span>
+        <span class="launcher-tile-title">Fosi Bar Amp</span>
         <span class="launcher-tile-chevron" aria-hidden="true">›</span>
       </div>
       <div class="launcher-tile-status">
@@ -342,12 +351,97 @@
   <div class="ha-modal-backdrop" data-modal-close></div>
   <article id="card-broadlink" class="card ha-modal-panel ha-modal-panel-wide">
     <div class="dash-card-head ha-modal-head">
-      <h3 id="heading-broadlink">Remotes &amp; Fans</h3>
+      <h3 id="heading-broadlink">Fosi Audio Bar Amp</h3>
       <div class="dash-card-actions">
         <button type="button" class="ha-btn ha-btn-ghost ha-modal-close-btn" data-modal-close aria-label="Close">✕</button>
       </div>
     </div>
     <div id="broadlink-body" class="dash-card-body ha-modal-body"></div>
+  </article>
+</div>
+
+<!-- Tier 2: Fans Picker Modal -->
+<div id="modal-fans" class="ha-modal" role="dialog" aria-modal="true" aria-labelledby="heading-fans-picker" hidden>
+  <div class="ha-modal-backdrop" data-modal-close></div>
+  <article class="card ha-modal-panel ha-modal-panel-picker">
+    <div class="dash-card-head ha-modal-head">
+      <div class="dash-card-title">
+        <h2 id="heading-fans-picker">Fans</h2>
+      </div>
+      <div class="dash-card-meta">
+        <button type="button" class="ha-btn ha-btn-ghost ha-modal-close-btn" data-modal-close aria-label="Close">✕</button>
+      </div>
+    </div>
+    <div class="dash-card-body ha-modal-body">
+      <div class="picker-grid">
+        <button type="button" class="ha-btn picker-tile" data-modal-switch="modal-fan-bar-overhead">
+          <span class="picker-tile-icon" aria-hidden="true">🌀</span>
+          <span class="picker-tile-name">Bar Overhead Fans</span>
+          <span class="picker-tile-sub">Left, Right &amp; Both · Speeds 1–5</span>
+        </button>
+        <button type="button" class="ha-btn picker-tile" data-modal-switch="modal-fan-bar-pedestal">
+          <span class="picker-tile-icon" aria-hidden="true">💨</span>
+          <span class="picker-tile-name">Bar Pedestal Fans</span>
+          <span class="picker-tile-sub">Power Toggle</span>
+        </button>
+        <button type="button" class="ha-btn picker-tile" data-modal-switch="modal-fan-media">
+          <span class="picker-tile-icon" aria-hidden="true">🌀</span>
+          <span class="picker-tile-name">Media Room Fans</span>
+          <span class="picker-tile-sub">Left, Right &amp; Both · Speeds 1–5</span>
+        </button>
+      </div>
+    </div>
+  </article>
+</div>
+
+<!-- Tier 3: Bar Overhead Fans -->
+<div id="modal-fan-bar-overhead" class="ha-modal" role="dialog" aria-modal="true" aria-labelledby="heading-fan-bar-overhead" hidden>
+  <div class="ha-modal-backdrop" data-modal-close></div>
+  <article class="card ha-modal-panel ha-modal-panel-wide">
+    <div class="dash-card-head ha-modal-head">
+      <div class="dash-card-title ha-modal-title-with-back">
+        <button type="button" class="ha-btn ha-btn-ghost ha-modal-back-btn" data-modal-switch="modal-fans">← Fans</button>
+        <h2 id="heading-fan-bar-overhead">Bar Overhead Fans</h2>
+      </div>
+      <div class="dash-card-meta">
+        <button type="button" class="ha-btn ha-btn-ghost ha-modal-close-btn" data-modal-close aria-label="Close">✕</button>
+      </div>
+    </div>
+    <div id="fan-bar-overhead-body" class="dash-card-body ha-modal-body"></div>
+  </article>
+</div>
+
+<!-- Tier 3: Bar Pedestal Fans -->
+<div id="modal-fan-bar-pedestal" class="ha-modal" role="dialog" aria-modal="true" aria-labelledby="heading-fan-bar-pedestal" hidden>
+  <div class="ha-modal-backdrop" data-modal-close></div>
+  <article class="card ha-modal-panel">
+    <div class="dash-card-head ha-modal-head">
+      <div class="dash-card-title ha-modal-title-with-back">
+        <button type="button" class="ha-btn ha-btn-ghost ha-modal-back-btn" data-modal-switch="modal-fans">← Fans</button>
+        <h2 id="heading-fan-bar-pedestal">Bar Pedestal Fans</h2>
+      </div>
+      <div class="dash-card-meta">
+        <button type="button" class="ha-btn ha-btn-ghost ha-modal-close-btn" data-modal-close aria-label="Close">✕</button>
+      </div>
+    </div>
+    <div id="fan-bar-pedestal-body" class="dash-card-body ha-modal-body"></div>
+  </article>
+</div>
+
+<!-- Tier 3: Media Room Fans -->
+<div id="modal-fan-media" class="ha-modal" role="dialog" aria-modal="true" aria-labelledby="heading-fan-media" hidden>
+  <div class="ha-modal-backdrop" data-modal-close></div>
+  <article class="card ha-modal-panel ha-modal-panel-wide">
+    <div class="dash-card-head ha-modal-head">
+      <div class="dash-card-title ha-modal-title-with-back">
+        <button type="button" class="ha-btn ha-btn-ghost ha-modal-back-btn" data-modal-switch="modal-fans">← Fans</button>
+        <h2 id="heading-fan-media">Media Room Fans</h2>
+      </div>
+      <div class="dash-card-meta">
+        <button type="button" class="ha-btn ha-btn-ghost ha-modal-close-btn" data-modal-close aria-label="Close">✕</button>
+      </div>
+    </div>
+    <div id="fan-media-body" class="dash-card-body ha-modal-body"></div>
   </article>
 </div>
 
@@ -372,6 +466,6 @@
 {% endblock %}
 
 {% block scripts %}
-<script type="module" src="/static/js/app.js?v=41"></script>
-<script type="module" src="/static/js/modals.js?v=2"></script>
+<script type="module" src="/static/js/app.js?v=42"></script>
+<script type="module" src="/static/js/modals.js?v=3"></script>
 {% endblock %}

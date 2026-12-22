@@ -1,4 +1,4 @@
-// Zero-scroll launcher modal controller + live tile badge mirroring
+// Zero-scroll launcher modal controller + 3-tier modal switching + live tile badge mirroring
 function syncBadge(srcId, dstId) {
   const src = document.getElementById(srcId);
   const dst = document.getElementById(dstId);
@@ -28,6 +28,14 @@ function closeModal(modal) {
 }
 
 document.addEventListener("click", (e) => {
+  const switcher = e.target.closest("[data-modal-switch]");
+  if (switcher) {
+    const current = switcher.closest(".ha-modal");
+    const targetId = switcher.getAttribute("data-modal-switch");
+    if (current) current.hidden = true;
+    openModal(targetId);
+    return;
+  }
   const opener = e.target.closest("[data-modal-open]");
   if (opener) {
     openModal(opener.getAttribute("data-modal-open"));
