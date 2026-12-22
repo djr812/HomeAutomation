@@ -18,6 +18,19 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function fanButtonsHtml(devAttr, labelPrefix, primary = false) {
+  const mainCls = primary ? "ha-btn" : "ha-btn ha-btn-ghost";
+  return `
+    <button type="button" class="${mainCls}" data-bl-dev="${devAttr}" data-bl-cmd="on" data-bl-label="${labelPrefix} On">On</button>
+    <button type="button" class="${mainCls}" data-bl-dev="${devAttr}" data-bl-cmd="off" data-bl-label="${labelPrefix} Off">Off</button>
+    <button type="button" class="ha-btn ha-btn-ghost" data-bl-dev="${devAttr}" data-bl-cmd="speed_1" data-bl-label="${labelPrefix} 1">1</button>
+    <button type="button" class="ha-btn ha-btn-ghost" data-bl-dev="${devAttr}" data-bl-cmd="speed_2" data-bl-label="${labelPrefix} 2">2</button>
+    <button type="button" class="ha-btn ha-btn-ghost" data-bl-dev="${devAttr}" data-bl-cmd="speed_3" data-bl-label="${labelPrefix} 3">3</button>
+    <button type="button" class="ha-btn ha-btn-ghost" data-bl-dev="${devAttr}" data-bl-cmd="speed_4" data-bl-label="${labelPrefix} 4">4</button>
+    <button type="button" class="ha-btn ha-btn-ghost" data-bl-dev="${devAttr}" data-bl-cmd="speed_5" data-bl-label="${labelPrefix} 5">5</button>
+  `;
+}
+
 export function mountBroadlink() {
   const body = document.getElementById("broadlink-body");
   const tilePill = document.getElementById("tile-broadlink-status");
@@ -42,30 +55,24 @@ export function mountBroadlink() {
     <section class="bl-group" style="margin-bottom:18px; padding-bottom:14px; border-bottom:1px solid rgba(255,255,255,0.1);">
       <h4 style="margin:0 0 10px 0; font-size:0.95rem;">🌀 Bar Overhead Fans <span style="opacity:0.6; font-weight:normal;">(RF · Ventair DC)</span></h4>
 
-      <div style="margin-bottom:10px;">
+      <div style="margin-bottom:12px;">
         <div style="font-size:0.8rem; opacity:0.75; margin-bottom:6px;">Both Bar Fans</div>
-        <div style="display:flex; flex-wrap:wrap; gap:8px;">
-          <button type="button" class="ha-btn" data-bl-dev="bar_fan_left,bar_fan_right" data-bl-cmd="power" data-bl-label="Both Bar Fans Power">⏻ Power Both</button>
-          <button type="button" class="ha-btn" data-bl-dev="bar_fan_left,bar_fan_right" data-bl-cmd="speed_down" data-bl-label="Both Bar Fans Speed −">− Speed</button>
-          <button type="button" class="ha-btn" data-bl-dev="bar_fan_left,bar_fan_right" data-bl-cmd="speed_up" data-bl-label="Both Bar Fans Speed +">+ Speed</button>
+        <div style="display:flex; flex-wrap:wrap; gap:6px;">
+          ${fanButtonsHtml("bar_fan_left,bar_fan_right", "Both Bar Fans", true)}
         </div>
       </div>
 
-      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:12px;">
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); gap:12px;">
         <div>
           <div style="font-size:0.8rem; opacity:0.75; margin-bottom:6px;">Left Fan</div>
           <div style="display:flex; flex-wrap:wrap; gap:6px;">
-            <button type="button" class="ha-btn ha-btn-ghost" data-bl-dev="bar_fan_left" data-bl-cmd="power" data-bl-label="Bar Left Power">⏻ Power</button>
-            <button type="button" class="ha-btn ha-btn-ghost" data-bl-dev="bar_fan_left" data-bl-cmd="speed_down" data-bl-label="Bar Left Speed −">−</button>
-            <button type="button" class="ha-btn ha-btn-ghost" data-bl-dev="bar_fan_left" data-bl-cmd="speed_up" data-bl-label="Bar Left Speed +">+</button>
+            ${fanButtonsHtml("bar_fan_left", "Bar Left")}
           </div>
         </div>
         <div>
           <div style="font-size:0.8rem; opacity:0.75; margin-bottom:6px;">Right Fan</div>
           <div style="display:flex; flex-wrap:wrap; gap:6px;">
-            <button type="button" class="ha-btn ha-btn-ghost" data-bl-dev="bar_fan_right" data-bl-cmd="power" data-bl-label="Bar Right Power">⏻ Power</button>
-            <button type="button" class="ha-btn ha-btn-ghost" data-bl-dev="bar_fan_right" data-bl-cmd="speed_down" data-bl-label="Bar Right Speed −">−</button>
-            <button type="button" class="ha-btn ha-btn-ghost" data-bl-dev="bar_fan_right" data-bl-cmd="speed_up" data-bl-label="Bar Right Speed +">+</button>
+            ${fanButtonsHtml("bar_fan_right", "Bar Right")}
           </div>
         </div>
       </div>
@@ -78,13 +85,7 @@ export function mountBroadlink() {
       <div style="margin-bottom:12px;">
         <div style="font-size:0.8rem; opacity:0.75; margin-bottom:6px;">Both Media Fans</div>
         <div style="display:flex; flex-wrap:wrap; gap:6px;">
-          <button type="button" class="ha-btn" data-bl-dev="media_fan_left,media_fan_right" data-bl-cmd="on" data-bl-label="Both Media Fans On">On</button>
-          <button type="button" class="ha-btn" data-bl-dev="media_fan_left,media_fan_right" data-bl-cmd="off" data-bl-label="Both Media Fans Off">Off</button>
-          <button type="button" class="ha-btn ha-btn-ghost" data-bl-dev="media_fan_left,media_fan_right" data-bl-cmd="speed_1" data-bl-label="Both Media Fans 1">1</button>
-          <button type="button" class="ha-btn ha-btn-ghost" data-bl-dev="media_fan_left,media_fan_right" data-bl-cmd="speed_2" data-bl-label="Both Media Fans 2">2</button>
-          <button type="button" class="ha-btn ha-btn-ghost" data-bl-dev="media_fan_left,media_fan_right" data-bl-cmd="speed_3" data-bl-label="Both Media Fans 3">3</button>
-          <button type="button" class="ha-btn ha-btn-ghost" data-bl-dev="media_fan_left,media_fan_right" data-bl-cmd="speed_4" data-bl-label="Both Media Fans 4">4</button>
-          <button type="button" class="ha-btn ha-btn-ghost" data-bl-dev="media_fan_left,media_fan_right" data-bl-cmd="speed_5" data-bl-label="Both Media Fans 5">5</button>
+          ${fanButtonsHtml("media_fan_left,media_fan_right", "Both Media Fans", true)}
         </div>
       </div>
 
@@ -92,25 +93,13 @@ export function mountBroadlink() {
         <div>
           <div style="font-size:0.8rem; opacity:0.75; margin-bottom:6px;">Left Fan</div>
           <div style="display:flex; flex-wrap:wrap; gap:6px;">
-            <button type="button" class="ha-btn ha-btn-ghost" data-bl-dev="media_fan_left" data-bl-cmd="on" data-bl-label="Media Left On">On</button>
-            <button type="button" class="ha-btn ha-btn-ghost" data-bl-dev="media_fan_left" data-bl-cmd="off" data-bl-label="Media Left Off">Off</button>
-            <button type="button" class="ha-btn ha-btn-ghost" data-bl-dev="media_fan_left" data-bl-cmd="speed_1" data-bl-label="Media Left 1">1</button>
-            <button type="button" class="ha-btn ha-btn-ghost" data-bl-dev="media_fan_left" data-bl-cmd="speed_2" data-bl-label="Media Left 2">2</button>
-            <button type="button" class="ha-btn ha-btn-ghost" data-bl-dev="media_fan_left" data-bl-cmd="speed_3" data-bl-label="Media Left 3">3</button>
-            <button type="button" class="ha-btn ha-btn-ghost" data-bl-dev="media_fan_left" data-bl-cmd="speed_4" data-bl-label="Media Left 4">4</button>
-            <button type="button" class="ha-btn ha-btn-ghost" data-bl-dev="media_fan_left" data-bl-cmd="speed_5" data-bl-label="Media Left 5">5</button>
+            ${fanButtonsHtml("media_fan_left", "Media Left")}
           </div>
         </div>
         <div>
           <div style="font-size:0.8rem; opacity:0.75; margin-bottom:6px;">Right Fan</div>
           <div style="display:flex; flex-wrap:wrap; gap:6px;">
-            <button type="button" class="ha-btn ha-btn-ghost" data-bl-dev="media_fan_right" data-bl-cmd="on" data-bl-label="Media Right On">On</button>
-            <button type="button" class="ha-btn ha-btn-ghost" data-bl-dev="media_fan_right" data-bl-cmd="off" data-bl-label="Media Right Off">Off</button>
-            <button type="button" class="ha-btn ha-btn-ghost" data-bl-dev="media_fan_right" data-bl-cmd="speed_1" data-bl-label="Media Right 1">1</button>
-            <button type="button" class="ha-btn ha-btn-ghost" data-bl-dev="media_fan_right" data-bl-cmd="speed_2" data-bl-label="Media Right 2">2</button>
-            <button type="button" class="ha-btn ha-btn-ghost" data-bl-dev="media_fan_right" data-bl-cmd="speed_3" data-bl-label="Media Right 3">3</button>
-            <button type="button" class="ha-btn ha-btn-ghost" data-bl-dev="media_fan_right" data-bl-cmd="speed_4" data-bl-label="Media Right 4">4</button>
-            <button type="button" class="ha-btn ha-btn-ghost" data-bl-dev="media_fan_right" data-bl-cmd="speed_5" data-bl-label="Media Right 5">5</button>
+            ${fanButtonsHtml("media_fan_right", "Media Right")}
           </div>
         </div>
       </div>
