@@ -20,13 +20,23 @@ class BarTVDriver:
         ip: str = "10.1.1.169",
         certfile: str | Path | None = None,
         keyfile: str | Path | None = None,
+        broadlink: Any = None,
     ) -> None:
         self.ip = ip
         self.certfile = str(certfile or (BASE_DIR / "bartv_cert.pem"))
         self.keyfile = str(keyfile or (BASE_DIR / "bartv_key.pem"))
+        self._broadlink = broadlink
         self._remote: AndroidTVRemote | None = None
         self._lock = asyncio.Lock()
         self._last_error: str | None = None
+
+    async def _send_ir_fallback(self, command: str) -> dict[str, Any]:
+        if not self._broadlink or not getattr(self._broadlink, "enabled", False):
+            raise RuntimeError("Broadlink IR fallback unavailable")
+        res = await asyncio.to_thread(self._broadlink.send_command, "kogan_tv", command)
+        if not res.get("ok"):
+            raise RuntimeError(res.get("error", f"Broadlink IR '{command}' failed"))
+        return res
 
     def _certs_exist(self) -> bool:
         return Path(self.certfile).is_file() and Path(self.keyfile).is_file()
@@ -39,7 +49,11 @@ class BarTVDriver:
                 pass
             self._remote = None
 
-    async def _ensure_connected(self, force_new: bool = False) -> AndroidTVRemote:
+    async def _ensure_connected(
+        self,
+        force_new: bool = False,
+        timeout: float = 10.0,
+    ) -> AndroidTVRemote:
         if not self._certs_exist():
             raise RuntimeError("Bar TV pairing certs missing (bartv_cert.pem / bartv_key.pem).")
         if force_new:
@@ -54,7 +68,7 @@ class BarTVDriver:
                 keyfile=self.keyfile,
                 host=self.ip,
             )
-            await asyncio.wait_for(remote.async_connect(), timeout=10.0)
+            await asyncio.wait_for(remote.async_connect(), timeout=timeout)
             await asyncio.sleep(0.5)
             self._remote = remote
         return self._remote
@@ -74,7 +88,7 @@ class BarTVDriver:
     async def get_status(self) -> dict[str, Any]:
         async with self._lock:
             try:
-                r = await self._ensure_connected()
+                r = await self._ensure_connected(timeout=2.0)
                 self._last_error = None
                 return self._state_dict(r)
             except Exception as exc:
@@ -91,29 +105,46 @@ class BarTVDriver:
 
     async def set_power(self, on: bool) -> dict[str, Any]:
         async with self._lock:
+            has_ir = bool(self._broadlink and getattr(self._broadlink, "enabled", False))
+            attempts = 1 if has_ir else 2
             last_exc: Exception | None = None
-            for attempt in range(2):
+            for attempt in range(attempts):
                 try:
-                    r = await self._ensure_connected(force_new=(attempt > 0))
+                    r = await asyncio.wait_for(
+                        self._ensure_connected(force_new=(attempt > 0)),
+                        timeout=2.5 if has_ir else 10.0,
+                    )
                     if bool(r.is_on) != bool(on):
                         r.send_key_command("POWER")
-                        await asyncio.sleep(3.0 if on else 1.5)
+                        await asyncio.sleep(1.5 if on else 0.8)
                     self._last_error = None
                     return self._state_dict(r)
                 except Exception as exc:
                     last_exc = exc
                     logger.warning("BarTV set_power(%s) attempt %d failed: %r", on, attempt + 1, exc)
                     self._drop_remote()
-                    await asyncio.sleep(0.6)
+                    if attempt + 1 < attempts:
+                        await asyncio.sleep(0.6)
+            if has_ir:
+                logger.warning("BarTV set_power(%s) falling back to Broadlink IR", on)
+                await self._send_ir_fallback("power")
+                await asyncio.sleep(0.5)
+                self._last_error = None
+                return {"ip": self.ip, "online": True, "is_on": bool(on), "via": "broadlink_ir"}
             assert last_exc is not None
             raise last_exc
 
     async def mute(self) -> dict[str, Any]:
         async with self._lock:
+            has_ir = bool(self._broadlink and getattr(self._broadlink, "enabled", False))
+            attempts = 1 if has_ir else 2
             last_exc: Exception | None = None
-            for attempt in range(2):
+            for attempt in range(attempts):
                 try:
-                    r = await self._ensure_connected(force_new=(attempt > 0))
+                    r = await asyncio.wait_for(
+                        self._ensure_connected(force_new=(attempt > 0)),
+                        timeout=2.5 if has_ir else 10.0,
+                    )
                     r.send_key_command("VOLUME_MUTE")
                     await asyncio.sleep(0.3)
                     self._last_error = None
@@ -122,6 +153,20 @@ class BarTVDriver:
                     last_exc = exc
                     logger.warning("BarTV mute attempt %d failed: %r", attempt + 1, exc)
                     self._drop_remote()
-                    await asyncio.sleep(0.6)
+                    if attempt + 1 < attempts:
+                        await asyncio.sleep(0.6)
+            if has_ir:
+                logger.warning("BarTV mute falling back to Broadlink IR")
+                await self._send_ir_fallback("mute")
+                await asyncio.sleep(0.3)
+                self._last_error = None
+                return {"ip": self.ip, "online": True, "via": "broadlink_ir"}
             assert last_exc is not None
             raise last_exc
+
+    async def source(self) -> dict[str, Any]:
+        async with self._lock:
+            await self._send_ir_fallback("source")
+            await asyncio.sleep(0.3)
+            self._last_error = None
+            return {"ip": self.ip, "online": True, "via": "broadlink_ir"}
