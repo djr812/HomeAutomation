@@ -774,6 +774,11 @@ class SceneEngine:
         try:
             if action == "play_subwave":
                 await self._hw.yamaha.play_subwave(zone=zone)
+                if zone.strip().lower() in ("zone2", "both") and getattr(self._hw, "broadlink", None) and self._hw.broadlink.enabled:
+                    try:
+                        await asyncio.to_thread(self._hw.broadlink.ensure_power, "fosi_amp", True)
+                    except Exception as exc:
+                        errors["fosi_amp"] = str(exc)
             elif action == "stop_subwave":
                 try:
                     await self._hw.yamaha.stop_subwave()
@@ -795,6 +800,11 @@ class SceneEngine:
                 for zkey in zones:
                     await self._hw.yamaha.set_power(zkey, True)
                     await self._hw.yamaha.set_input(zkey, "spotify")
+                if "zone2" in zones and getattr(self._hw, "broadlink", None) and self._hw.broadlink.enabled:
+                    try:
+                        await asyncio.to_thread(self._hw.broadlink.ensure_power, "fosi_amp", True)
+                    except Exception as exc:
+                        errors["fosi_amp"] = str(exc)
                 dev = None
                 for _ in range(3):
                     await asyncio.sleep(2.5)

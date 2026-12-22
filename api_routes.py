@@ -1177,6 +1177,13 @@ def build_api_router(
         state = await hw.yamaha.refresh()
         return {"ok": True, "yamaha": state}
 
+    async def _ensure_fosi_on() -> None:
+        if getattr(hw, "broadlink", None) and hw.broadlink.enabled:
+            try:
+                await asyncio.to_thread(hw.broadlink.ensure_power, "fosi_amp", True)
+            except Exception:
+                pass
+
     @router.post("/yamaha/power")
     async def api_yamaha_power(request: Request):
         user, err = _require_write(request)
@@ -1188,6 +1195,8 @@ def build_api_router(
             zone = _opt_str(data, "zone") or "main"
             on = _req_bool(data, "on")
             state = await hw.yamaha.set_power(zone, on)
+            if on and zone.strip().lower() in ("zone2", "both"):
+                await _ensure_fosi_on()
         except ValueError as exc:
             return _err(str(exc), 400)
         except Exception as exc:
@@ -1252,6 +1261,8 @@ def build_api_router(
             if not inp:
                 raise ValueError("'input' is required.")
             state = await hw.yamaha.set_input(zone, inp)
+            if zone.strip().lower() in ("zone2", "both"):
+                await _ensure_fosi_on()
         except ValueError as exc:
             return _err(str(exc), 400)
         except Exception as exc:
@@ -1269,6 +1280,8 @@ def build_api_router(
             data = await _read_json(request, allowed={"enable"})
             enable = _req_bool(data, "enable")
             state = await hw.yamaha.set_party_mode(enable)
+            if enable:
+                await _ensure_fosi_on()
         except ValueError as exc:
             return _err(str(exc), 400)
         except Exception as exc:
@@ -1305,6 +1318,8 @@ def build_api_router(
             data = await _read_json(request, allowed={"zone"}, allow_empty=True)
             zone = _opt_str(data, "zone") or "both"
             state = await hw.yamaha.play_subwave(zone=zone)
+            if zone.strip().lower() in ("zone2", "both"):
+                await _ensure_fosi_on()
         except ValueError as exc:
             return _err(str(exc), 400)
         except Exception as exc:
