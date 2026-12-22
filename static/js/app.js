@@ -9,7 +9,7 @@ import {
   setButtonBusy,
   showToast,
 } from "./api.js?v=1";
-import { mountScenesAndLightning } from "./scenes_lightning.js?v=2";
+import { mountScenesAndLightning } from "./scenes_lightning.js?v=3";
 import { mountBarLights } from "./bar_lights.js?v=1";
 import { mountAircon } from "./aircon.js?v=1";
 import { mountPlugs } from "./plugs.js?v=1";

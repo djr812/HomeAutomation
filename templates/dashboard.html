@@ -17,6 +17,9 @@
 
     <div class="dash-toolbar-actions">
       <span id="last-updated" class="muted small">Waiting for snapshot…</span>
+      <button id="btn-all-off-toolbar" class="ha-btn ha-btn-danger dash-all-off-btn" type="button" aria-label="All Off">
+        <span>All Off</span>
+      </button>
       <button id="btn-refresh-all" class="ha-btn ha-btn-ghost" type="button" aria-label="Refresh all devices">
         <svg class="ha-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
@@ -29,28 +32,18 @@
 
   <section id="startup-errors" class="ha-alert ha-alert-warn" role="alert" hidden></section>
 
-  <section id="card-scenes" class="card dash-card dash-scenes-card" aria-labelledby="heading-scenes">
-    <div class="dash-card-head">
-      <div class="dash-card-title">
-        <h1 id="heading-scenes">Scenes</h1>
-      </div>
-      <div class="dash-card-meta">
-        <span id="scenes-summary-badge" class="ha-pill ha-pill-muted">Loading…</span>
-        <button type="button" class="ha-btn ha-btn-ghost sb-open-btn" data-modal-open="modal-scene-builder">+ Custom</button>
-      </div>
-    </div>
-    <div id="scenes-body" class="dash-card-body">
-      <div class="dash-skel-row" aria-hidden="true">
-        <span class="ha-skel ha-skel-pill"></span>
-        <span class="ha-skel ha-skel-pill"></span>
-        <span class="ha-skel ha-skel-pill"></span>
-        <span class="ha-skel ha-skel-pill"></span>
-      </div>
-      <p class="muted small dash-loading-note">Loading scenes…</p>
-    </div>
-  </section>
+
 
   <section class="launcher-grid" aria-label="Device controls">
+    <button type="button" class="card launcher-tile launcher-tile-scenes" data-modal-open="modal-scenes">
+      <div class="launcher-tile-head">
+        <span class="launcher-tile-title">Scenes</span>
+        <span class="launcher-tile-chevron" aria-hidden="true">›</span>
+      </div>
+      <div class="launcher-tile-status">
+        <span id="tile-scenes-status" class="ha-pill ha-pill-muted">Loading…</span>
+      </div>
+    </button>
     <button type="button" class="card launcher-tile" data-modal-open="modal-bar-lights">
       <div class="launcher-tile-head">
         <span class="launcher-tile-title">Bar Downlights</span>
@@ -155,6 +148,24 @@
 </div>
 
 <!-- Device Control Modals -->
+<div id="modal-scenes" class="ha-modal" role="dialog" aria-modal="true" aria-labelledby="heading-scenes" hidden>
+  <div class="ha-modal-backdrop" data-modal-close></div>
+  <article id="card-scenes" class="card ha-modal-panel ha-modal-panel-scenes">
+    <div class="dash-card-head ha-modal-head">
+      <div class="dash-card-title">
+        <h2 id="heading-scenes">Scenes</h2>
+      </div>
+      <div class="dash-card-meta">
+        <span id="scenes-summary-badge" class="ha-pill ha-pill-muted">Loading…</span>
+        <button type="button" class="ha-btn ha-btn-ghost sb-open-btn" data-modal-open="modal-scene-builder">+ Custom</button>
+        <button type="button" class="ha-btn ha-btn-ghost ha-modal-close-btn" data-modal-close aria-label="Close">✕</button>
+      </div>
+    </div>
+    <div id="scenes-body" class="dash-card-body">
+      <p class="muted small dash-loading-note">Loading scenes…</p>
+    </div>
+  </article>
+</div>
 <div id="modal-bar-lights" class="ha-modal" role="dialog" aria-modal="true" aria-labelledby="heading-bar-lights" hidden>
   <div class="ha-modal-backdrop" data-modal-close></div>
   <article id="card-bar-lights" class="card ha-modal-panel">

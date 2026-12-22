@@ -845,6 +845,67 @@ export function mountScenesAndLightning(dashboard) {
     modalBody.scrollTop = prevScroll;
   }
 
+  let toolbarAllOffArmed = false;
+  let toolbarAllOffTimer = null;
+  let toolbarAllOffBound = false;
+
+  function getSceneEmoji(scene) {
+    if (scene?.icon) return scene.icon;
+    const slug = String(scene?.slug || "").toLowerCase();
+    const label = String(scene?.label || "").toLowerCase();
+    if (slug.includes("bar_on") || label.includes("all bar")) return "🍻";
+    if (slug.includes("dart")) return "🎯";
+    if (slug.includes("pool")) return "🎱";
+    if (slug.includes("party")) return "🎉";
+    if (slug.includes("spotify") || slug.includes("liked") || slug.includes("music")) return "🎵";
+    if (slug.includes("kayo") || slug.includes("match") || slug.includes("sport")) return "🏉";
+    if (slug.includes("house")) return "🏠";
+    if (slug.includes("servery")) return "🍸";
+    if (slug.includes("warm") || slug.includes("chill")) return "🕯️";
+    if (slug.includes("movie") || slug.includes("dim")) return "🎬";
+    if (slug.includes("late") || slug.includes("night")) return "🌙";
+    if (slug.includes("fire")) return "🔥";
+    if (slug.includes("celebrate")) return "🎆";
+    return "✨";
+  }
+
+  function resetToolbarAllOff(btn) {
+    toolbarAllOffArmed = false;
+    if (toolbarAllOffTimer) {
+      clearTimeout(toolbarAllOffTimer);
+      toolbarAllOffTimer = null;
+    }
+    if (btn) {
+      btn.classList.remove("is-armed");
+      btn.textContent = "All Off";
+    }
+  }
+
+  function bindToolbarAllOff(allOffScene) {
+    const btn = document.getElementById("btn-all-off-toolbar");
+    if (!btn) return;
+    btn.disabled = activeSceneRequest !== null;
+    if (toolbarAllOffBound) return;
+    toolbarAllOffBound = true;
+    btn.addEventListener("click", () => {
+      const target = (latestScenes?.scenes || []).find(
+        (s) => s.slug === "all_off" || s.supports_include_aircon
+      ) || allOffScene;
+      if (!target) return;
+      if (!toolbarAllOffArmed) {
+        toolbarAllOffArmed = true;
+        btn.classList.add("is-armed");
+        btn.textContent = "Tap again to confirm";
+        if (toolbarAllOffTimer) clearTimeout(toolbarAllOffTimer);
+        toolbarAllOffTimer = setTimeout(() => resetToolbarAllOff(btn), 4000);
+        return;
+      }
+      resetToolbarAllOff(btn);
+      includeAircon = false;
+      triggerScene(target, btn);
+    });
+  }
+
   function renderScenes(slice, fullState) {
     if (!scenesContainer || !slice) {
       return;
@@ -855,130 +916,78 @@ export function mountScenesAndLightning(dashboard) {
     }
 
     const list = Array.isArray(slice.scenes) ? slice.scenes : [];
-    if (list.length === 0) {
+    const allOffScene = list.find((s) => s.slug === "all_off" || s.supports_include_aircon) || null;
+    bindToolbarAllOff(allOffScene);
+
+    const effect = slice.effect || {};
+    const loopRunning = effect.mode === "loop" && Boolean(effect.active_effect);
+    const burstRunning = Boolean(effect.burst_active);
+    const dartsActive = Boolean(slice.darts_mode || fullState?.lightning?.darts_mode);
+    const busy = activeSceneRequest !== null;
+
+    // Update main dashboard Scenes launcher tile status pill
+    const tilePill = document.getElementById("tile-scenes-status");
+    if (tilePill) {
+      if (loopRunning) {
+        tilePill.textContent = `${getSceneLabel(slice, effect.active_effect)} · Running`;
+        tilePill.className = "ha-pill ha-pill-accent";
+      } else if (slice.active_scene && slice.active_scene !== "all_off") {
+        tilePill.textContent = getSceneLabel(slice, slice.active_scene);
+        tilePill.className = "ha-pill ha-pill-ok";
+      } else {
+        tilePill.textContent = "Tap to choose";
+        tilePill.className = "ha-pill ha-pill-muted";
+      }
+    }
+
+    const visibleScenes = list.filter((s) => s.slug !== "all_off" && !s.supports_include_aircon);
+    if (visibleScenes.length === 0) {
       scenesContainer.replaceChildren(
         createEl("p", { className: "muted small dash-loading-note", text: "No scenes configured." })
       );
       return;
     }
 
-    const pinnedList = list.filter((scene) => scene.pinned);
-    const displayPinned = pinnedList.length > 0 ? pinnedList : list;
-    const libraryList = list.filter((scene) => !scene.pinned);
-    const celebrateScene = list.find((scene) => scene.kind === "burst");
+    const pinnedList = visibleScenes.filter((s) => s.pinned);
+    const otherList = visibleScenes.filter((s) => !s.pinned);
+    const celebrateScene = list.find((s) => s.kind === "burst");
 
-    const effect = slice.effect || {};
-    const loopRunning = effect.mode === "loop" && Boolean(effect.active_effect);
-    const burstRunning = Boolean(effect.burst_active);
-    const dartsActive = Boolean(slice.darts_mode || fullState?.lightning?.darts_mode);
-    const muteInDarts = fullState?.lightning?.mute_in_darts !== false;
-    const supportsAcOff = list.some((scene) => scene.supports_include_aircon);
-    const busy = activeSceneRequest !== null;
-
-    const grid = createEl("div", { className: "scenes-grid scenes-pinned-grid" });
-    for (const scene of displayPinned) {
-      const isActive = slice.active_scene === scene.slug;
-      const isAllOff = Boolean(scene.supports_include_aircon);
-      const isDarts = Boolean(scene.darts_mode);
-
-      const classes = ["ha-btn", "scene-btn"];
-      if (isActive) {
-        classes.push("is-active");
-      } else if (isAllOff) {
-        classes.push("scene-btn-danger");
-      }
-      if (isAllOff && includeAircon) {
-        classes.push("scene-btn-armed-ac");
-      }
-
-      let badge = null;
-      if (isDarts && dartsActive) {
-        badge = createEl("span", {
-          className: "scene-btn-badge",
-          text: muteInDarts ? "Muted" : "Active",
-        });
-      } else if (isAllOff && includeAircon) {
-        badge = createEl("span", {
-          className: "scene-btn-badge scene-btn-badge-danger",
-          text: "+ A/C",
-        });
-      }
-
-      const descText =
-        isAllOff && includeAircon
-          ? "Bar lights, unlocked plugs & A/C off."
-          : scene.description || "";
-
-      const btn = createEl(
-        "button",
-        {
-          type: "button",
-          className: classes.join(" "),
-          "aria-pressed": isActive ? "true" : "false",
-          disabled: busy,
-          dataset: { scene: scene.slug, sceneAction: scene.slug },
-        },
-        createEl(
-          "span",
-          { className: "scene-btn-top" },
-          createEl("span", { className: "scene-btn-label", text: scene.label || scene.slug }),
-          badge
-        ),
-        descText ? createEl("span", { className: "scene-btn-desc", text: descText }) : null
-      );
-
-      btn.addEventListener("click", () => triggerScene(scene, btn));
-      grid.append(btn);
-    }
-
-    if (libraryList.length > 0) {
-      const activeLibraryScene = libraryList.find((item) => item.slug === slice.active_scene);
-      const isLibActive = Boolean(activeLibraryScene || loopRunning);
-      let libBadge;
-      let libDesc;
-      if (loopRunning) {
-        const eLabel = getSceneLabel(slice, effect.active_effect);
-        const sLabel = effect.speed_label || formatProfileName(effect.speed || "med");
-        libBadge = createEl(
-          "span",
-          { className: "scene-btn-badge scene-badge-live" },
-          buildPulseDot(),
-          createEl("span", { text: `${eLabel} \u00b7 ${sLabel}` })
+    const buildCompactGrid = (items) => {
+      const grid = createEl("div", { className: "scenes-compact-grid" });
+      for (const scene of items) {
+        const isActive = slice.active_scene === scene.slug;
+        const btn = createEl(
+          "button",
+          {
+            type: "button",
+            className: `ha-btn scene-compact-tile${isActive ? " is-active" : ""}`,
+            "aria-pressed": isActive ? "true" : "false",
+            disabled: busy,
+            dataset: { scene: scene.slug, sceneAction: scene.slug },
+          },
+          createEl("span", { className: "scene-compact-icon", "aria-hidden": "true", text: getSceneEmoji(scene) }),
+          createEl("span", { className: "scene-compact-name", text: scene.label || scene.slug })
         );
-        libDesc = "Tap to adjust speed or switch moods.";
-      } else if (activeLibraryScene) {
-        const sub = getActiveSubtitle(slice, activeLibraryScene.slug);
-        libBadge = createEl("span", { className: "scene-btn-badge", text: activeLibraryScene.label });
-        libDesc = sub ? `${sub} \u2014 tap to browse moods.` : "Tap to switch moods or loops.";
-      } else {
-        libBadge = createEl("span", { className: "scene-btn-badge scene-btn-badge-muted", text: `${libraryList.length}` });
-        libDesc = "Moods, Match Night, Fireplace, Party\u2026";
+        btn.addEventListener("click", () => triggerScene(scene, btn));
+        grid.append(btn);
       }
+      return grid;
+    };
 
-      const openBtn = createEl(
-        "button",
-        {
-          type: "button",
-          className: `ha-btn scene-btn scene-library-btn${isLibActive ? " is-active" : ""}`,
-          "aria-haspopup": "dialog",
-          "aria-expanded": modalEl?.open ? "true" : "false",
-          dataset: { scene: "library" },
-        },
-        createEl(
-          "span",
-          { className: "scene-btn-top" },
-          createEl("span", { className: "scene-btn-label", text: "Scenes \u25be" }),
-          libBadge
-        ),
-        createEl("span", { className: "scene-btn-desc", text: libDesc })
-      );
-      openBtn.addEventListener("click", openScenesModal);
-      grid.append(openBtn);
+    const children = [];
+
+    if (pinnedList.length > 0) {
+      children.push(createEl("div", { className: "scenes-modal-section-label", text: "Pinned" }));
+      children.push(buildCompactGrid(pinnedList));
     }
 
-    const children = [grid];
+    if (otherList.length > 0) {
+      if (pinnedList.length > 0) {
+        children.push(createEl("div", { className: "scenes-modal-section-label", text: "More Scenes" }));
+      }
+      children.push(buildCompactGrid(otherList));
+    }
 
-    // Slim contextual strip shown only when a loop/burst runs or a one-tap Celebrate shortcut fits
     if (loopRunning) {
       const eLabel = getSceneLabel(slice, effect.active_effect);
       const stopBtn = createEl("button", {
@@ -997,14 +1006,9 @@ export function mountScenesAndLightning(dashboard) {
             "span",
             { className: "scene-active-label" },
             buildPulseDot(),
-            createEl("span", { text: `${eLabel} running \u00b7 lightning muted` })
+            createEl("span", { text: `${eLabel} running · lightning muted` })
           ),
-          createEl(
-            "div",
-            { className: "scene-active-controls" },
-            buildSpeedChips(slice, true),
-            stopBtn
-          )
+          createEl("div", { className: "scene-active-controls" }, buildSpeedChips(slice, true), stopBtn)
         )
       );
     } else if (burstRunning) {
@@ -1025,7 +1029,7 @@ export function mountScenesAndLightning(dashboard) {
             "span",
             { className: "scene-active-label" },
             buildPulseDot(),
-            createEl("span", { text: `Celebrate: ${vLabel} playing\u2026` })
+            createEl("span", { text: `Celebrate: ${vLabel} playing…` })
           ),
           stopBtn
         )
@@ -1035,8 +1039,8 @@ export function mountScenesAndLightning(dashboard) {
       const isMatch = !dartsActive && slice.active_scene === "match_night";
       const variant = isMatch ? "goal" : "180";
       const labelText = isMatch
-        ? `Celebrate \u00b7 Goal / Try (${findOptionLabel(getOptions(slice).palettes, sel.match_night, "Team")})`
-        : "Celebrate \u00b7 180 Burst";
+        ? `Celebrate · Goal / Try (${findOptionLabel(getOptions(slice).palettes, sel.match_night, "Team")})`
+        : "Celebrate · 180 Burst";
       const quickBtn = createEl("button", {
         type: "button",
         className: "ha-btn scene-quick-celebrate",
@@ -1050,66 +1054,7 @@ export function mountScenesAndLightning(dashboard) {
       children.push(createEl("div", { className: "scene-quick-strip" }, quickBtn));
     }
 
-    const footerItems = [];
-    if (supportsAcOff) {
-      const acCheck = createEl("input", {
-        type: "checkbox",
-        id: "scene-include-aircon",
-        checked: includeAircon,
-      });
-      acCheck.addEventListener("change", () => {
-        includeAircon = acCheck.checked;
-        refreshSceneViews();
-      });
-      footerItems.push(
-        createEl(
-          "label",
-          { className: "ha-check-label scenes-ac-opt", for: "scene-include-aircon" },
-          acCheck,
-          createEl("span", { text: "Also turn off Living/Media Room A/C with All Off" })
-        )
-      );
-    }
-
-    if (slice.last_scene_at) {
-      const parts = [`Last: ${formatBrisbaneTime(slice.last_scene_at)}`];
-      if (slice.last_scene_source) {
-        parts.push(slice.last_scene_source);
-      }
-      footerItems.push(
-        createEl("span", {
-          className: "muted small scenes-meta",
-          text: parts.join(" \u00b7 "),
-          title: slice.last_scene_at,
-        })
-      );
-    }
-
-    if (footerItems.length > 0) {
-      children.push(createEl("div", { className: "scenes-footer" }, footerItems));
-    }
-
-    const errEntries =
-      slice.last_scene_errors && typeof slice.last_scene_errors === "object"
-        ? Object.entries(slice.last_scene_errors)
-        : [];
-    if (errEntries.length > 0) {
-      const msg = errEntries.map(([k, v]) => `${k}: ${formatErrorValue(v)}`).join(" | ");
-      children.push(
-        createEl("div", {
-          className: "ha-alert ha-alert-warn scenes-errors",
-          role: "alert",
-          text: `Last scene warnings \u2014 ${msg}`,
-        })
-      );
-    }
-
     scenesContainer.replaceChildren(...children);
-
-    if (modalEl && modalEl.open) {
-      renderModal(slice);
-    }
-    updateLightningStatusPill();
   }
 
   // ── Lightning Chaser state & in-place DOM wiring ─────────────────────────

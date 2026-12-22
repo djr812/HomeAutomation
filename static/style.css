@@ -2870,3 +2870,68 @@ body.ha-modal-open {
 .sb-range-bri {
   background: linear-gradient(to right, #0f172a 0%, #94a3b8 45%, #ffffff 100%);
 }
+
+
+/* === Phase 8: Toolbar All Off & Compact Scenes Modal === */
+.dash-all-off-btn {
+  font-weight: 700;
+  padding: 0.45rem 1.05rem;
+  letter-spacing: 0.02em;
+  transition: transform 0.12s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+.dash-all-off-btn.is-armed {
+  background: #dc2626;
+  color: #fff;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.45);
+  transform: scale(1.03);
+}
+.ha-modal-panel-scenes {
+  max-width: 720px;
+}
+.scenes-modal-section-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted, #94a3b8);
+  margin: 0.85rem 0 0.45rem;
+}
+.scenes-modal-section-label:first-child {
+  margin-top: 0.15rem;
+}
+.scenes-compact-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(135px, 1fr));
+  gap: 0.6rem;
+}
+.scene-compact-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.8rem 0.55rem;
+  min-height: 78px;
+  text-align: center;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+}
+.scene-compact-tile:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+.scene-compact-tile.is-active {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: rgba(56, 189, 248, 0.7);
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35);
+}
+.scene-compact-icon {
+  font-size: 1.45rem;
+  line-height: 1;
+}
+.scene-compact-name {
+  font-size: 0.88rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
