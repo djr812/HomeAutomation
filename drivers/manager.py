@@ -37,6 +37,7 @@ from drivers.yamaha import YamahaDriver
 from drivers.spotify import SpotifyDriver
 from drivers.firetv import FireTVDriver
 from drivers.bartv import BarTVDriver
+from drivers.broadlink import BroadlinkDriver
 
 logger = logging.getLogger("ha.drivers.manager")
 
@@ -92,6 +93,12 @@ class HardwareManager:
         self.spotify = SpotifyDriver(token_path=Path(__file__).resolve().parent.parent / 'spotify_tokens.json')
         self.firetv = FireTVDriver(ip=str((cfg.get('firetv') or {}).get('ip', '10.1.1.122')))
         self.bartv = BarTVDriver(ip=str((cfg.get('bartv') or {}).get('ip', '10.1.1.169')))
+        bl_cfg = cfg.get('broadlink') or {}
+        self.broadlink = BroadlinkDriver(
+            ip=str(bl_cfg.get('ip', '10.1.1.199')),
+            enabled=bool(bl_cfg.get('enabled', True)),
+            mock=bool(bl_cfg.get('mock', False)),
+        )
 
         self._lifecycle_lock = asyncio.Lock()
         self._started = False

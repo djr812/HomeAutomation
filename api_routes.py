@@ -1605,5 +1605,34 @@ def build_api_router(
         except Exception as exc:
             return JSONResponse({"ok": False, "error": str(exc)}, status_code=500)
 
+
+    # ------------------------------------------------------------------
+    # Broadlink RM4 Pro (IR/RF)
+    # ------------------------------------------------------------------
+    @router.get("/broadlink/status")
+    async def api_broadlink_status():
+        return {"ok": True, "broadlink": hw.broadlink.get_state()}
+
+    @router.post("/broadlink/send")
+    async def api_broadlink_send(request: Request):
+        body = await request.json()
+        device = str(body.get("device", "")).strip()
+        command = str(body.get("command", "")).strip()
+        repeat = int(body.get("repeat", 1))
+        if not device or not command:
+            return JSONResponse({"ok": False, "error": "Missing device or command"}, status_code=400)
+        res = await asyncio.to_thread(hw.broadlink.send_command, device, command, repeat)
+        if res.get("ok"):
+            user = getattr(request.state, "user", None) or {"username": "local"}
+            if isinstance(user, str):
+                user = {"username": user}
+            _audit(user, request, f"broadlink.{device}.{command}", target=device)
+        return res
+
+    @router.post("/broadlink/reload")
+    async def api_broadlink_reload(request: Request):
+        await asyncio.to_thread(hw.broadlink.reload_codes)
+        return {"ok": True, "broadlink": hw.broadlink.get_state()}
+
     return router
 

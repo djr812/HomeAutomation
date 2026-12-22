@@ -91,6 +91,15 @@
         <span id="tile-aircon-status" class="ha-pill ha-pill-muted">Loading…</span>
       </div>
     </button>
+    <button type="button" class="card launcher-tile" data-modal-open="modal-broadlink">
+      <div class="launcher-tile-head">
+        <span class="launcher-tile-title">Remotes &amp; Fans</span>
+        <span class="launcher-tile-chevron" aria-hidden="true">›</span>
+      </div>
+      <div class="launcher-tile-status">
+        <span id="tile-broadlink-status" class="ha-pill ha-pill-muted">Loading…</span>
+      </div>
+    </button>
     <button type="button" class="card launcher-tile" data-modal-open="modal-yamaha">
       <div class="launcher-tile-head">
         <span class="launcher-tile-title">Yamaha RX-V6A</span>
@@ -305,6 +314,19 @@
 </div>
 
 
+<div id="modal-broadlink" class="ha-modal" role="dialog" aria-modal="true" aria-labelledby="heading-broadlink" hidden>
+  <div class="ha-modal-backdrop" data-modal-close></div>
+  <article id="card-broadlink" class="card ha-modal-panel ha-modal-panel-wide">
+    <div class="dash-card-head ha-modal-head">
+      <h3 id="heading-broadlink">Remotes &amp; Fans</h3>
+      <div class="dash-card-actions">
+        <button type="button" class="ha-btn ha-btn-ghost ha-modal-close-btn" data-modal-close aria-label="Close">✕</button>
+      </div>
+    </div>
+    <div id="broadlink-body" class="dash-card-body ha-modal-body"></div>
+  </article>
+</div>
+
 <div id="modal-scene-builder" class="ha-modal" role="dialog" aria-modal="true" aria-labelledby="heading-scene-builder" hidden>
   <div class="ha-modal-backdrop" data-modal-close></div>
   <article id="card-scene-builder" class="card ha-modal-panel">
@@ -326,6 +348,6 @@
 {% endblock %}
 
 {% block scripts %}
-<script type="module" src="/static/js/app.js?v=36"></script>
+<script type="module" src="/static/js/app.js?v=37"></script>
 <script type="module" src="/static/js/modals.js?v=2"></script>
 {% endblock %}
