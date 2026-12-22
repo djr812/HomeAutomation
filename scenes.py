@@ -908,24 +908,6 @@ class SceneEngine:
             if spec.action == "audio":
                 await self._run_yamaha_scene_action(spec, errors)
                 await self._run_bartv_scene_action(spec, errors)
-            if spec.slug == "all_off" and getattr(self._hw, "broadlink", None) and self._hw.broadlink.enabled:
-                try:
-                    await asyncio.to_thread(self._hw.broadlink.ensure_power, "fosi_amp", False)
-                except Exception as exc:
-                    errors["fosi_amp"] = str(exc)
-                return {
-                    "ok": not bool(errors),
-                    "accepted": True,
-                    "scene": spec.slug,
-                    "label": spec.label,
-                    "kind": spec.kind,
-                    "darts_mode": bool(self._chaser.get_state().get("darts_mode", False)),
-                    "cancelled_sweep": False,
-                    "cancelled_effect": False,
-                    "cancelled_preset": None,
-                    "skipped_locked": [],
-                    "errors": errors,
-                }
             if spec.action == "burst":
                 loop_running = self._effects.get_state().get("mode") == "loop"
                 cancelled_sweep = (
@@ -1319,6 +1301,11 @@ class SceneEngine:
 
             await self._run_yamaha_scene_action(spec, errors)
             await self._run_bartv_scene_action(spec, errors)
+            if spec.slug == "all_off" and getattr(self._hw, "broadlink", None) and self._hw.broadlink.enabled:
+                try:
+                    await asyncio.to_thread(self._hw.broadlink.ensure_power, "fosi_amp", False)
+                except Exception as exc:
+                    errors["fosi_amp"] = str(exc)
             self._chaser.set_darts_mode(spec.darts_mode)
             with self._state_lock:
                 self._pre_effect_scene = None
