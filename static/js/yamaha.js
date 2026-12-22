@@ -207,6 +207,18 @@ function render(slice) {
       <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:12px;">
         ${renderZoneCard("main", "Main Zone", slice.zones?.main)}
         ${renderZoneCard("zone2", "Zone 2", slice.zones?.zone2)}
+        <div id="ym-fosi-strip" style="margin-top:12px; padding:10px 12px; border-radius:10px; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.08); display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px;">
+          <div style="display:flex; align-items:center; gap:8px;">
+            <span style="font-size:0.85rem; font-weight:600;">🔊 Fosi Bar Amp</span>
+            <span id="ym-fosi-pill" class="ha-pill ha-pill-muted">…</span>
+          </div>
+          <div style="display:flex; flex-wrap:wrap; gap:6px;">
+            <button type="button" class="ha-btn ha-btn-ghost" data-ym-fosi="power">⏻ Power</button>
+            <button type="button" class="ha-btn ha-btn-ghost" data-ym-fosi="volume_down">Vol −</button>
+            <button type="button" class="ha-btn ha-btn-ghost" data-ym-fosi="volume_up">Vol +</button>
+            <button type="button" class="ha-btn ha-btn-ghost" data-ym-fosi="resync" title="Flip assumed ON/OFF state without sending IR">↻ Resync</button>
+          </div>
+        </div>
       </div>
     </div>
   `;
@@ -343,3 +355,52 @@ export function mountYamaha(dashboard) {
   fetchSpotifyStatus();
   if (lastState) render(lastState);
 }
+
+
+// --- Fosi Audio Bar Amp strip inside Yamaha RX-V6A modal ---
+let _ymFosiPower = null;
+
+async function refreshYmFosiState() {
+  const pill = document.getElementById("ym-fosi-pill");
+  if (!pill) return;
+  try {
+    const res = await fetch("/api/broadlink/status");
+    const data = await res.json();
+    _ymFosiPower = Boolean(data?.broadlink?.assumed_state?.fosi_amp?.power);
+    pill.textContent = _ymFosiPower ? "Assumed: ON" : "Assumed: OFF";
+    pill.className = _ymFosiPower ? "ha-pill" : "ha-pill ha-pill-muted";
+  } catch {
+    pill.textContent = "Offline";
+  }
+}
+
+document.addEventListener("click", async (ev) => {
+  const openBtn = ev.target.closest('[data-modal-open="modal-yamaha"]');
+  if (openBtn) {
+    setTimeout(refreshYmFosiState, 150);
+    return;
+  }
+  const btn = ev.target.closest("button[data-ym-fosi]");
+  if (!btn || btn.disabled) return;
+  const action = btn.dataset.ymFosi;
+  btn.disabled = true;
+  try {
+    if (action === "resync") {
+      const nextPower = !Boolean(_ymFosiPower);
+      await fetch("/api/broadlink/state", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ device: "fosi_amp", power: nextPower }),
+      });
+    } else {
+      await fetch("/api/broadlink/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ device: "fosi_amp", command: action }),
+      });
+    }
+    await refreshYmFosiState();
+  } finally {
+    btn.disabled = false;
+  }
+});

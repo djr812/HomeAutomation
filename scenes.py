@@ -908,6 +908,11 @@ class SceneEngine:
             if spec.action == "audio":
                 await self._run_yamaha_scene_action(spec, errors)
                 await self._run_bartv_scene_action(spec, errors)
+            if spec.slug == "all_off" and getattr(self._hw, "broadlink", None) and self._hw.broadlink.enabled:
+                try:
+                    await asyncio.to_thread(self._hw.broadlink.ensure_power, "fosi_amp", False)
+                except Exception as exc:
+                    errors["fosi_amp"] = str(exc)
                 return {
                     "ok": not bool(errors),
                     "accepted": True,

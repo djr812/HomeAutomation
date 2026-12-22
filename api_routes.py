@@ -1340,6 +1340,11 @@ def build_api_router(
         for zkey in zones:
             await hw.yamaha.set_power(zkey, True)
             await hw.yamaha.set_input(zkey, "spotify")
+        if "zone2" in zones and hw.broadlink.enabled:
+            try:
+                await asyncio.to_thread(hw.broadlink.ensure_power, "fosi_amp", True)
+            except Exception:
+                pass
         await asyncio.sleep(1.0)
 
     @router.get("/spotify/login")
@@ -1633,6 +1638,15 @@ def build_api_router(
     async def api_broadlink_reload(request: Request):
         await asyncio.to_thread(hw.broadlink.reload_codes)
         return {"ok": True, "broadlink": hw.broadlink.get_state()}
+
+    @router.post("/broadlink/state")
+    async def api_broadlink_state(request: Request):
+        body = await request.json()
+        device = str(body.get("device") or "").strip()
+        if not device or "power" not in body:
+            return JSONResponse({"ok": False, "error": "Missing device or power"}, status_code=400)
+        res = await asyncio.to_thread(hw.broadlink.set_assumed_power, device, bool(body["power"]))
+        return {**res, "broadlink": hw.broadlink.get_state()}
 
 
     return router

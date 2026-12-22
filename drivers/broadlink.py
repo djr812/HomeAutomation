@@ -39,6 +39,9 @@ class BroadlinkDriver:
         self._codes: dict[str, Any] = {}
         self._last_command: dict[str, Any] | None = None
         self._last_error: str | None = None
+        self._state_path = Path(__file__).resolve().parent.parent / "data" / "broadlink_state.json"
+        self._assumed_state: dict[str, dict[str, Any]] = {}
+        self._load_assumed_state()
 
         self.reload_codes()
 
@@ -81,6 +84,7 @@ class BroadlinkDriver:
             "devices": self.list_devices(),
             "last_command": self._last_command,
             "last_error": self._last_error,
+            "assumed_state": dict(self._assumed_state),
         }
 
     def send_command(
@@ -129,6 +133,7 @@ class BroadlinkDriver:
                         "repeat": repeat,
                         "ts": time.time(),
                     }
+                    self._record_command_state(device_key, command_key)
                     return {
                         "ok": True,
                         "device": device_key,
@@ -148,3 +153,58 @@ class BroadlinkDriver:
 
             self._last_error = str(last_exc)
             return {"ok": False, "error": str(last_exc)}
+
+    def _load_assumed_state(self) -> None:
+        try:
+            if self._state_path.exists():
+                self._assumed_state = json.loads(self._state_path.read_text(encoding="utf-8"))
+        except Exception:
+            self._assumed_state = {}
+
+    def _save_assumed_state(self) -> None:
+        try:
+            self._state_path.parent.mkdir(parents=True, exist_ok=True)
+            self._state_path.write_text(
+                json.dumps(self._assumed_state, indent=2) + "\n",
+                encoding="utf-8",
+            )
+        except Exception:
+            pass
+
+    def _record_command_state(self, device: str, command: str) -> None:
+        entry = self._assumed_state.setdefault(device, {})
+        if command == "power":
+            entry["power"] = not bool(entry.get("power", False))
+            self._save_assumed_state()
+        elif command == "on":
+            entry["power"] = True
+            self._save_assumed_state()
+        elif command == "off":
+            entry["power"] = False
+            self._save_assumed_state()
+
+    def get_assumed_power(self, device: str) -> bool:
+        return bool(self._assumed_state.get(device, {}).get("power", False))
+
+    def set_assumed_power(self, device: str, power: bool) -> dict[str, Any]:
+        """Manually resync assumed power state WITHOUT sending IR/RF."""
+        entry = self._assumed_state.setdefault(device, {})
+        entry["power"] = bool(power)
+        self._save_assumed_state()
+        return {"ok": True, "device": device, "power": entry["power"]}
+
+    def ensure_power(self, device: str, target_on: bool) -> dict[str, Any]:
+        """Ensure device matches target_on; only fires IR toggle if state differs."""
+        if not self.enabled:
+            return {"ok": False, "skipped": True, "reason": "disabled"}
+        current = self.get_assumed_power(device)
+        if current == bool(target_on):
+            return {"ok": True, "skipped": True, "device": device, "power": current}
+        cmds = self._codes.get(device, {}).get("commands", {})
+        if target_on and "on" in cmds:
+            return self.send_command(device, "on")
+        if (not target_on) and "off" in cmds:
+            return self.send_command(device, "off")
+        if "power" in cmds:
+            return self.send_command(device, "power")
+        return {"ok": False, "error": f"No power command for {device}"}
