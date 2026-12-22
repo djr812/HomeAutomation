@@ -102,28 +102,15 @@
         <span id="tile-amps-status" class="ha-pill ha-pill-muted">2 Amps</span>
       </div>
     </button>
-      <button type="button" class="card launcher-tile" data-modal-open="modal-spotify">
+    <button type="button" class="card launcher-tile" data-modal-open="modal-music">
       <div class="launcher-tile-head">
-        <span class="launcher-tile-title">Spotify Jukebox</span>
+        <span class="launcher-tile-title">Music</span>
         <span class="launcher-tile-chevron" aria-hidden="true">›</span>
       </div>
       <div class="launcher-tile-status">
-        <span id="spotify-tile-meta" class="ha-pill ha-pill-muted" style="white-space:normal; max-width:100%; line-height:1.3; text-align:left; height:auto; padding-top:4px; padding-bottom:4px;">Loading…</span>
+        <span id="tile-music-status" class="ha-pill ha-pill-muted">4 Sources</span>
       </div>
     </button>
-
-    <div id="tile-spotify-health" class="card launcher-tile" style="cursor:default;">
-      <div class="launcher-tile-head">
-        <span class="launcher-tile-title">Spotify Health</span>
-        <span id="spotify-health-badge" class="ha-pill ha-pill-muted">Loading…</span>
-      </div>
-      <div class="launcher-tile-status" style="display:flex; flex-direction:column; gap:6px; align-items:stretch;">
-        <span id="spotify-health-meta" class="muted small" style="line-height:1.35; text-align:left;">Checking local API stats…</span>
-        <button id="btn-spotify-health-toggle" type="button" class="ha-btn ha-btn-danger" style="width:100%; padding:6px 10px; font-weight:600;">
-          Stop Spotify
-        </button>
-      </div>
-    </div>
 
     <button type="button" class="card launcher-tile" data-modal-open="modal-firetv">
       <div class="launcher-tile-head">
@@ -238,11 +225,113 @@
   </article>
 </div>
 
+<!-- Tier 2: Music Picker Modal -->
+<div id="modal-music" class="ha-modal" role="dialog" aria-modal="true" aria-labelledby="heading-music-picker" hidden>
+  <div class="ha-modal-backdrop" data-modal-close></div>
+  <article class="card ha-modal-panel ha-modal-panel-picker">
+    <div class="dash-card-head ha-modal-head">
+      <div class="dash-card-title">
+        <h2 id="heading-music-picker">Music</h2>
+      </div>
+      <div class="dash-card-meta">
+        <button type="button" class="ha-btn ha-btn-ghost ha-modal-close-btn" data-modal-close aria-label="Close">✕</button>
+      </div>
+    </div>
+    <div class="dash-card-body ha-modal-body">
+      <div class="picker-grid">
+        <button type="button" class="ha-btn picker-tile" data-modal-switch="modal-spotify">
+          <span class="picker-tile-icon" aria-hidden="true">🎵</span>
+          <span class="picker-tile-name">Spotify Jukebox</span>
+          <span class="picker-tile-sub">Queue, Search &amp; Now Playing</span>
+        </button>
+        <button type="button" class="ha-btn picker-tile" data-modal-switch="modal-spotify-connect">
+          <span class="picker-tile-icon" aria-hidden="true">📡</span>
+          <span class="picker-tile-name">Spotify Connect</span>
+          <span class="picker-tile-sub">Zone Routing &amp; Liked Songs</span>
+        </button>
+        <button type="button" class="ha-btn picker-tile" data-modal-switch="modal-subwave">
+          <span class="picker-tile-icon" aria-hidden="true">📻</span>
+          <span class="picker-tile-name">SUB/WAVE Radio</span>
+          <span class="picker-tile-sub">The Furry Groove · Zone Play</span>
+        </button>
+        <button type="button" class="ha-btn picker-tile" data-modal-switch="modal-spotify-health">
+          <span class="picker-tile-icon" aria-hidden="true">🩺</span>
+          <span class="picker-tile-name">Spotify Health</span>
+          <span class="picker-tile-sub">API Polling &amp; Circuit Breaker</span>
+        </button>
+      </div>
+    </div>
+  </article>
+</div>
+
+<!-- Tier 3: Spotify Health -->
+<div id="modal-spotify-health" class="ha-modal" role="dialog" aria-modal="true" aria-labelledby="heading-spotify-health" hidden>
+  <div class="ha-modal-backdrop" data-modal-close></div>
+  <article id="tile-spotify-health" class="card ha-modal-panel">
+    <div class="dash-card-head ha-modal-head">
+      <div class="dash-card-title ha-modal-title-with-back">
+        <button type="button" class="ha-btn ha-btn-ghost ha-modal-back-btn" data-modal-switch="modal-music">← Music</button>
+        <h2 id="heading-spotify-health">Spotify Health</h2>
+      </div>
+      <div class="dash-card-meta">
+        <span id="spotify-health-badge" class="ha-pill ha-pill-muted">Loading…</span>
+        <button type="button" class="ha-btn ha-btn-ghost ha-modal-close-btn" data-modal-close aria-label="Close">✕</button>
+      </div>
+    </div>
+    <div class="dash-card-body ha-modal-body" style="display:flex; flex-direction:column; gap:14px;">
+      <p id="spotify-health-meta" class="muted" style="margin:0; line-height:1.45;">Checking local API stats…</p>
+      <button id="btn-spotify-health-toggle" type="button" class="ha-btn ha-btn-danger" style="padding:10px 14px; font-weight:600;">
+        Stop Spotify
+      </button>
+    </div>
+  </article>
+</div>
+
+<!-- Tier 3: Spotify Connect -->
+<div id="modal-spotify-connect" class="ha-modal" role="dialog" aria-modal="true" aria-labelledby="heading-spotify-connect" hidden>
+  <div class="ha-modal-backdrop" data-modal-close></div>
+  <article class="card ha-modal-panel">
+    <div class="dash-card-head ha-modal-head">
+      <div class="dash-card-title ha-modal-title-with-back">
+        <button type="button" class="ha-btn ha-btn-ghost ha-modal-back-btn" data-modal-switch="modal-music">← Music</button>
+        <h2 id="heading-spotify-connect">Spotify Connect</h2>
+      </div>
+      <div class="dash-card-meta">
+        <button type="button" class="ha-btn ha-btn-ghost ha-modal-close-btn" data-modal-close aria-label="Close">✕</button>
+      </div>
+    </div>
+    <div id="spotify-connect-body" class="dash-card-body ha-modal-body">
+      <span class="ha-pill ha-pill-muted">Loading…</span>
+    </div>
+  </article>
+</div>
+
+<!-- Tier 3: SUB/WAVE Radio -->
+<div id="modal-subwave" class="ha-modal" role="dialog" aria-modal="true" aria-labelledby="heading-subwave" hidden>
+  <div class="ha-modal-backdrop" data-modal-close></div>
+  <article class="card ha-modal-panel">
+    <div class="dash-card-head ha-modal-head">
+      <div class="dash-card-title ha-modal-title-with-back">
+        <button type="button" class="ha-btn ha-btn-ghost ha-modal-back-btn" data-modal-switch="modal-music">← Music</button>
+        <h2 id="heading-subwave">SUB/WAVE Radio</h2>
+      </div>
+      <div class="dash-card-meta">
+        <button type="button" class="ha-btn ha-btn-ghost ha-modal-close-btn" data-modal-close aria-label="Close">✕</button>
+      </div>
+    </div>
+    <div id="subwave-body" class="dash-card-body ha-modal-body">
+      <span class="ha-pill ha-pill-muted">Loading…</span>
+    </div>
+  </article>
+</div>
+
+<!-- Tier 3: Spotify Jukebox -->
 <div id="modal-spotify" class="ha-modal" role="dialog" aria-modal="true" aria-labelledby="heading-spotify" hidden>
   <div class="ha-modal-backdrop" data-modal-close></div>
   <article id="card-spotify" class="card ha-modal-panel ha-modal-panel-wide">
     <div class="dash-card-head ha-modal-head">
-      <div>
+      <div class="dash-card-title ha-modal-title-with-back">
+        <button type="button" class="ha-btn ha-btn-ghost ha-modal-back-btn" data-modal-switch="modal-music">← Music</button>
         <h2 id="heading-spotify">Spotify Jukebox</h2>
       </div>
       <div class="dash-card-actions">
@@ -491,6 +580,6 @@
 {% endblock %}
 
 {% block scripts %}
-<script type="module" src="/static/js/app.js?v=42"></script>
+<script type="module" src="/static/js/app.js?v=43"></script>
 <script type="module" src="/static/js/modals.js?v=3"></script>
 {% endblock %}

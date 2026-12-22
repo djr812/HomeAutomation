@@ -142,19 +142,27 @@ function render(slice) {
   lastState = slice;
   updateSummaryBadge(slice);
   const body = document.getElementById("yamaha-body");
-  if (!body) return;
+  const subwaveBody = document.getElementById("subwave-body");
+  const spConnectBody = document.getElementById("spotify-connect-body");
 
   if (
     !document.hidden &&
-    body.offsetParent !== null &&
+    spConnectBody &&
+    spConnectBody.offsetParent !== null &&
     isYamahaOnSpotify(slice) &&
     (Date.now() - lastSpotifyFetchAt > 15000)
   ) {
     window.setTimeout(fetchSpotifyStatus, 1200);
   }
 
+  if (spConnectBody) {
+    spConnectBody.innerHTML = renderSpotifySection();
+  }
+
   if (!slice || !slice.online) {
-    body.innerHTML = `<div class="ha-pill ha-pill-offline">Yamaha RX-V6A offline${slice?.last_error ? `: ${escapeHtml(slice.last_error)}` : ""}</div>`;
+    const offlineHtml = `<div class="ha-pill ha-pill-offline">Yamaha RX-V6A offline${slice?.last_error ? `: ${escapeHtml(slice.last_error)}` : ""}</div>`;
+    if (body) body.innerHTML = offlineHtml;
+    if (subwaveBody) subwaveBody.innerHTML = offlineHtml;
     return;
   }
 
@@ -163,65 +171,55 @@ function render(slice) {
     ? `${escapeHtml(np.artist || "SUB/WAVE")} — ${escapeHtml(np.title)}${np.show ? ` (${escapeHtml(np.show)})` : ""}`
     : "The Furry Groove (SUB/WAVE)";
 
-  body.innerHTML = `
-    <div style="display:flex; flex-direction:column; gap:12px;">
-      <section style="border:1px solid var(--border, rgba(255,255,255,0.12)); border-radius:12px; padding:12px; display:flex; flex-direction:column; gap:10px;">
-        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
-          <div style="min-width:0; flex:1;">
-            <div style="font-size:0.78rem; opacity:0.75; text-transform:uppercase; letter-spacing:0.04em;">SUB/WAVE Radio</div>
-            <div style="font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${trackText}</div>
-          </div>
-          <div style="display:flex; gap:6px; align-items:center;">
-            <select id="ym-subwave-zone" class="ha-btn ha-btn-ghost" aria-label="Target zone">
-              <option value="both" ${selectedSubwaveZone === "both" ? "selected" : ""}>Both Zones</option>
-              <option value="main" ${selectedSubwaveZone === "main" ? "selected" : ""}>Main Zone</option>
-              <option value="zone2" ${selectedSubwaveZone === "zone2" ? "selected" : ""}>Zone 2</option>
-            </select>
-            <button type="button" class="ha-btn ha-btn-primary" data-ym-action="subwave-play">▶ Play</button>
-            <button type="button" class="ha-btn ha-btn-ghost" data-ym-action="subwave-stop">■ Stop</button>
-          </div>
+  if (subwaveBody) {
+    subwaveBody.innerHTML = `
+      <section style="border:1px solid var(--border, rgba(255,255,255,0.12)); border-radius:12px; padding:14px; display:flex; flex-direction:column; gap:12px;">
+        <div>
+          <div style="font-size:0.78rem; opacity:0.75; text-transform:uppercase; letter-spacing:0.04em;">Now Playing</div>
+          <div style="font-weight:600; margin-top:4px; line-height:1.35;">${trackText}</div>
+        </div>
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+          <select id="ym-subwave-zone" class="ha-btn ha-btn-ghost" aria-label="Target zone">
+            <option value="both" ${selectedSubwaveZone === "both" ? "selected" : ""}>Both Zones</option>
+            <option value="main" ${selectedSubwaveZone === "main" ? "selected" : ""}>Main Zone</option>
+            <option value="zone2" ${selectedSubwaveZone === "zone2" ? "selected" : ""}>Zone 2</option>
+          </select>
+          <button type="button" class="ha-btn ha-btn-primary" data-ym-action="subwave-play">▶ Play</button>
+          <button type="button" class="ha-btn ha-btn-ghost" data-ym-action="subwave-stop">■ Stop</button>
         </div>
       </section>
+    `;
+  }
 
-      ${renderSpotifySection()}
-
-      <section style="border:1px solid var(--border, rgba(255,255,255,0.12)); border-radius:12px; padding:12px; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
-        <div style="display:flex; align-items:center; gap:8px;">
-          <span style="font-size:0.78rem; opacity:0.75; text-transform:uppercase; letter-spacing:0.04em;">Party Mode</span>
-          <button type="button"
-                  class="ha-btn ${slice.party_mode ? "ha-btn-primary" : "ha-btn-ghost"}"
-                  data-ym-action="party-mode"
-                  data-enable="${slice.party_mode ? "false" : "true"}">
-            ${slice.party_mode ? "🎉 On (Mirrored)" : "Off"}
-          </button>
-        </div>
-        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-          <span style="font-size:0.78rem; opacity:0.75; text-transform:uppercase; letter-spacing:0.04em;">Dialogue Boost</span>
-          ${[0, 1, 2, 3].map((lvl) => {
-            const active = Number(slice.zones?.main?.dialogue_level ?? 0) === lvl;
-            return `<button type="button" class="ha-btn ${active ? "ha-btn-primary" : "ha-btn-ghost"}" data-ym-action="dialogue-level" data-level="${lvl}">${lvl === 0 ? "0" : `+${lvl}`}</button>`;
-          }).join("")}
-        </div>
-      </section>
-
-      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:12px;">
-        ${renderZoneCard("main", "Main Zone", slice.zones?.main)}
-        ${renderZoneCard("zone2", "Zone 2", slice.zones?.zone2)}
-        <div id="ym-fosi-strip" style="margin-top:12px; padding:10px 12px; border-radius:10px; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.08); display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px;">
+  if (body) {
+    body.innerHTML = `
+      <div style="display:flex; flex-direction:column; gap:12px;">
+        <section style="border:1px solid var(--border, rgba(255,255,255,0.12)); border-radius:12px; padding:12px; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
           <div style="display:flex; align-items:center; gap:8px;">
-            <span style="font-size:0.85rem; font-weight:600;">🔊 Fosi Bar Amp</span>
-            <span id="ym-fosi-pill" class="ha-pill ha-pill-muted">…</span>
+            <span style="font-size:0.78rem; opacity:0.75; text-transform:uppercase; letter-spacing:0.04em;">Party Mode</span>
+            <button type="button"
+                    class="ha-btn ${slice.party_mode ? "ha-btn-primary" : "ha-btn-ghost"}"
+                    data-ym-action="party-mode"
+                    data-enable="${slice.party_mode ? "false" : "true"}">
+              ${slice.party_mode ? "🎉 On (Mirrored)" : "Off"}
+            </button>
           </div>
-          <div style="display:flex; flex-wrap:wrap; gap:6px;">
-            <button type="button" class="ha-btn ha-btn-ghost" data-ym-fosi="power">⏻ Power</button>
-            <button type="button" class="ha-btn ha-btn-ghost" data-ym-fosi="volume_down">Vol −</button>
-            <button type="button" class="ha-btn ha-btn-ghost" data-ym-fosi="volume_up">Vol +</button>
-            <button type="button" class="ha-btn ha-btn-ghost" data-ym-fosi="resync" title="Flip assumed ON/OFF state without sending IR">↻ Resync</button>
+          <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+            <span style="font-size:0.78rem; opacity:0.75; text-transform:uppercase; letter-spacing:0.04em;">Dialogue Boost</span>
+            ${[0, 1, 2, 3].map((lvl) => {
+              const active = Number(slice.zones?.main?.dialogue_level ?? 0) === lvl;
+              return `<button type="button" class="ha-btn ${active ? "ha-btn-primary" : "ha-btn-ghost"}" data-ym-action="dialogue-level" data-level="${lvl}">${lvl === 0 ? "0" : `+${lvl}`}</button>`;
+            }).join("")}
           </div>
+        </section>
+
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:12px;">
+          ${renderZoneCard("main", "Main Zone", slice.zones?.main)}
+          ${renderZoneCard("zone2", "Zone 2", slice.zones?.zone2)}
         </div>
       </div>
-    </div>
-  `;
+    `;
+  }
 }
 
 async function fetchSpotifyStatus() {
@@ -266,27 +264,68 @@ export function mountYamaha(dashboard) {
   if (refreshBtn) {
     refreshBtn.addEventListener("click", () => {
       sendYamaha("/api/yamaha/refresh", {});
-      fetchSpotifyStatus();
     });
   }
 
-  // Refresh Spotify status whenever the Yamaha tile opens the modal
+  // Refresh Spotify status whenever the Spotify Connect modal opens
   document.addEventListener("click", (e) => {
-    if (e.target.closest('[data-modal-open="modal-yamaha"]')) {
+    if (
+      e.target.closest('[data-modal-open="modal-spotify-connect"]') ||
+      e.target.closest('[data-modal-switch="modal-spotify-connect"]')
+    ) {
       fetchSpotifyStatus();
     }
   });
 
+  const handleActionClick = async (e) => {
+    const btn = e.target.closest("[data-ym-action]");
+    if (!btn) return;
+    const action = btn.getAttribute("data-ym-action");
+    const zone = btn.getAttribute("data-zone") || "main";
+
+    if (action === "party-mode") {
+      const enable = btn.getAttribute("data-enable") === "true";
+      await sendYamaha("/api/yamaha/party-mode", { enable });
+    } else if (action === "dialogue-level") {
+      const level = Number(btn.getAttribute("data-level"));
+      await sendYamaha("/api/yamaha/dialogue-level", { level });
+    } else if (action === "power") {
+      sendYamaha("/api/yamaha/power", { zone, on: btn.getAttribute("data-val") === "1" });
+    } else if (action === "mute") {
+      sendYamaha("/api/yamaha/mute", { zone, muted: btn.getAttribute("data-val") === "1" });
+    } else if (action === "vol-step") {
+      sendYamaha("/api/yamaha/volume", { zone, delta: Number(btn.getAttribute("data-delta")) });
+    } else if (action === "vol-set") {
+      sendYamaha("/api/yamaha/volume", { zone, level: Number(btn.getAttribute("data-level")) });
+    } else if (action === "input") {
+      sendYamaha("/api/yamaha/input", { zone, input: btn.getAttribute("data-input") });
+    } else if (action === "subwave-play") {
+      sendYamaha("/api/yamaha/subwave/play", { zone: selectedSubwaveZone });
+    } else if (action === "subwave-stop") {
+      sendYamaha("/api/yamaha/subwave/stop", {});
+    } else if (action === "spotify-liked") {
+      showToast(`Starting Liked Songs on ${selectedSpotifyZone}...`, "info");
+      await sendYamaha("/api/spotify/play-liked", { zone: selectedSpotifyZone, shuffle: true });
+      window.setTimeout(fetchSpotifyStatus, 1200);
+    } else if (action === "open-jukebox") {
+      window.openSpotifyJukebox?.();
+    } else if (action === "spotify-ctl") {
+      const cmd = btn.getAttribute("data-sp-cmd");
+      await sendYamaha("/api/spotify/playback", { action: cmd, zone: selectedSpotifyZone });
+      window.setTimeout(fetchSpotifyStatus, 800);
+    }
+  };
+
+  const handleZoneChange = (e) => {
+    if (e.target?.id === "ym-subwave-zone") {
+      selectedSubwaveZone = e.target.value;
+    } else if (e.target?.id === "ym-spotify-zone") {
+      selectedSpotifyZone = e.target.value;
+    }
+  };
+
   const body = document.getElementById("yamaha-body");
   if (body) {
-    body.addEventListener("change", (e) => {
-      if (e.target?.id === "ym-subwave-zone") {
-        selectedSubwaveZone = e.target.value;
-      } else if (e.target?.id === "ym-spotify-zone") {
-        selectedSpotifyZone = e.target.value;
-      }
-    });
-
     body.addEventListener("input", (e) => {
       const slider = e.target.closest("[data-ym-slider]");
       if (!slider) return;
@@ -296,57 +335,20 @@ export function mountYamaha(dashboard) {
       if (lbl) lbl.textContent = val.toFixed(1);
       debouncedVolume(zone, val);
     });
+    body.addEventListener("click", handleActionClick);
+  }
 
-    body.addEventListener("click", async (e) => {
-      const btn = e.target.closest("[data-ym-action]");
-      if (btn) {
-        const ymAct = btn.getAttribute("data-ym-action");
-        if (ymAct === "party-mode") {
-          const enable = btn.getAttribute("data-enable") === "true";
-          await sendYamaha("/api/yamaha/party-mode", { enable });
-          return;
-        }
-        if (ymAct === "dialogue-level") {
-          const level = Number(btn.getAttribute("data-level"));
-          await sendYamaha("/api/yamaha/dialogue-level", { level });
-          return;
-        }
-      }
-      if (!btn) return;
-      const action = btn.getAttribute("data-ym-action");
-      const zone = btn.getAttribute("data-zone") || "main";
-
-      if (action === "power") {
-        sendYamaha("/api/yamaha/power", { zone, on: btn.getAttribute("data-val") === "1" });
-      } else if (action === "mute") {
-        sendYamaha("/api/yamaha/mute", { zone, muted: btn.getAttribute("data-val") === "1" });
-      } else if (action === "vol-step") {
-        sendYamaha("/api/yamaha/volume", { zone, delta: Number(btn.getAttribute("data-delta")) });
-      } else if (action === "vol-set") {
-        sendYamaha("/api/yamaha/volume", { zone, level: Number(btn.getAttribute("data-level")) });
-      } else if (action === "input") {
-        sendYamaha("/api/yamaha/input", { zone, input: btn.getAttribute("data-input") });
-      } else if (action === "subwave-play") {
-        sendYamaha("/api/yamaha/subwave/play", { zone: selectedSubwaveZone });
-      } else if (action === "subwave-stop") {
-        sendYamaha("/api/yamaha/subwave/stop", {});
-      } else if (action === "spotify-liked") {
-        showToast(`Starting Liked Songs on ${selectedSpotifyZone}...`, "info");
-        await sendYamaha("/api/spotify/play-liked", { zone: selectedSpotifyZone, shuffle: true });
-        window.setTimeout(fetchSpotifyStatus, 1200);
-      } else if (action === "open-jukebox") {
-        window.openSpotifyJukebox?.();
-      } else if (action === "spotify-ctl") {
-        const cmd = btn.getAttribute("data-sp-cmd");
-        await sendYamaha("/api/spotify/playback", { action: cmd, zone: selectedSpotifyZone });
-        window.setTimeout(fetchSpotifyStatus, 800);
-      }
-    });
+  for (const id of ["subwave-body", "spotify-connect-body"]) {
+    const el = document.getElementById(id);
+    if (el) {
+      el.addEventListener("change", handleZoneChange);
+      el.addEventListener("click", handleActionClick);
+    }
   }
 
   window.setInterval(() => {
     if (document.hidden) return;
-    const el = document.getElementById("yamaha-body");
+    const el = document.getElementById("spotify-connect-body");
     if (el && el.offsetParent !== null && isYamahaOnSpotify(lastState)) {
       fetchSpotifyStatus();
     }
@@ -355,52 +357,3 @@ export function mountYamaha(dashboard) {
   fetchSpotifyStatus();
   if (lastState) render(lastState);
 }
-
-
-// --- Fosi Audio Bar Amp strip inside Yamaha RX-V6A modal ---
-let _ymFosiPower = null;
-
-async function refreshYmFosiState() {
-  const pill = document.getElementById("ym-fosi-pill");
-  if (!pill) return;
-  try {
-    const res = await fetch("/api/broadlink/status");
-    const data = await res.json();
-    _ymFosiPower = Boolean(data?.broadlink?.assumed_state?.fosi_amp?.power);
-    pill.textContent = _ymFosiPower ? "Assumed: ON" : "Assumed: OFF";
-    pill.className = _ymFosiPower ? "ha-pill" : "ha-pill ha-pill-muted";
-  } catch {
-    pill.textContent = "Offline";
-  }
-}
-
-document.addEventListener("click", async (ev) => {
-  const openBtn = ev.target.closest('[data-modal-open="modal-yamaha"]');
-  if (openBtn) {
-    setTimeout(refreshYmFosiState, 150);
-    return;
-  }
-  const btn = ev.target.closest("button[data-ym-fosi]");
-  if (!btn || btn.disabled) return;
-  const action = btn.dataset.ymFosi;
-  btn.disabled = true;
-  try {
-    if (action === "resync") {
-      const nextPower = !Boolean(_ymFosiPower);
-      await fetch("/api/broadlink/state", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ device: "fosi_amp", power: nextPower }),
-      });
-    } else {
-      await fetch("/api/broadlink/send", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ device: "fosi_amp", command: action }),
-      });
-    }
-    await refreshYmFosiState();
-  } finally {
-    btn.disabled = false;
-  }
-});
