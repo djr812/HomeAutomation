@@ -93,22 +93,13 @@
         <span id="tile-fans-status" class="ha-pill ha-pill-muted">3 fan groups</span>
       </div>
     </button>
-    <button type="button" class="card launcher-tile" data-modal-open="modal-broadlink">
+    <button type="button" class="card launcher-tile" data-modal-open="modal-amps">
       <div class="launcher-tile-head">
-        <span class="launcher-tile-title">Fosi Bar Amp</span>
+        <span class="launcher-tile-title">Amps</span>
         <span class="launcher-tile-chevron" aria-hidden="true">›</span>
       </div>
       <div class="launcher-tile-status">
-        <span id="tile-broadlink-status" class="ha-pill ha-pill-muted">Loading…</span>
-      </div>
-    </button>
-    <button type="button" class="card launcher-tile" data-modal-open="modal-yamaha">
-      <div class="launcher-tile-head">
-        <span class="launcher-tile-title">Yamaha RX-V6A</span>
-        <span class="launcher-tile-chevron" aria-hidden="true">›</span>
-      </div>
-      <div class="launcher-tile-status">
-        <span id="tile-yamaha-status" class="ha-pill ha-pill-muted" style="white-space:normal; max-width:100%; line-height:1.3; text-align:left; height:auto; padding-top:4px; padding-bottom:4px;">Loading…</span>
+        <span id="tile-amps-status" class="ha-pill ha-pill-muted">2 Amps</span>
       </div>
     </button>
       <button type="button" class="card launcher-tile" data-modal-open="modal-spotify">
@@ -285,11 +276,42 @@
   </article>
 </div>
 
+<!-- Tier 2: Amps Picker Modal -->
+<div id="modal-amps" class="ha-modal" role="dialog" aria-modal="true" aria-labelledby="heading-amps-picker" hidden>
+  <div class="ha-modal-backdrop" data-modal-close></div>
+  <article class="card ha-modal-panel ha-modal-panel-picker">
+    <div class="dash-card-head ha-modal-head">
+      <div class="dash-card-title">
+        <h2 id="heading-amps-picker">Amps</h2>
+      </div>
+      <div class="dash-card-meta">
+        <button type="button" class="ha-btn ha-btn-ghost ha-modal-close-btn" data-modal-close aria-label="Close">✕</button>
+      </div>
+    </div>
+    <div class="dash-card-body ha-modal-body">
+      <div class="picker-grid">
+        <button type="button" class="ha-btn picker-tile" data-modal-switch="modal-yamaha">
+          <span class="picker-tile-icon" aria-hidden="true">🎛️</span>
+          <span class="picker-tile-name">Yamaha RX-V6A</span>
+          <span class="picker-tile-sub">Main &amp; Zone 2 · Volume &amp; Inputs</span>
+        </button>
+        <button type="button" class="ha-btn picker-tile" data-modal-switch="modal-broadlink">
+          <span class="picker-tile-icon" aria-hidden="true">🔊</span>
+          <span class="picker-tile-name">Fosi Audio Bar Amp</span>
+          <span class="picker-tile-sub">Power &amp; Volume (IR)</span>
+        </button>
+      </div>
+    </div>
+  </article>
+</div>
+
+<!-- Tier 3: Yamaha RX-V6A -->
 <div id="modal-yamaha" class="ha-modal" role="dialog" aria-modal="true" aria-labelledby="heading-yamaha" hidden>
   <div class="ha-modal-backdrop" data-modal-close></div>
   <article id="card-yamaha" class="card ha-modal-panel ha-modal-panel-wide">
     <div class="dash-card-head ha-modal-head">
-      <div>
+      <div class="dash-card-title ha-modal-title-with-back">
+        <button type="button" class="ha-btn ha-btn-ghost ha-modal-back-btn" data-modal-switch="modal-amps">← Amps</button>
         <h2 id="heading-yamaha">Yamaha RX-V6A</h2>
       </div>
       <div class="dash-card-actions">
@@ -351,7 +373,10 @@
   <div class="ha-modal-backdrop" data-modal-close></div>
   <article id="card-broadlink" class="card ha-modal-panel ha-modal-panel-wide">
     <div class="dash-card-head ha-modal-head">
-      <h3 id="heading-broadlink">Fosi Audio Bar Amp</h3>
+      <div class="dash-card-title ha-modal-title-with-back">
+        <button type="button" class="ha-btn ha-btn-ghost ha-modal-back-btn" data-modal-switch="modal-amps">← Amps</button>
+        <h2 id="heading-broadlink">Fosi Audio Bar Amp</h2>
+      </div>
       <div class="dash-card-actions">
         <button type="button" class="ha-btn ha-btn-ghost ha-modal-close-btn" data-modal-close aria-label="Close">✕</button>
       </div>
