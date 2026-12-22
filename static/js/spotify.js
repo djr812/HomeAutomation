@@ -524,3 +524,89 @@ export function mountSpotify() {
 }
 
 window.setInterval(tickSpotifyProgress, 1000);
+
+
+/* --- Spotify API Health Tile & Circuit Breaker (Local Only — Zero Outbound Spotify Calls) --- */
+(function initSpotifyHealthTile() {
+  let lastHealth = null;
+
+  function renderSpotifyHealth(h) {
+    lastHealth = h;
+    const badge = document.getElementById("spotify-health-badge");
+    const meta = document.getElementById("spotify-health-meta");
+    const btn = document.getElementById("btn-spotify-health-toggle");
+    if (!badge || !meta || !btn || !h) return;
+
+    const paused = Boolean(h.polling_paused);
+    const trips = Number(h.storm_trips || 0);
+    const rl = Number(h.rate_limit_remaining_s || 0);
+
+    if (paused) {
+      const tripped = String(h.paused_reason || "").toLowerCase().includes("auto-tripped");
+      badge.textContent = tripped ? "Auto-Tripped" : "Paused";
+      badge.className = "ha-pill ha-pill-danger";
+      btn.textContent = "Resume Spotify";
+      btn.className = "ha-btn ha-btn-primary";
+    } else if (rl > 0) {
+      badge.textContent = `429 (${rl}s)`;
+      badge.className = "ha-pill ha-pill-warn";
+      btn.textContent = "Stop Spotify";
+      btn.className = "ha-btn ha-btn-danger";
+    } else {
+      badge.textContent = "Healthy";
+      badge.className = "ha-pill ha-pill-ok";
+      btn.textContent = "Stop Spotify";
+      btn.className = "ha-btn ha-btn-danger";
+    }
+
+    const parts = [
+      `1m: ${h.calls_1m ?? 0}/20`,
+      `15m: ${h.calls_15m ?? 0} (${h.avg_per_min_15m ?? 0}/m)`,
+      `Cache: ${h.cache_hits ?? 0}`,
+    ];
+    if (trips > 0) parts.push(`Trips: ${trips}`);
+    if (paused && h.paused_reason) parts.push(h.paused_reason);
+    meta.textContent = parts.join(" · ");
+  }
+
+  async function refreshSpotifyHealth() {
+    try {
+      const res = await apiGet("/api/spotify/health");
+      if (res && res.ok && res.health) {
+        renderSpotifyHealth(res.health);
+      }
+    } catch (_err) {
+      // Ignore transient local fetch errors
+    }
+  }
+
+  function bootHealthTile() {
+    const btn = document.getElementById("btn-spotify-health-toggle");
+    if (btn) {
+      btn.addEventListener("click", async () => {
+        btn.disabled = true;
+        try {
+          const endpoint = (lastHealth && lastHealth.polling_paused)
+            ? "/api/spotify/resume"
+            : "/api/spotify/pause";
+          const res = await apiPost(endpoint, {});
+          if (res && res.ok && res.health) {
+            renderSpotifyHealth(res.health);
+          }
+        } catch (err) {
+          console.error("Spotify health toggle failed:", err);
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    }
+    refreshSpotifyHealth();
+    window.setInterval(refreshSpotifyHealth, 15000);
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", bootHealthTile);
+  } else {
+    bootHealthTile();
+  }
+})();

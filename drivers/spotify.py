@@ -46,6 +46,14 @@ class SpotifyDriver:
         self.preferred_device_name = preferred_device_name
         self._lock = asyncio.Lock()
         self._tokens: dict[str, Any] = self._load_tokens()
+        # Local circuit breaker & zero-cost health telemetry
+        self._call_timestamps: list[float] = []
+        self._cache_hits: int = 0
+        self._polling_paused: bool = False
+        self._paused_reason: str | None = None
+        self._paused_at: float | None = None
+        self._storm_trips: int = 0
+        self._rate_limit_until: float = 0.0
 
     @property
     def configured(self) -> bool:
@@ -55,6 +63,49 @@ class SpotifyDriver:
     def linked(self) -> bool:
         return bool(self._tokens.get("refresh_token"))
 
+    @property
+    def polling_paused(self) -> bool:
+        return self._polling_paused
+
+    def _prune_calls(self, now: float) -> None:
+        cutoff = now - 900.0
+        self._call_timestamps = [t for t in self._call_timestamps if t >= cutoff]
+
+    def pause_polling(self, reason: str = "Manual stop", *, is_trip: bool = False) -> dict[str, Any]:
+        self._polling_paused = True
+        self._paused_reason = reason
+        self._paused_at = time.time()
+        if is_trip:
+            self._storm_trips += 1
+        return self.get_health()
+
+    def resume_polling(self) -> dict[str, Any]:
+        self._polling_paused = False
+        self._paused_reason = None
+        self._paused_at = None
+        return self.get_health()
+
+    def get_health(self) -> dict[str, Any]:
+        """Zero-outbound-cost local health metrics for the dashboard."""
+        now = time.monotonic()
+        self._prune_calls(now)
+        calls_1m = sum(1 for t in self._call_timestamps if (now - t) <= 60.0)
+        calls_15m = len(self._call_timestamps)
+        rl_rem = max(0, int(self._rate_limit_until - now))
+        return {
+            "configured": self.configured,
+            "linked": self.linked,
+            "polling_paused": self._polling_paused,
+            "paused_reason": self._paused_reason,
+            "paused_at": self._paused_at,
+            "calls_1m": calls_1m,
+            "calls_15m": calls_15m,
+            "avg_per_min_15m": round(calls_15m / 15.0, 2),
+            "cache_hits": self._cache_hits,
+            "rate_limit_remaining_s": rl_rem,
+            "storm_trips": self._storm_trips,
+        }
+
     def status_summary(self) -> dict[str, Any]:
         return {
             "configured": self.configured,
@@ -62,6 +113,8 @@ class SpotifyDriver:
             "user_id": self._tokens.get("user_id"),
             "display_name": self._tokens.get("display_name"),
             "preferred_device": self.preferred_device_name,
+            "polling_paused": self._polling_paused,
+            "paused_reason": self._paused_reason,
         }
 
     # --- Token Storage ---
@@ -181,9 +234,18 @@ class SpotifyDriver:
         json_body: dict[str, Any] | None = None,
     ) -> Any:
         now = time.monotonic()
+        if self._polling_paused:
+            raise RuntimeError(f"Spotify polling paused ({self._paused_reason or 'manual stop'})")
         if method == "GET" and now < getattr(self, "_rate_limit_until", 0.0):
             wait_s = int(getattr(self, "_rate_limit_until", 0.0) - now) + 1
             raise RuntimeError(f"Spotify API 429 cooldown ({wait_s}s remaining)")
+
+        self._prune_calls(now)
+        calls_1m = sum(1 for t in self._call_timestamps if (now - t) <= 60.0)
+        if calls_1m >= 20:
+            self.pause_polling("Auto-tripped: >20 outbound calls in 60s", is_trip=True)
+            raise RuntimeError("Spotify circuit breaker tripped (>20 outbound calls in 60s). Resume manually.")
+        self._call_timestamps.append(now)
 
         token = await self._get_access_token()
         url = f"{SPOTIFY_API_BASE}{path}"
@@ -203,6 +265,7 @@ class SpotifyDriver:
                     except ValueError:
                         retry_after = 10
                     self._rate_limit_until = time.monotonic() + retry_after
+                    self.pause_polling(f"Auto-tripped: HTTP 429 (retry after {retry_after}s)", is_trip=True)
                     raise RuntimeError(f"Spotify API 429 on {method} {path}: Too Many Requests (retry after {retry_after}s)")
                 if resp.status == 204:
                     if method != "GET":
@@ -254,8 +317,11 @@ class SpotifyDriver:
             if cached.get("is_playing") and cached.get("duration_ms"):
                 rem_s = max(0.0, (float(cached["duration_ms"]) - float(cached.get("progress_ms") or 0)) / 1000.0)
                 ttl = min(30.0, max(2.0, rem_s + 1.5))
-            if (now - cache_ts) < ttl or now < getattr(self, "_rate_limit_until", 0.0):
+            if self._polling_paused or (now - cache_ts) < ttl or now < getattr(self, "_rate_limit_until", 0.0):
+                self._cache_hits += 1
                 return cached
+        if self._polling_paused:
+            return {"linked": True, "is_playing": False, "paused": True}
         data = await self._api_request("GET", "/me/player")
         if not data:
             result: dict[str, Any] = {"linked": True, "is_playing": False, "device": None, "track": None}

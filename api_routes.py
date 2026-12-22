@@ -1380,9 +1380,35 @@ def build_api_router(
             return JSONResponse({"ok": False, "error": str(exc)}, status_code=500)
         return RedirectResponse(url="/?spotify=linked")
 
+    @router.get("/spotify/health")
+    async def api_spotify_health():
+        return {"ok": True, "health": hw.spotify.get_health()}
+
+    @router.post("/spotify/pause")
+    async def api_spotify_pause(request: Request):
+        user, err = _require_write(request)
+        if err is not None:
+            return err
+        health = hw.spotify.pause_polling("Manual stop from dashboard")
+        _audit(user, request, "spotify.pause", target="spotify")
+        return {"ok": True, "health": health}
+
+    @router.post("/spotify/resume")
+    async def api_spotify_resume(request: Request):
+        user, err = _require_write(request)
+        if err is not None:
+            return err
+        health = hw.spotify.resume_polling()
+        _audit(user, request, "spotify.resume", target="spotify")
+        return {"ok": True, "health": health}
+
     @router.get("/spotify/status")
     async def api_spotify_status():
         summary = hw.spotify.status_summary()
+        health = hw.spotify.get_health()
+        if hw.spotify.polling_paused:
+            cached_pb = getattr(hw.spotify, "_playback_cache", None)
+            return {"ok": True, "spotify": summary, "health": health, "playback": cached_pb, "queue": []}
         playback = None
         queue: list[dict[str, Any]] = []
         if hw.spotify.linked:
@@ -1394,7 +1420,7 @@ def build_api_router(
                 queue = await hw.spotify.get_queue(limit=5)
             except Exception:
                 queue = []
-        return {"ok": True, "spotify": summary, "playback": playback, "queue": queue}
+        return {"ok": True, "spotify": summary, "health": hw.spotify.get_health(), "playback": playback, "queue": queue}
 
     @router.post("/spotify/play-liked")
     async def api_spotify_play_liked(request: Request):

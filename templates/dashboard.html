@@ -119,6 +119,19 @@
       </div>
     </button>
 
+    <div id="tile-spotify-health" class="card launcher-tile" style="cursor:default;">
+      <div class="launcher-tile-head">
+        <span class="launcher-tile-title">Spotify Health</span>
+        <span id="spotify-health-badge" class="ha-pill ha-pill-muted">Loading…</span>
+      </div>
+      <div class="launcher-tile-status" style="display:flex; flex-direction:column; gap:6px; align-items:stretch;">
+        <span id="spotify-health-meta" class="muted small" style="line-height:1.35; text-align:left;">Checking local API stats…</span>
+        <button id="btn-spotify-health-toggle" type="button" class="ha-btn ha-btn-danger" style="width:100%; padding:6px 10px; font-weight:600;">
+          Stop Spotify
+        </button>
+      </div>
+    </div>
+
     <button type="button" class="card launcher-tile" data-modal-open="modal-firetv">
       <div class="launcher-tile-head">
         <span class="launcher-tile-title">Bar TV &amp; Firestick</span>
@@ -348,6 +361,6 @@
 {% endblock %}
 
 {% block scripts %}
-<script type="module" src="/static/js/app.js?v=40"></script>
+<script type="module" src="/static/js/app.js?v=41"></script>
 <script type="module" src="/static/js/modals.js?v=2"></script>
 {% endblock %}
