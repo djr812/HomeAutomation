@@ -926,6 +926,8 @@ def build_api_router(
         "pool_table_temp",
         "plugs_on",
         "plugs_off",
+        "bartv_action",
+        "bartv_channel",
     }
 
     @router.post("/scenes/custom/preview")

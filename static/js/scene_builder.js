@@ -118,6 +118,50 @@ export function mountSceneBuilder(dashboard) {
     ptTemp
   );
 
+  // Bar TV & Firestick
+  const bartvActionSel = createEl("select", { className: "sb-select" },
+    createEl("option", { value: "", text: "Unchanged" }),
+    createEl("option", { value: "home", text: "On (Kogan Home)" }),
+    createEl("option", { value: "firestick", text: "Switch to Firestick" }),
+    createEl("option", { value: "dtv", text: "Switch to DTV (Live TV)" }),
+    createEl("option", { value: "kayo", text: "Firestick — Kayo Sports" }),
+    createEl("option", { value: "ambient", text: "Firestick — 4K Ambient Visuals" }),
+    createEl("option", { value: "mute", text: "Toggle TV Mute" }),
+    createEl("option", { value: "off", text: "Bar TV Off" })
+  );
+  const bartvChannelSel = createEl("select", { className: "sb-select" },
+    createEl("option", { value: "", text: "Last / Current Channel" })
+  );
+  const bartvChannelBox = createEl("div", { className: "sb-subbox", hidden: "hidden" },
+    createEl("div", { className: "sb-plug-row" },
+      createEl("span", { className: "sb-plug-label", text: "DTV Channel (optional)" }),
+      bartvChannelSel
+    )
+  );
+  let pendingDtvChannel = "";
+  function setDtvChannelValue(ch) {
+    const val = ch ? String(ch) : "";
+    pendingDtvChannel = val;
+    if (val && !Array.from(bartvChannelSel.options).some((o) => o.value === val)) {
+      bartvChannelSel.append(createEl("option", { value: val, text: `Ch ${val}` }));
+    }
+    bartvChannelSel.value = val;
+  }
+  apiGet("/api/bartv/dtv/guide").then((res) => {
+    const channels = Array.isArray(res?.channels) ? res.channels : [];
+    if (!channels.length) return;
+    const currentVal = pendingDtvChannel || bartvChannelSel.value;
+    bartvChannelSel.innerHTML = "";
+    bartvChannelSel.append(createEl("option", { value: "", text: "Last / Current Channel" }));
+    for (const c of channels) {
+      const num = String(c.lcn ?? c.channel ?? "").trim();
+      const name = String(c.name ?? "").trim();
+      if (!num) continue;
+      bartvChannelSel.append(createEl("option", { value: num, text: name ? `${num} — ${name}` : `Ch ${num}` }));
+    }
+    setDtvChannelValue(currentVal);
+  }).catch(() => {});
+
   // Plugs grid
   const plugsWrap = createEl("div", { className: "sb-plugs-grid" });
   const plugSelects = new Map();
@@ -145,6 +189,10 @@ export function mountSceneBuilder(dashboard) {
       ptWhiteBox
     ),
     createEl("div", { className: "sb-group" },
+      createEl("div", { className: "sb-group-head" }, createEl("strong", { text: "Bar TV & Firestick" }), bartvActionSel),
+      bartvChannelBox
+    ),
+    createEl("div", { className: "sb-group" },
       createEl("strong", { text: "Smart Plugs & Relays" }),
       plugsWrap
     ),
@@ -157,6 +205,7 @@ export function mountSceneBuilder(dashboard) {
     barWhiteBox.hidden = barModeSel.value !== "white";
     barColourBox.hidden = barModeSel.value !== "colour";
     ptWhiteBox.hidden = ptModeSel.value !== "white";
+    bartvChannelBox.hidden = bartvActionSel.value !== "dtv";
 
     barBriVal.textContent = `${barBri.value}%`;
     barTempVal.textContent = `${barTemp.value}%`;
@@ -228,6 +277,8 @@ export function mountSceneBuilder(dashboard) {
     ptModeSel.value = "unchanged";
     ptBri.value = "50";
     ptTemp.value = "30";
+    bartvActionSel.value = "";
+    setDtvChannelValue("");
     renderPlugsSelectors([], []);
     syncSlidersUI();
   }
@@ -250,6 +301,8 @@ export function mountSceneBuilder(dashboard) {
     ptModeSel.value = cfg.pool_table_mode || "unchanged";
     ptBri.value = String(Math.max(1, Math.min(100, Math.round((cfg.pool_table_brightness ?? 500) / 10))));
     ptTemp.value = String(Math.max(0, Math.min(100, Math.round((cfg.pool_table_temp ?? 300) / 10))));
+    bartvActionSel.value = cfg.bartv_action || "";
+    setDtvChannelValue(cfg.bartv_channel || "");
     renderPlugsSelectors(cfg.plugs_on || [], cfg.plugs_off || []);
     syncSlidersUI();
     formTitle.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -317,6 +370,8 @@ export function mountSceneBuilder(dashboard) {
       pool_table_temp: Number(ptTemp.value) * 10,
       plugs_on,
       plugs_off,
+      bartv_action: bartvActionSel.value || null,
+      bartv_channel: bartvActionSel.value === "dtv" ? (bartvChannelSel.value || null) : null,
     };
   }
 
@@ -426,5 +481,6 @@ export function mountSceneBuilder(dashboard) {
     apiGet("/api/plugs").then((r) => { if (r?.plugs) onPlugsUpdate(r.plugs); }).catch(() => {});
   }
 
+  bartvActionSel.addEventListener("change", syncSlidersUI);
   resetForm();
 }

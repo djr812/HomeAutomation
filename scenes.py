@@ -80,7 +80,8 @@ class SceneSpec:
     loop_effect: str | None = None
     yamaha_action: str | None = None  # "play_subwave" | "stop_subwave"
     yamaha_zone: str = "zone2"  # "main" | "zone2" | "both"
-    bartv_action: str | None = None  # "kayo" | "ambient" | "off"
+    bartv_action: str | None = None  # "home" | "firestick" | "dtv" | "kayo" | "ambient" | "mute" | "off"
+    bartv_channel: str | None = None
 
     @property
     def kind(self) -> str:
@@ -321,6 +322,8 @@ def _spec_to_custom_dict(spec: SceneSpec) -> dict[str, Any]:
         "pool_table_temp": spec.pool_table_temp,
         "plugs_on": list(spec.plugs_on),
         "plugs_off": list(spec.plugs_off),
+        "bartv_action": spec.bartv_action,
+        "bartv_channel": spec.bartv_channel,
     }
 
 
@@ -366,6 +369,17 @@ def _custom_dict_to_spec(data: dict[str, Any], *, slug_override: str | None = No
         bar_sat=_clamp_int(data.get("bar_sat"), 0, 1000, 1000),
         bar_val=_clamp_int(data.get("bar_val"), 10, 1000, 1000),
         pool_table_mode=pt_mode,
+        bartv_action=(
+            str(data.get("bartv_action") or "").strip().lower()
+            if str(data.get("bartv_action") or "").strip().lower()
+            in ("home", "firestick", "dtv", "kayo", "ambient", "mute", "off")
+            else None
+        ),
+        bartv_channel=(
+            "".join(c for c in str(data.get("bartv_channel") or "") if c.isdigit())[:4] or None
+            if str(data.get("bartv_action") or "").strip().lower() == "dtv"
+            else None
+        ),
     )
 
 
@@ -860,19 +874,54 @@ class SceneEngine:
             if action == "off":
                 if has_tv:
                     await self._hw.bartv.set_power(False)
+                    self._hw.bartv._active_mode = None
                 if has_fs:
                     try:
                         await self._hw.firetv.sleep()
                     except Exception:
                         pass
+            elif action == "home":
+                if has_tv:
+                    await self._hw.bartv.set_power(True)
+                    await asyncio.sleep(0.5)
+                    await self._hw.bartv.send_key("HOME")
+                    self._hw.bartv._active_mode = "home"
+                    async def _reassert_home() -> None:
+                        await asyncio.sleep(3.5)
+                        try:
+                            await self._hw.bartv.send_key("HOME")
+                        except Exception:
+                            pass
+                    asyncio.create_task(_reassert_home())
+            elif action == "firestick":
+                if has_tv:
+                    await self._hw.bartv.set_power(True)
+                    self._hw.bartv._active_mode = "firestick"
+                if has_fs:
+                    await self._hw.firetv.send_key("home")
+            elif action == "dtv":
+                if has_tv:
+                    await self._hw.bartv.set_power(True)
+                    await asyncio.sleep(0.5)
+                    await self._hw.bartv.launch_dtv()
+                    self._hw.bartv._active_mode = "dtv"
+                    ch = (spec.bartv_channel or "").strip()
+                    if ch:
+                        await asyncio.sleep(1.0)
+                        await self._hw.bartv.tune_channel(ch)
+            elif action == "mute":
+                if has_tv:
+                    await self._hw.bartv.mute()
             elif action == "kayo":
                 if has_tv:
                     await self._hw.bartv.set_power(True)
+                    self._hw.bartv._active_mode = "firestick"
                 if has_fs:
                     await self._hw.firetv.launch_app("kayo")
             elif action == "ambient":
                 if has_tv:
                     await self._hw.bartv.set_power(True)
+                    self._hw.bartv._active_mode = "firestick"
                 if has_fs:
                     await self._hw.firetv.send_key("home")
                     await asyncio.sleep(0.8)
