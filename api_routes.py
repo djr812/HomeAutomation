@@ -1673,6 +1673,8 @@ def build_api_router(
             if isinstance(user, str):
                 user = {"username": user}
             _audit(user, request, f"broadlink.{device}.{command}", target=device)
+            if getattr(hw, "bar_autofan", None):
+                hw.bar_autofan.notify_manual_override(device)
         return res
 
     @router.post("/broadlink/reload")
@@ -1689,6 +1691,42 @@ def build_api_router(
         res = await asyncio.to_thread(hw.broadlink.set_assumed_power, device, bool(body["power"]))
         return {**res, "broadlink": hw.broadlink.get_state()}
 
+
+    # ------------------------------------------------------------------
+    # Bar Area Auto-Fan (WeeWX Feels-Like)
+    # ------------------------------------------------------------------
+    @router.get("/fans/autofan")
+    async def api_fans_autofan_status():
+        af = getattr(hw, "bar_autofan", None)
+        if not af:
+            return JSONResponse({"ok": False, "error": "BarAutoFan not initialised"}, status_code=503)
+        if af.get_status().get("reading") is None:
+            await af.evaluate_now(force_read_only=True)
+        return af.get_status()
+
+    @router.post("/fans/autofan/config")
+    async def api_fans_autofan_config(request: Request):
+        af = getattr(hw, "bar_autofan", None)
+        if not af:
+            return JSONResponse({"ok": False, "error": "BarAutoFan not initialised"}, status_code=503)
+        body = await request.json()
+        af.update_config(body if isinstance(body, dict) else {})
+        return await af.evaluate_now()
+
+    @router.post("/fans/autofan/check")
+    async def api_fans_autofan_check():
+        af = getattr(hw, "bar_autofan", None)
+        if not af:
+            return JSONResponse({"ok": False, "error": "BarAutoFan not initialised"}, status_code=503)
+        return await af.evaluate_now()
+
+    @router.post("/fans/autofan/clear-override")
+    async def api_fans_autofan_clear_override():
+        af = getattr(hw, "bar_autofan", None)
+        if not af:
+            return JSONResponse({"ok": False, "error": "BarAutoFan not initialised"}, status_code=503)
+        af.clear_override()
+        return await af.evaluate_now()
 
     return router
 

@@ -52,3 +52,4 @@ spotify_tokens.json
 bartv_cert.pem
 bartv_key.pem
 !data/broadlink_codes.json
+data/bar_autofan.json
