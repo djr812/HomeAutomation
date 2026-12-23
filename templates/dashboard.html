@@ -44,29 +44,19 @@
         <span id="tile-scenes-status" class="ha-pill ha-pill-muted">Loading…</span>
       </div>
     </button>
-    <button type="button" class="card launcher-tile" data-modal-open="modal-bar-lights">
+    <button type="button" class="card launcher-tile" data-modal-open="modal-lights">
       <div class="launcher-tile-head">
-        <span class="launcher-tile-title">Bar Downlights</span>
+        <span class="launcher-tile-title">Lights</span>
         <span class="launcher-tile-chevron" aria-hidden="true">›</span>
       </div>
       <div class="launcher-tile-status">
-        <span id="tile-bar-status" class="ha-pill ha-pill-muted">Loading…</span>
-      </div>
-    </button>
-
-    <button type="button" class="card launcher-tile" data-modal-open="modal-pool-table">
-      <div class="launcher-tile-head">
-        <span class="launcher-tile-title">Pool Table Lights</span>
-        <span class="launcher-tile-chevron" aria-hidden="true">›</span>
-      </div>
-      <div class="launcher-tile-status">
-        <span id="tile-pool-table-status" class="ha-pill ha-pill-muted">3 bulbs</span>
+        <span id="tile-lights-status" class="ha-pill ha-pill-muted">3 Groups</span>
       </div>
     </button>
 
     <button type="button" class="card launcher-tile" data-modal-open="modal-plugs">
       <div class="launcher-tile-head">
-        <span class="launcher-tile-title">Smart Plugs &amp; Relays</span>
+        <span class="launcher-tile-title">Smart Plugs</span>
         <span class="launcher-tile-chevron" aria-hidden="true">›</span>
       </div>
       <div class="launcher-tile-status">
@@ -77,7 +67,7 @@
 
     <button type="button" class="card launcher-tile" data-modal-open="modal-aircon">
       <div class="launcher-tile-head">
-        <span class="launcher-tile-title">{{ ac_name | default("Living/Media Room A/C", true) }}</span>
+        <span class="launcher-tile-title">A/C</span>
         <span class="launcher-tile-chevron" aria-hidden="true">›</span>
       </div>
       <div class="launcher-tile-status">
@@ -114,20 +104,11 @@
 
     <button type="button" class="card launcher-tile" data-modal-open="modal-firetv">
       <div class="launcher-tile-head">
-        <span class="launcher-tile-title">Bar TV &amp; Firestick</span>
+        <span class="launcher-tile-title">TV</span>
         <span class="launcher-tile-chevron" aria-hidden="true">›</span>
       </div>
       <div class="launcher-tile-status">
         <span id="tile-firetv-status" class="ha-pill ha-pill-muted">Loading…</span>
-      </div>
-    </button>
-    <button type="button" class="card launcher-tile" data-modal-open="modal-lightning">
-      <div class="launcher-tile-head">
-        <span class="launcher-tile-title">Lightning Chaser</span>
-        <span class="launcher-tile-chevron" aria-hidden="true">›</span>
-      </div>
-      <div class="launcher-tile-status">
-        <span id="tile-lightning-status" class="ha-pill ha-pill-muted">Effects &amp; Settings</span>
       </div>
     </button>
   </section>
@@ -153,11 +134,47 @@
     </div>
   </article>
 </div>
+<!-- Tier 2: Lights Picker -->
+<div id="modal-lights" class="ha-modal" role="dialog" aria-modal="true" aria-labelledby="heading-lights-picker" hidden>
+  <div class="ha-modal-backdrop" data-modal-close></div>
+  <article class="card ha-modal-panel ha-modal-panel-picker">
+    <div class="dash-card-head ha-modal-head">
+      <div class="dash-card-title">
+        <h2 id="heading-lights-picker">Lights</h2>
+      </div>
+      <div class="dash-card-meta">
+        <button type="button" class="ha-btn ha-btn-ghost ha-modal-close-btn" data-modal-close aria-label="Close">✕</button>
+      </div>
+    </div>
+    <div class="dash-card-body ha-modal-body">
+      <div class="picker-grid">
+        <button type="button" class="ha-btn picker-tile" data-modal-switch="modal-bar-lights">
+          <span class="picker-tile-icon" aria-hidden="true">💡</span>
+          <span class="picker-tile-name">Bar Downlights</span>
+          <span id="tile-bar-status" class="ha-pill ha-pill-muted">Loading…</span>
+        </button>
+        <button type="button" class="ha-btn picker-tile" data-modal-switch="modal-pool-table">
+          <span class="picker-tile-icon" aria-hidden="true">🎱</span>
+          <span class="picker-tile-name">Pool Table Lights</span>
+          <span id="tile-pool-table-status" class="ha-pill ha-pill-muted">3 bulbs</span>
+        </button>
+        <button type="button" class="ha-btn picker-tile" data-modal-switch="modal-lightning">
+          <span class="picker-tile-icon" aria-hidden="true">⚡</span>
+          <span class="picker-tile-name">Lightning Chaser</span>
+          <span class="picker-tile-sub">Effects &amp; Settings</span>
+        </button>
+      </div>
+    </div>
+  </article>
+</div>
+
+<!-- Tier 3: Bar Downlights -->
 <div id="modal-bar-lights" class="ha-modal" role="dialog" aria-modal="true" aria-labelledby="heading-bar-lights" hidden>
   <div class="ha-modal-backdrop" data-modal-close></div>
   <article id="card-bar-lights" class="card ha-modal-panel">
     <div class="dash-card-head ha-modal-head">
       <div class="dash-card-title">
+        <button type="button" class="ha-btn ha-btn-ghost ha-modal-back-btn" data-modal-switch="modal-lights">← Lights</button>
         <h2 id="heading-bar-lights">Bar Downlights</h2>
       </div>
       <div class="dash-card-meta">
@@ -185,6 +202,7 @@
   <article id="card-pool-table" class="card ha-modal-panel">
     <div class="dash-card-head ha-modal-head">
       <div class="dash-card-title">
+        <button type="button" class="ha-btn ha-btn-ghost ha-modal-back-btn" data-modal-switch="modal-lights">← Lights</button>
         <h2 id="heading-pool-table">Pool Table Lights</h2>
       </div>
       <div class="dash-card-meta">
@@ -445,6 +463,7 @@
   <article id="lightning-section" class="card ha-modal-panel">
     <div class="dash-card-head ha-modal-head">
       <div class="dash-card-title">
+        <button type="button" class="ha-btn ha-btn-ghost ha-modal-back-btn" data-modal-switch="modal-lights">← Lights</button>
         <h2 id="heading-lightning">Lightning Chaser</h2>
       </div>
       <div class="dash-card-meta">
