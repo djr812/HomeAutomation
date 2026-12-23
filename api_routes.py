@@ -1482,7 +1482,19 @@ def build_api_router(
         if err is not None:
             return err
         state = await hw.bartv.get_status()
-        return {"ok": True, "bartv": state}
+        return {"ok": True, "bartv": _enrich_bartv(state)}
+
+
+    def _enrich_bartv(state: dict | None, *, force_off: bool = False) -> dict | None:
+        if not isinstance(state, dict):
+            return state
+        out = dict(state)
+        if force_off:
+            out["is_on"] = False
+            hw.bartv._active_mode = None
+        out["mode"] = getattr(hw.bartv, "_active_mode", None)
+        out["channel"] = getattr(hw.bartv, "_current_channel", None)
+        return out
 
     @router.post("/bartv/power")
     async def api_bartv_power(request: Request):
@@ -1508,7 +1520,7 @@ def build_api_router(
         except Exception as exc:
             return _err(f"BarTV power command failed: {exc}", 502)
         _audit(user, request, "bartv.power", target="bar_tv", detail=_fmt_detail({"on": on}))
-        return {"ok": True, "bartv": tv_state, "firetv": fs_state}
+        return {"ok": True, "bartv": _enrich_bartv(tv_state, force_off=not on), "firetv": fs_state}
 
     @router.post("/bartv/mute")
     async def api_bartv_mute(request: Request):
@@ -1521,7 +1533,7 @@ def build_api_router(
         except Exception as exc:
             return _err(f"BarTV mute command failed: {exc}", 502)
         _audit(user, request, "bartv.mute", target="bar_tv")
-        return {"ok": True, "bartv": tv_state}
+        return {"ok": True, "bartv": _enrich_bartv(tv_state)}
 
     @router.get("/firetv/status")
     async def api_firetv_status(request: Request):
@@ -1807,7 +1819,8 @@ def build_api_router(
         except Exception as exc:
             return _err(f"BarTV input switch failed: {exc}", 502)
         _audit(user, request, "bartv.input", target="bar_tv", detail=_fmt_detail({"mode": mode}))
-        return {"ok": True, "mode": mode, "bartv": tv_state, "firetv": fs_state}
+        hw.bartv._active_mode = mode
+        return {"ok": True, "mode": mode, "bartv": _enrich_bartv(tv_state), "firetv": fs_state}
 
     @router.post("/bartv/source")
     async def api_bartv_source():
@@ -1830,6 +1843,7 @@ def build_api_router(
         channel = str(body.get("channel", "")).strip()
         try:
             res = await hw.bartv.tune_channel(channel)
+            hw.bartv._active_mode = "dtv"
             return {"ok": True, **res}
         except Exception as exc:
             return JSONResponse({"ok": False, "error": str(exc)}, status_code=502)

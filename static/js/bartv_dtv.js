@@ -21,6 +21,7 @@ async function sendDtvKey(key, label) {
       setDtvStatus(`Error: ${res.error}`);
     } else if (key === "LAST_CHANNEL") {
       setDtvStatus(res.channel ? `Switched to Ch ${res.channel}` : (res.note || "Tune 2 channels first"));
+      if (res.channel) window.dispatchEvent(new CustomEvent("ha:bartv-updated", { detail: { is_on: true, online: true, mode: "dtv", channel: String(res.channel) } }));
     } else {
       setDtvStatus(`Sent ${label || key}`);
     }
@@ -34,6 +35,7 @@ async function tuneChannel(ch, name) {
   try {
     const res = await apiJson("/api/bartv/dtv/channel", "POST", { channel: ch });
     setDtvStatus(res.ok ? `Tuned ${ch}${name ? " · " + name : ""}` : `Error: ${res.error}`);
+    if (res.ok) window.dispatchEvent(new CustomEvent("ha:bartv-updated", { detail: { is_on: true, online: true, mode: "dtv", channel: String(ch) } }));
   } catch (err) {
     setDtvStatus(`Error: ${err.message}`);
   }

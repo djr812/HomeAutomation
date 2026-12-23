@@ -3,6 +3,20 @@ import { apiGet, apiPost, showToast } from "./api.js";
 let ftvState = null;
 let tvState = null;
 
+function formatFirestickApp(raw) {
+  if (!raw) return "";
+  const low = String(raw).toLowerCase();
+  if (low.includes("launcher") || low === "home") return "";
+  if (low.includes("ftvambient") || low.includes("ambient")) return "Ambient";
+  if (low.includes("kayo")) return "Kayo";
+  if (low.includes("youtube")) return "YouTube";
+  if (low.includes("netflix")) return "Netflix";
+  if (low.includes("disney")) return "Disney+";
+  if (low.includes("prime") || low.includes("avod")) return "Prime Video";
+  if (low.includes("spotify")) return "Spotify";
+  return raw.split(".").pop();
+}
+
 function updateBadges() {
   const tile = document.getElementById("tile-firetv-status");
   const badge = document.getElementById("firetv-summary-badge");
@@ -14,14 +28,25 @@ function updateBadges() {
     if (tvState?.online) {
       if (tvState.is_on) {
         isOn = true;
-        const app = ftvState?.online && ftvState?.awake ? (ftvState.app || "Firestick") : "TV On";
-        text = `On · ${app}`;
+        const mode = tvState.mode;
+        if (mode === "dtv") {
+          text = tvState.channel ? `On · DTV Ch ${tvState.channel}` : "On · DTV";
+        } else if (mode === "home") {
+          text = "On · Home";
+        } else if (mode === "firestick") {
+          const app = ftvState?.online && ftvState?.awake ? formatFirestickApp(ftvState.app) : "";
+          text = app ? `On · Firestick - ${app}` : "On · Firestick";
+        } else {
+          const app = ftvState?.online && ftvState?.awake ? formatFirestickApp(ftvState.app) : "";
+          text = app ? `On · Firestick - ${app}` : "On";
+        }
       } else {
         text = "Off";
       }
     } else if (ftvState?.online) {
       isOn = !!ftvState.awake;
-      text = ftvState.awake ? `On · ${ftvState.app || "Home"}` : "Asleep";
+      const app = formatFirestickApp(ftvState.app);
+      text = ftvState.awake ? (app ? `Firestick - ${app}` : "Firestick") : "Asleep";
     } else {
       text = "Offline";
     }
@@ -39,7 +64,8 @@ function updateBadges() {
     let fsOn = false;
     if (ftvState?.online) {
       fsOn = !!ftvState.awake;
-      fsText = ftvState.awake ? `Awake · ${ftvState.app || "Home"}` : "Asleep";
+      const app = formatFirestickApp(ftvState.app);
+      fsText = ftvState.awake ? (app ? `Awake · ${app}` : "Awake · Home") : "Asleep";
     }
     fsBadge.textContent = fsText;
     fsBadge.className = `ha-pill ${fsOn ? "ha-pill-on" : "ha-pill-muted"}`;
@@ -127,9 +153,7 @@ export function mountFireTV() {
           <div style="font-size:0.78rem; opacity:0.75; text-transform:uppercase; letter-spacing:0.04em;">Firestick 4K Max — Quick Apps</div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
             <button type="button" class="ha-btn ha-btn-primary" data-ftv-app="kayo">🎯 Kayo Sports</button>
-            <button type="button" class="ha-btn ha-btn-ghost" data-ftv-app="smarttube">▶ SmartTube</button>
             <button type="button" class="ha-btn ha-btn-ghost" data-ftv-ambient="1">✨ Ambient Visuals</button>
-            <button type="button" class="ha-btn ha-btn-ghost" data-ftv-key="home">📺 Switch to Firestick</button>
           </div>
         </section>
 
@@ -153,6 +177,14 @@ export function mountFireTV() {
             <button type="button" class="ha-btn ha-btn-ghost" data-ftv-key="menu">☰ Menu</button>
           </div>
         </section>
+        <section style="border:1px solid var(--border, rgba(255,255,255,0.12)); border-radius:12px; padding:12px; display:flex; flex-direction:column; gap:10px; align-items:center;">
+          <div style="width:100%; font-size:0.78rem; opacity:0.75; text-transform:uppercase; letter-spacing:0.04em;">Kogan TV Volume</div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:center;">
+            <button type="button" class="ha-btn ha-btn-ghost" data-tv-key="VOLUME_DOWN">🔉 Vol −</button>
+            <button type="button" class="ha-btn ha-btn-ghost" data-tv-mute="1">🔇 Mute</button>
+            <button type="button" class="ha-btn ha-btn-ghost" data-tv-key="VOLUME_UP">🔊 Vol +</button>
+          </div>
+        </section>
       </div>
     `;
 
@@ -171,6 +203,16 @@ export function mountFireTV() {
       if (keyBtn) {
         const key = keyBtn.getAttribute("data-ftv-key");
         await sendAction("/api/firetv/key", { key });
+        return;
+      }
+      if (e.target.closest("[data-tv-mute]")) {
+        await sendAction("/api/bartv/mute", {}, "Toggled Bar TV Mute");
+        return;
+      }
+      const tvKey = e.target.closest("[data-tv-key]");
+      if (tvKey) {
+        const key = tvKey.getAttribute("data-tv-key");
+        await sendAction("/api/bartv/dtv/key", { key });
       }
     });
   }
@@ -216,6 +258,13 @@ export function mountFireTV() {
     if (tvKey) {
       const key = tvKey.getAttribute("data-tv-key");
       await sendAction("/api/bartv/dtv/key", { key });
+    }
+  });
+
+  window.addEventListener("ha:bartv-updated", (ev) => {
+    if (ev.detail) {
+      tvState = { ...(tvState || {}), ...ev.detail };
+      updateBadges();
     }
   });
 
