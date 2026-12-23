@@ -31,6 +31,7 @@ from api_routes import build_api_router
 from auth import AuthDB, MIN_PASSWORD_LENGTH, is_ip_in_lan, resolve_db_path
 from drivers.manager import HardwareManager
 from bar_autofan import BarAutoFan
+from media_autoclimate import MediaAutoClimate
 from effects import LightningChaser
 from mailer import send_password_reset_email, smtp_is_configured
 from scenes import SceneEngine
@@ -642,8 +643,10 @@ async def serve_both() -> None:
             pass
 
     hw.bar_autofan = BarAutoFan(hw)
+    hw.media_autoclimate = MediaAutoClimate(hw)
     await hw.start(connect_now=True)
     await hw.bar_autofan.start()
+    await hw.media_autoclimate.start()
     try:
         mode = "MOCK" if settings.mock_hardware else "LIVE"
         logger.info(
@@ -660,6 +663,7 @@ async def serve_both() -> None:
         shutdown_event.set()
         await scenes.stop()
         await asyncio.to_thread(chaser.stop, 5.0)
+        await hw.media_autoclimate.stop()
         await hw.bar_autofan.stop()
         await hw.stop()
 

@@ -80,7 +80,7 @@ async function refreshAutoFan() {
 }
 
 document.addEventListener("click", (e) => {
-  if (e.target.closest('[data-modal-open="modal-fans"], [data-modal-switch="modal-fans"]')) {
+  if (e.target.closest('[data-modal-open="modal-fan-bar-overhead"], [data-modal-switch="modal-fan-bar-overhead"]')) {
     refreshAutoFan();
   }
 });

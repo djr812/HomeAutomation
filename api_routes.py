@@ -743,6 +743,8 @@ def build_api_router(
 
     @router.post("/aircon")
     async def api_ac_update(request: Request):
+        if getattr(hw, "media_autoclimate", None):
+            hw.media_autoclimate.notify_manual_override("aircon")
         user, err = _require_write(request)
         if err is not None:
             return err
@@ -1675,6 +1677,8 @@ def build_api_router(
             _audit(user, request, f"broadlink.{device}.{command}", target=device)
             if getattr(hw, "bar_autofan", None):
                 hw.bar_autofan.notify_manual_override(device)
+            if getattr(hw, "media_autoclimate", None):
+                hw.media_autoclimate.notify_manual_override(device)
         return res
 
     @router.post("/broadlink/reload")
@@ -1727,6 +1731,42 @@ def build_api_router(
             return JSONResponse({"ok": False, "error": "BarAutoFan not initialised"}, status_code=503)
         af.clear_override()
         return await af.evaluate_now()
+
+    # ------------------------------------------------------------------
+    # Media Room Auto-Climate (WeeWX Indoor Temp & Humidity)
+    # ------------------------------------------------------------------
+    @router.get("/media/autoclimate")
+    async def api_media_autoclimate_status():
+        mc = getattr(hw, "media_autoclimate", None)
+        if not mc:
+            return JSONResponse({"ok": False, "error": "MediaAutoClimate not initialised"}, status_code=503)
+        if mc.get_status().get("reading") is None:
+            await mc.evaluate_now(force_read_only=True)
+        return mc.get_status()
+
+    @router.post("/media/autoclimate/config")
+    async def api_media_autoclimate_config(request: Request):
+        mc = getattr(hw, "media_autoclimate", None)
+        if not mc:
+            return JSONResponse({"ok": False, "error": "MediaAutoClimate not initialised"}, status_code=503)
+        body = await request.json()
+        mc.update_config(body if isinstance(body, dict) else {})
+        return await mc.evaluate_now()
+
+    @router.post("/media/autoclimate/check")
+    async def api_media_autoclimate_check():
+        mc = getattr(hw, "media_autoclimate", None)
+        if not mc:
+            return JSONResponse({"ok": False, "error": "MediaAutoClimate not initialised"}, status_code=503)
+        return await mc.evaluate_now()
+
+    @router.post("/media/autoclimate/clear-override")
+    async def api_media_autoclimate_clear_override():
+        mc = getattr(hw, "media_autoclimate", None)
+        if not mc:
+            return JSONResponse({"ok": False, "error": "MediaAutoClimate not initialised"}, status_code=503)
+        mc.clear_override()
+        return await mc.evaluate_now()
 
     return router
 

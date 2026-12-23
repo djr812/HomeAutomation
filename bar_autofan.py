@@ -244,7 +244,17 @@ class BarAutoFan:
             self._last_reading = reading
             self._last_checked_ts = time.time()
 
-            if force_read_only or not self._config.get("enabled", False):
+            if force_read_only:
+                return self.get_status()
+
+            if not self._config.get("enabled", False):
+                if self._current_speed > 0 or self._pedestal_on:
+                    if self._current_speed > 0:
+                        await self._apply_overhead_speed(0)
+                    if self._pedestal_on:
+                        await self._apply_pedestal(False)
+                    self._last_action = "Disabled — fans off"
+                    logger.info("BarAutoFan: %s", self._last_action)
                 return self.get_status()
 
             if time.time() < self._override_until:
