@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dtv_epg import get_brisbane_now_playing
+
 import asyncio
 import json
 import math
@@ -1767,6 +1769,94 @@ def build_api_router(
             return JSONResponse({"ok": False, "error": "MediaAutoClimate not initialised"}, status_code=503)
         mc.clear_override()
         return await mc.evaluate_now()
+
+    # ------------------------------------------------------------------
+    # Bar TV DTV (Network Channel Tuning + Brisbane XMLTV Guide)
+    # ------------------------------------------------------------------
+
+    @router.post("/bartv/input")
+    async def api_bartv_input(request: Request):
+        user, err = _require_write(request)
+        if err is not None:
+            return err
+        assert user is not None
+        try:
+            data = await _read_json(request, allowed={"mode"}, allow_empty=False)
+            mode = str(data.get("mode", "")).strip().lower()
+            if mode not in {"home", "firestick", "dtv"}:
+                return _err(f"Unsupported mode: {mode}", 400)
+            tv_state = await hw.bartv.set_power(True)
+            fs_state = None
+            if mode == "home":
+                await asyncio.sleep(0.5)
+                await hw.bartv.send_key("HOME")
+                async def _reassert_home() -> None:
+                    await asyncio.sleep(3.5)
+                    try:
+                        await hw.bartv.send_key("HOME")
+                    except Exception:
+                        pass
+                asyncio.create_task(_reassert_home())
+            elif mode == "firestick":
+                fs_state = await hw.firetv.send_key("home")
+            elif mode == "dtv":
+                await asyncio.sleep(0.5)
+                await hw.bartv.launch_dtv()
+        except ValueError as exc:
+            return _err(str(exc), 400)
+        except Exception as exc:
+            return _err(f"BarTV input switch failed: {exc}", 502)
+        _audit(user, request, "bartv.input", target="bar_tv", detail=_fmt_detail({"mode": mode}))
+        return {"ok": True, "mode": mode, "bartv": tv_state, "firetv": fs_state}
+
+    @router.post("/bartv/source")
+    async def api_bartv_source():
+        try:
+            res = await hw.bartv.source()
+            return {"ok": True, **res}
+        except Exception as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=502)
+
+    @router.get("/bartv/dtv/guide")
+    async def api_bartv_dtv_guide(refresh: bool = False):
+        try:
+            return await asyncio.to_thread(get_brisbane_now_playing, refresh)
+        except Exception as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=502)
+
+    @router.post("/bartv/dtv/channel")
+    async def api_bartv_dtv_channel(request: Request):
+        body = await request.json()
+        channel = str(body.get("channel", "")).strip()
+        try:
+            res = await hw.bartv.tune_channel(channel)
+            return {"ok": True, **res}
+        except Exception as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=502)
+
+    @router.post("/bartv/dtv/key")
+    async def api_bartv_dtv_key(request: Request):
+        body = await request.json()
+        key = str(body.get("key", "")).strip().upper()
+        allowed = {
+            "CHANNEL_UP", "CHANNEL_DOWN", "LAST_CHANNEL",
+            "GUIDE", "INFO", "BACK", "HOME", "TV", "TV_INPUT",
+            "DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT", "DPAD_CENTER",
+            "VOLUME_UP", "VOLUME_DOWN", "MUTE",
+            "0", "1", "2", "3", "4", "5", "6", "7", "8", "9",
+        }
+        if key not in allowed:
+            return JSONResponse({"ok": False, "error": f"Unsupported key: {key}"}, status_code=400)
+        try:
+            if key == "MUTE":
+                res = await hw.bartv.mute()
+            elif key == "LAST_CHANNEL":
+                res = await hw.bartv.last_channel()
+            else:
+                res = await hw.bartv.send_key(key)
+            return {"ok": True, **res}
+        except Exception as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=502)
 
     return router
 

@@ -170,3 +170,71 @@ class BarTVDriver:
             await asyncio.sleep(0.3)
             self._last_error = None
             return {"ip": self.ip, "online": True, "via": "broadlink_ir"}
+
+    async def send_key(self, key: str) -> dict[str, Any]:
+        key = key.strip().upper()
+        async with self._lock:
+            last_exc: Exception | None = None
+            for attempt in range(2):
+                try:
+                    r = await self._ensure_connected()
+                    r.send_key_command(key)
+                    self._last_error = None
+                    return {"ip": self.ip, "online": True, "key": key, "via": "network"}
+                except Exception as exc:
+                    last_exc = exc
+                    self._drop_remote()
+                    if attempt == 0:
+                        await asyncio.sleep(0.5)
+            assert last_exc is not None
+            raise last_exc
+
+    async def tune_channel(self, channel: str) -> dict[str, Any]:
+        digits = "".join(ch for ch in str(channel) if ch.isdigit())
+        if not digits:
+            raise ValueError("Channel must contain digits")
+        async with self._lock:
+            last_exc: Exception | None = None
+            for attempt in range(2):
+                try:
+                    r = await self._ensure_connected()
+                    for idx, d in enumerate(digits):
+                        if idx > 0:
+                            await asyncio.sleep(0.15)
+                        r.send_key_command(d)
+                    self._last_error = None
+                    prev = getattr(self, "_current_channel", None)
+                    if prev and prev != digits:
+                        self._previous_channel = prev
+                    self._current_channel = digits
+                    return {"ip": self.ip, "online": True, "channel": digits, "via": "network"}
+                except Exception as exc:
+                    last_exc = exc
+                    self._drop_remote()
+                    if attempt == 0:
+                        await asyncio.sleep(0.5)
+            assert last_exc is not None
+            raise last_exc
+
+    async def last_channel(self) -> dict[str, Any]:
+        prev = getattr(self, "_previous_channel", None)
+        if prev:
+            return await self.tune_channel(prev)
+        return {"ip": self.ip, "online": True, "channel": None, "note": "Tune 2 channels first"}
+
+    async def launch_dtv(self) -> dict[str, Any]:
+        async with self._lock:
+            last_exc: Exception | None = None
+            for attempt in range(2):
+                try:
+                    r = await self._ensure_connected()
+                    r.send_launch_app_command("content://android.media.tv/channel")
+                    self._last_error = None
+                    return {"ip": self.ip, "online": True, "input": "dtv", "via": "network"}
+                except Exception as exc:
+                    last_exc = exc
+                    self._drop_remote()
+                    if attempt == 0:
+                        await asyncio.sleep(0.5)
+            assert last_exc is not None
+            raise last_exc

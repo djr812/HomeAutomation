@@ -369,15 +369,56 @@
   <article id="card-firetv" class="card ha-modal-panel">
     <div class="dash-card-head ha-modal-head">
       <div>
-        <h2 id="heading-firetv">Bar TV &amp; Firestick</h2>
+        <h2 id="heading-firetv">Bar TV</h2>
       </div>
       <div class="dash-card-actions">
         <span id="firetv-summary-badge" class="ha-pill ha-pill-muted">Loading…</span>
-        <button id="btn-refresh-firetv" class="ha-btn ha-btn-ghost ha-btn-icon" type="button" aria-label="Refresh Bar Firestick" title="Refresh Bar Firestick">↻</button>
+        <button id="btn-refresh-firetv" class="ha-btn ha-btn-ghost ha-btn-icon" type="button" aria-label="Refresh Bar TV" title="Refresh Bar TV">↻</button>
         <button type="button" class="ha-btn ha-btn-ghost ha-modal-close-btn" data-modal-close aria-label="Close">✕</button>
       </div>
     </div>
     <div id="firetv-body" class="dash-card-body ha-modal-body">
+      <span class="ha-pill ha-pill-muted">Loading…</span>
+    </div>
+  </article>
+</div>
+
+
+
+<div id="modal-firestick" class="ha-modal" role="dialog" aria-modal="true" aria-labelledby="heading-firestick" hidden>
+  <div class="ha-modal-backdrop" data-modal-close></div>
+  <article class="card ha-modal-panel">
+    <div class="dash-card-head ha-modal-head">
+      <div class="dash-card-title ha-modal-title-with-back">
+        <button type="button" class="ha-btn ha-btn-ghost ha-modal-back-btn" data-modal-switch="modal-firetv">← Bar TV</button>
+        <h2 id="heading-firestick">Firestick 4K Max</h2>
+      </div>
+      <div class="dash-card-actions">
+        <span id="firestick-summary-badge" class="ha-pill ha-pill-muted">Loading…</span>
+        <button id="btn-refresh-firestick" class="ha-btn ha-btn-ghost ha-btn-icon" type="button" aria-label="Refresh Firestick" title="Refresh Firestick">↻</button>
+        <button type="button" class="ha-btn ha-btn-ghost ha-modal-close-btn" data-modal-close aria-label="Close">✕</button>
+      </div>
+    </div>
+    <div id="firestick-body" class="dash-card-body ha-modal-body">
+      <span class="ha-pill ha-pill-muted">Loading…</span>
+    </div>
+  </article>
+</div>
+
+<div id="modal-bartv-dtv" class="ha-modal" role="dialog" aria-modal="true" aria-labelledby="heading-bartv-dtv" hidden>
+  <div class="ha-modal-backdrop" data-modal-close></div>
+  <article class="card ha-modal-panel ha-modal-panel-wide">
+    <div class="dash-card-head ha-modal-head">
+      <div class="dash-card-title ha-modal-title-with-back">
+        <button type="button" class="ha-btn ha-btn-ghost ha-modal-back-btn" data-modal-switch="modal-firetv">← Bar TV</button>
+        <h2 id="heading-bartv-dtv">Bar TV — DTV Channels</h2>
+      </div>
+      <div class="dash-card-actions">
+        <button id="btn-refresh-dtv" class="ha-btn ha-btn-ghost ha-btn-icon" type="button" aria-label="Refresh Guide" title="Refresh Guide">↻</button>
+        <button type="button" class="ha-btn ha-btn-ghost ha-modal-close-btn" data-modal-close aria-label="Close">✕</button>
+      </div>
+    </div>
+    <div id="bartv-dtv-body" class="dash-card-body ha-modal-body">
       <span class="ha-pill ha-pill-muted">Loading…</span>
     </div>
   </article>
@@ -601,8 +642,9 @@
 {% endblock %}
 
 {% block scripts %}
-<script type="module" src="/static/js/app.js?v=43"></script>
+<script type="module" src="/static/js/app.js?v=1798060151"></script>
 <script type="module" src="/static/js/modals.js?v=3"></script>
 <script type="module" src="/static/js/bar_autofan.js?v=2"></script>
 <script type="module" src="/static/js/media_autoclimate.js?v=1"></script>
+<script type="module" src="/static/js/bartv_dtv.js?v=3"></script>
 {% endblock %}
