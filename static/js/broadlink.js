@@ -49,6 +49,7 @@ export function mountBroadlink() {
           <button type="button" class="ha-btn" data-bl-dev="fosi_amp" data-bl-cmd="power" data-bl-label="Fosi Power">⏻ Power</button>
           <button type="button" class="ha-btn" data-bl-dev="fosi_amp" data-bl-cmd="volume_down" data-bl-label="Fosi Vol −">🔉 Vol −</button>
           <button type="button" class="ha-btn" data-bl-dev="fosi_amp" data-bl-cmd="volume_up" data-bl-label="Fosi Vol +">🔊 Vol +</button>
+          <button type="button" class="ha-btn" data-bl-resync="fosi_amp" data-bl-label="Fosi Amp">🔄 Sync: …</button>
         </div>
       </section>
     `;
@@ -71,12 +72,14 @@ export function mountBroadlink() {
             <div style="font-size:0.82rem; opacity:0.75; margin-bottom:6px;">Left Fan</div>
             <div style="display:flex; flex-wrap:wrap; gap:6px;">
               ${fanButtonsHtml("bar_fan_left", "Bar Left")}
+              <button type="button" class="ha-btn" data-bl-resync="bar_fan_left" data-bl-label="Bar Left Fan">🔄 Sync: …</button>
             </div>
           </div>
           <div>
             <div style="font-size:0.82rem; opacity:0.75; margin-bottom:6px;">Right Fan</div>
             <div style="display:flex; flex-wrap:wrap; gap:6px;">
               ${fanButtonsHtml("bar_fan_right", "Bar Right")}
+              <button type="button" class="ha-btn" data-bl-resync="bar_fan_right" data-bl-label="Bar Right Fan">🔄 Sync: …</button>
             </div>
           </div>
         </div>
@@ -92,6 +95,7 @@ export function mountBroadlink() {
       <section class="bl-group">
         <div style="display:flex; flex-wrap:wrap; gap:10px;">
           <button type="button" class="ha-btn ha-btn-primary" style="min-width:160px; padding:0.75rem 1.25rem; font-size:1rem;" data-bl-dev="bar_floor_fans" data-bl-cmd="power" data-bl-label="Bar Pedestal Fans Power">⏻ Power Toggle</button>
+          <button type="button" class="ha-btn" data-bl-resync="bar_floor_fans" data-bl-label="Bar Pedestal Fans">🔄 Sync: …</button>
         </div>
       </section>
     `;
@@ -114,12 +118,14 @@ export function mountBroadlink() {
             <div style="font-size:0.82rem; opacity:0.75; margin-bottom:6px;">Left Fan</div>
             <div style="display:flex; flex-wrap:wrap; gap:6px;">
               ${fanButtonsHtml("media_fan_left", "Media Left")}
+              <button type="button" class="ha-btn" data-bl-resync="media_fan_left" data-bl-label="Media Left Fan">🔄 Sync: …</button>
             </div>
           </div>
           <div>
             <div style="font-size:0.82rem; opacity:0.75; margin-bottom:6px;">Right Fan</div>
             <div style="display:flex; flex-wrap:wrap; gap:6px;">
               ${fanButtonsHtml("media_fan_right", "Media Right")}
+              <button type="button" class="ha-btn" data-bl-resync="media_fan_right" data-bl-label="Media Right Fan">🔄 Sync: …</button>
             </div>
           </div>
         </div>
@@ -127,11 +133,39 @@ export function mountBroadlink() {
     `;
   }
 
+  let blPower = {};
+
+  function applyBroadlinkState(payload) {
+    const root = payload?.broadlink || payload || {};
+    const bag = root.state || root.assumed_power || root.devices || root;
+    if (bag && typeof bag === "object") {
+      for (const [k, v] of Object.entries(bag)) {
+        if (typeof v === "boolean") blPower[k] = v;
+        else if (v && typeof v === "object" && typeof v.power === "boolean") blPower[k] = v.power;
+      }
+    }
+    document.querySelectorAll("button[data-bl-resync]").forEach((b) => {
+      const dev = b.dataset.blResync;
+      const on = Boolean(blPower[dev]);
+      b.textContent = `🔄 Tracked: ${on ? "ON" : "OFF"} (Flip)`;
+      b.title = "Flip tracked state without sending IR/RF";
+    });
+  }
+
+  async function refreshBroadlinkState() {
+    try {
+      const r = await fetch("/api/broadlink/status");
+      const data = await r.json();
+      if (data?.ok) applyBroadlinkState(data);
+    } catch (_) {}
+  }
+
   // Single lightweight status check on page load
   fetch("/api/broadlink/status")
     .then((r) => r.json())
     .then((data) => {
       if (data?.ok) {
+        applyBroadlinkState(data);
         if (fansPill) {
           fansPill.textContent = "3 fan groups";
           fansPill.className = "ha-pill";
@@ -146,6 +180,38 @@ export function mountBroadlink() {
       if (fansPill) fansPill.textContent = "Offline";
       if (ampPill) ampPill.textContent = "Offline";
     });
+
+  // 1-tap ReSync handler (flips tracked state without transmitting IR/RF)
+  document.addEventListener("click", async (ev) => {
+    const btn = ev.target.closest("button[data-bl-resync]");
+    if (!btn || btn.disabled) return;
+
+    const modalBody = btn.closest(".ha-modal-body");
+    const feedback = modalBody ? modalBody.querySelector(".bl-feedback") : null;
+    const dev = btn.dataset.blResync;
+    const label = btn.dataset.blLabel || dev;
+    const nextPower = !Boolean(blPower[dev]);
+
+    btn.disabled = true;
+    if (feedback) feedback.textContent = `Resyncing ${label} → ${nextPower ? "ON" : "OFF"} (no IR/RF)…`;
+
+    try {
+      const r = await fetch("/api/broadlink/state", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ device: dev, power: nextPower }),
+      });
+      const data = await r.json();
+      if (!r.ok || !data?.ok) throw new Error(data?.error || `HTTP ${r.status}`);
+      blPower[dev] = nextPower;
+      applyBroadlinkState(data);
+      if (feedback) feedback.textContent = `Resynced ${label} → ${nextPower ? "ON" : "OFF"} (no IR/RF sent)`;
+    } catch (err) {
+      if (feedback) feedback.textContent = `Resync error: ${err.message}`;
+    } finally {
+      btn.disabled = false;
+    }
+  });
 
   // Delegated handler across all Broadlink modals
   document.addEventListener("click", async (ev) => {
@@ -168,6 +234,7 @@ export function mountBroadlink() {
         if (i < devices.length - 1) await sleep(250);
       }
       if (feedback) feedback.textContent = `Sent: ${label}`;
+      refreshBroadlinkState();
       if (isFan && fansPill) fansPill.textContent = `Last: ${label}`;
       if (!isFan && ampPill) ampPill.textContent = `Last: ${label}`;
     } catch (err) {
