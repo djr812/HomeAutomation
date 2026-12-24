@@ -200,7 +200,7 @@ class BarTVDriver:
                     r = await self._ensure_connected()
                     for idx, d in enumerate(digits):
                         if idx > 0:
-                            await asyncio.sleep(0.15)
+                            await asyncio.sleep(0.4)
                         r.send_key_command(d)
                     self._last_error = None
                     prev = getattr(self, "_current_channel", None)

@@ -909,17 +909,35 @@ class SceneEngine:
                         pass
             elif action == "home":
                 if has_tv:
-                    await self._hw.bartv.set_power(True)
-                    await asyncio.sleep(0.5)
-                    await self._hw.bartv.send_key("HOME")
                     self._hw.bartv._active_mode = "home"
-                    async def _reassert_home() -> None:
-                        await asyncio.sleep(3.5)
+                    prev_task = getattr(self, "_bartv_bg_task", None)
+                    if prev_task and not prev_task.done():
+                        prev_task.cancel()
+
+                    async def _bg_home() -> None:
                         try:
-                            await self._hw.bartv.send_key("HOME")
-                        except Exception:
+                            tv_res = await self._hw.bartv.set_power(True)
+                            await asyncio.sleep(5.0 if isinstance(tv_res, dict) and tv_res.get("via") == "ir" else 0.5)
+                            for attempt in range(6):
+                                try:
+                                    await self._hw.bartv.send_key("HOME")
+                                    break
+                                except Exception as exc:
+                                    if attempt == 5:
+                                        logger.warning("BarTV bg home failed: %r", exc)
+                                        return
+                                    await asyncio.sleep(3.0)
+                            await asyncio.sleep(3.5)
+                            try:
+                                await self._hw.bartv.send_key("HOME")
+                            except Exception:
+                                pass
+                        except asyncio.CancelledError:
                             pass
-                    asyncio.create_task(_reassert_home())
+                        except Exception as exc:
+                            logger.warning("BarTV bg home error: %r", exc)
+
+                    self._bartv_bg_task = asyncio.create_task(_bg_home())
             elif action == "firestick":
                 if has_tv:
                     await self._hw.bartv.set_power(True)
@@ -928,14 +946,44 @@ class SceneEngine:
                     await self._hw.firetv.send_key("home")
             elif action == "dtv":
                 if has_tv:
-                    await self._hw.bartv.set_power(True)
-                    await asyncio.sleep(0.5)
-                    await self._hw.bartv.launch_dtv()
                     self._hw.bartv._active_mode = "dtv"
                     ch = (spec.bartv_channel or "").strip()
-                    if ch:
-                        await asyncio.sleep(1.0)
-                        await self._hw.bartv.tune_channel(ch)
+                    prev_task = getattr(self, "_bartv_bg_task", None)
+                    if prev_task and not prev_task.done():
+                        prev_task.cancel()
+
+                    async def _bg_dtv(target_ch: str) -> None:
+                        try:
+                            tv_res = await self._hw.bartv.set_power(True)
+                            woke_ir = isinstance(tv_res, dict) and tv_res.get("via") == "ir"
+                            await asyncio.sleep(5.0 if woke_ir else 0.5)
+                            for attempt in range(6):
+                                try:
+                                    await self._hw.bartv.launch_dtv()
+                                    break
+                                except Exception as exc:
+                                    if attempt == 5:
+                                        logger.warning("BarTV bg launch_dtv failed: %r", exc)
+                                        return
+                                    await asyncio.sleep(3.0)
+                            if target_ch:
+                                await asyncio.sleep(3.5)
+                                for attempt in range(3):
+                                    try:
+                                        await self._hw.bartv.tune_channel(target_ch)
+                                        logger.info("BarTV bg tuned to channel %s", target_ch)
+                                        break
+                                    except Exception as exc:
+                                        if attempt == 2:
+                                            logger.warning("BarTV bg tune_channel(%s) failed: %r", target_ch, exc)
+                                        else:
+                                            await asyncio.sleep(2.0)
+                        except asyncio.CancelledError:
+                            pass
+                        except Exception as exc:
+                            logger.warning("BarTV bg dtv error: %r", exc)
+
+                    self._bartv_bg_task = asyncio.create_task(_bg_dtv(ch))
             elif action == "mute":
                 if has_tv:
                     await self._hw.bartv.mute()

@@ -72,7 +72,7 @@ export function mountSceneBuilder(dashboard) {
     createEl("option", { value: "white", text: "White (Brightness & Temp)" }),
     createEl("option", { value: "colour", text: "RGB Colour" })
   );
-  barModeSel.value = "white";
+  barModeSel.value = "unchanged";
 
   const barBriVal = createEl("span", { className: "muted small", text: "50%" });
   const barBri = createEl("input", { type: "range", min: "1", max: "100", value: "50", className: "pt-slider sb-range sb-range-bri" });
