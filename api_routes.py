@@ -1927,6 +1927,14 @@ def build_api_router(
                         pass
                 asyncio.create_task(_reassert_home())
             elif mode == "firestick":
+                # Always run Broadlink IR Source -> 2x Down -> OK so DTV/manual inputs switch to Firestick
+                await hw.bartv.source()
+                await asyncio.sleep(1.0)
+                await hw.bartv.send_key("DPAD_DOWN")
+                await asyncio.sleep(0.4)
+                await hw.bartv.send_key("DPAD_DOWN")
+                await asyncio.sleep(0.4)
+                await hw.bartv.send_key("DPAD_CENTER")
                 fs_state = await hw.firetv.send_key("home")
             elif mode == "dtv":
                 await asyncio.sleep(0.5)

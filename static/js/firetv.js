@@ -118,6 +118,7 @@ export function mountFireTV() {
           <button type="button" class="ha-btn ha-btn-primary" data-tv-input="home">⏻ On</button>
           <button type="button" class="ha-btn ha-btn-ghost" data-tv-input="firestick">📺 Firestick</button>
           <button type="button" class="ha-btn ha-btn-ghost" data-tv-input="dtv">📡 DTV</button>
+          <button type="button" class="ha-btn ha-btn-ghost" data-tv-source="1">📥 Source</button>
           <button type="button" class="ha-btn ha-btn-ghost" data-tv-power="false">⏾ Off</button>
         </div>
       </section>
@@ -248,6 +249,10 @@ export function mountFireTV() {
     if (tvPwr) {
       const on = tvPwr.getAttribute("data-tv-power") === "true";
       await sendAction("/api/bartv/power", { on, switch_firestick: on }, on ? "Turning Bar TV On…" : "Turning Bar TV Off…");
+      return;
+    }
+    if (e.target.closest("[data-tv-source]")) {
+      await sendAction("/api/bartv/source", {}, "Opened TV Source menu");
       return;
     }
     if (e.target.closest("[data-tv-mute]")) {

@@ -17,7 +17,7 @@ import { mountPlugs } from "./plugs.js?v=1";
 import { mountPoolTableLights } from "./pool_table_lights.js?v=3";
 import { mountYamaha } from "./yamaha.js?v=1798089465";
 import { mountSpotify } from "./spotify.js?v=1798091295";
-import { mountFireTV } from "./firetv.js?v=1798061598";
+import { mountFireTV } from "./firetv.js?v=1798104314";
 import { mountSceneBuilder } from "./scene_builder.js?v=1798085186";
 import { mountBroadlink } from "./broadlink.js?v=1798087696";
 /* === CARD-IMPORTS === */
