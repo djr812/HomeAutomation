@@ -425,10 +425,16 @@ class SpotifyDriver:
             raise ValueError(f"Unsupported Spotify playback action: {action}")
 
     async def set_shuffle(self, state: bool, device_id: str | None = None) -> None:
+        if not device_id:
+            cached = getattr(self, "_playback_cache", None) or {}
+            device_id = (cached.get("device") or {}).get("id") or cached.get("device_id")
         params: dict[str, Any] = {"state": str(bool(state)).lower()}
         if device_id:
             params["device_id"] = device_id
         await self._api_request("PUT", "/me/player/shuffle", params=params)
+        cached = getattr(self, "_playback_cache", None)
+        if isinstance(cached, dict):
+            cached["shuffle_state"] = bool(state)
 
     async def get_playlists(self, limit: int = 20) -> list[dict[str, Any]]:
         data = await self._api_request("GET", "/me/playlists", params={"limit": min(limit, 50)})

@@ -1647,6 +1647,33 @@ def build_api_router(
         except Exception as exc:
             return JSONResponse({"ok": False, "error": str(exc)}, status_code=500)
 
+
+    @router.post("/spotify/stop")
+    async def api_spotify_stop(request: Request):
+        user, err = _require_write(request)
+        if err is not None:
+            return err
+        body = await _read_json(request, allowed={"zone"})
+        zone = str(body.get("zone") or "both").strip().lower()
+        if zone not in ("main", "zone2", "both"):
+            zone = "both"
+        try:
+            await hw.spotify.playback_control("pause")
+        except Exception:
+            pass
+        cached = getattr(hw.spotify, "_playback_cache", None)
+        if isinstance(cached, dict):
+            cached["is_playing"] = False
+        zones = ("main", "zone2") if zone == "both" else (zone,)
+        if hasattr(hw, "yamaha"):
+            for z in zones:
+                try:
+                    await hw.yamaha.set_power(z, False)
+                except Exception:
+                    pass
+        _audit(user, request, "spotify.stop", target=zone)
+        return {"ok": True, "zone": zone}
+
     @router.post("/spotify/shuffle")
     async def api_spotify_shuffle(request: Request):
         body = await request.json()

@@ -213,10 +213,14 @@ class MediaAutoClimate:
             await self._hw.aircon.set_power(True)
             await self._hw.aircon.set_mode("cool")
             await self._hw.aircon.set_temperature(cool_temp)
+            await asyncio.sleep(1.5)
+            await self._hw.aircon.apply_state(vertical_vane="swing")
             await self._set_fans(fan_speed)
         elif mode == "dry":
             await self._hw.aircon.set_power(True)
             await self._hw.aircon.set_mode("dry")
+            await asyncio.sleep(1.5)
+            await self._hw.aircon.apply_state(vertical_vane="swing")
             await self._set_fans(fan_speed)
         else:
             await self._hw.aircon.set_power(False)

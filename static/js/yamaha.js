@@ -123,6 +123,7 @@ function renderSpotifySection() {
           <button type="button" class="ha-btn ha-btn-ghost" data-ym-action="spotify-ctl" data-sp-cmd="previous" aria-label="Previous">⏮</button>
           <button type="button" class="ha-btn ha-btn-ghost" data-ym-action="spotify-ctl" data-sp-cmd="${pb?.is_playing ? "pause" : "play"}" aria-label="${pb?.is_playing ? "Pause" : "Play"}">${pb?.is_playing ? "⏸" : "▶"}</button>
           <button type="button" class="ha-btn ha-btn-ghost" data-ym-action="spotify-ctl" data-sp-cmd="next" aria-label="Next">⏭</button>
+            <button type="button" class="ha-btn ha-btn-ghost" data-ym-action="spotify-stop" aria-label="Stop">■ Stop</button>
           ` : `
           <a href="/api/spotify/login" class="ha-btn ha-btn-primary">Connect Spotify</a>
           `}
@@ -309,7 +310,9 @@ export function mountYamaha(dashboard) {
       window.setTimeout(fetchSpotifyStatus, 1200);
     } else if (action === "open-jukebox") {
       window.openSpotifyJukebox?.();
-    } else if (action === "spotify-ctl") {
+    } else if (action === "spotify-stop") {
+          await sendYamaha("/api/spotify/stop", { zone: selectedSpotifyZone });
+        } else if (action === "spotify-ctl") {
       const cmd = btn.getAttribute("data-sp-cmd");
       await sendYamaha("/api/spotify/playback", { action: cmd, zone: selectedSpotifyZone });
       window.setTimeout(fetchSpotifyStatus, 800);

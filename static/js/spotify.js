@@ -225,6 +225,7 @@ function renderNowPlaying() {
         <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:2px;">
           <button type="button" class="ha-btn ha-btn-ghost" data-sp-action="previous" aria-label="Previous">⏮</button>
           <button type="button" class="ha-btn ha-btn-primary" data-sp-action="${playing ? "pause" : "play"}" aria-label="${playing ? "Pause" : "Play"}">${playing ? "⏸ Pause" : "▶ Play"}</button>
+          <button type="button" class="ha-btn ha-btn-ghost" data-sp-action="stop" aria-label="Stop">■ Stop</button>
           <button type="button" class="ha-btn ha-btn-ghost" data-sp-action="next" aria-label="Next">⏭</button>
           <button type="button" class="ha-btn ${shuffle ? "ha-btn-primary" : "ha-btn-ghost"}" data-sp-action="shuffle" data-sp-val="${shuffle ? "0" : "1"}">🔀 Shuffle: ${shuffle ? "On" : "Off"}</button>
           <span style="flex:1;"></span>
@@ -482,6 +483,9 @@ export function mountSpotify() {
         showToast(`Starting Liked Songs on ${selectedZone}…`, "info");
         await apiPost("/api/spotify/play-liked", { zone: selectedZone, shuffle: true });
         window.setTimeout(fetchSpotifyJukebox, 1200);
+      } else if (action === "stop") {
+        await apiPost("/api/spotify/stop", { zone: selectedZone });
+        showToast("Spotify stopped & AVR zone off", "info");
       } else if (action === "shuffle") {
         const nextVal = btn.getAttribute("data-sp-val") === "1";
         await apiPost("/api/spotify/shuffle", { state: nextVal });
