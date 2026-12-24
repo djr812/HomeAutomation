@@ -1430,6 +1430,16 @@ def build_api_router(
                 queue = []
         return {"ok": True, "spotify": summary, "health": hw.spotify.get_health(), "playback": playback, "queue": queue}
 
+    async def _sync_fosi_for_zone(zone: str) -> None:
+        z = (zone or "").strip().lower()
+        if z in ("zone2", "both"):
+            await _ensure_fosi_on()
+        elif z == "main" and getattr(hw, "broadlink", None) and hw.broadlink.enabled:
+            try:
+                await asyncio.to_thread(hw.broadlink.ensure_power, "fosi_amp", False)
+            except Exception:
+                pass
+
     @router.post("/spotify/play-liked")
     async def api_spotify_play_liked(request: Request):
         body = await request.json() if (await request.body()) else {}
@@ -1437,6 +1447,7 @@ def build_api_router(
         shuffle = bool(body.get("shuffle", True))
         try:
             await _prep_yamaha_for_spotify(zone)
+            await _sync_fosi_for_zone(zone)
             res = await hw.spotify.play_liked_songs(shuffle=shuffle)
             ym = await hw.yamaha.refresh()
             return {"ok": True, "result": res, "yamaha": ym}
@@ -1453,6 +1464,7 @@ def build_api_router(
             return JSONResponse({"ok": False, "error": "Missing uri"}, status_code=400)
         try:
             await _prep_yamaha_for_spotify(zone)
+            await _sync_fosi_for_zone(zone)
             res = await hw.spotify.play_uri(uri, shuffle=shuffle)
             ym = await hw.yamaha.refresh()
             return {"ok": True, "result": res, "yamaha": ym}
@@ -1467,6 +1479,7 @@ def build_api_router(
         try:
             if action == "play" and zone:
                 await _prep_yamaha_for_spotify(zone)
+                await _sync_fosi_for_zone(zone)
                 dev = await hw.spotify.find_yamaha_device()
                 dev_id = dev.get("id") if dev else None
                 try:
@@ -1673,6 +1686,11 @@ def build_api_router(
                     await hw.yamaha.set_power(z, False)
                 except Exception:
                     pass
+        if zone in ("zone2", "both") and getattr(hw, "broadlink", None) and hw.broadlink.enabled:
+            try:
+                await asyncio.to_thread(hw.broadlink.ensure_power, "fosi_amp", False)
+            except Exception:
+                pass
         _audit(user, request, "spotify.stop", target=zone)
         return {"ok": True, "zone": zone}
 
