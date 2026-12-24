@@ -1445,6 +1445,21 @@ def build_api_router(
             except Exception:
                 pass
 
+    async def _enforce_spotify_zone(zone: str) -> None:
+        """Counteract Yamaha RX-V6A auto-waking Main Zone when Spotify Connect starts."""
+        z = (zone or "").strip().lower()
+        if z == "zone2":
+            await asyncio.sleep(1.5)
+            try:
+                await hw.yamaha.set_power("main", False)
+            except Exception:
+                pass
+        elif z == "main":
+            try:
+                await hw.yamaha.set_power("zone2", False)
+            except Exception:
+                pass
+
     @router.post("/spotify/play-liked")
     async def api_spotify_play_liked(request: Request):
         body = await request.json() if (await request.body()) else {}
@@ -1454,6 +1469,7 @@ def build_api_router(
             await _prep_yamaha_for_spotify(zone)
             await _sync_fosi_for_zone(zone)
             res = await hw.spotify.play_liked_songs(shuffle=shuffle)
+            await _enforce_spotify_zone(zone)
             ym = await hw.yamaha.refresh()
             return {"ok": True, "result": res, "yamaha": ym}
         except Exception as exc:
@@ -1471,6 +1487,7 @@ def build_api_router(
             await _prep_yamaha_for_spotify(zone)
             await _sync_fosi_for_zone(zone)
             res = await hw.spotify.play_uri(uri, shuffle=shuffle)
+            await _enforce_spotify_zone(zone)
             ym = await hw.yamaha.refresh()
             return {"ok": True, "result": res, "yamaha": ym}
         except Exception as exc:
@@ -1491,6 +1508,7 @@ def build_api_router(
                     await hw.spotify.playback_control("play", device_id=dev_id)
                 except Exception:
                     await hw.spotify.play_liked_songs(shuffle=True)
+                await _enforce_spotify_zone(zone)
                 ym = await hw.yamaha.refresh()
                 return {"ok": True, "action": action, "yamaha": ym}
             await hw.spotify.playback_control(action)
