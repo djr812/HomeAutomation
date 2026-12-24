@@ -319,11 +319,20 @@ export function mountYamaha(dashboard) {
     }
   };
 
-  const handleZoneChange = (e) => {
+  const handleZoneChange = async (e) => {
     if (e.target?.id === "ym-subwave-zone") {
       selectedSubwaveZone = e.target.value;
     } else if (e.target?.id === "ym-spotify-zone") {
       selectedSpotifyZone = e.target.value;
+      try {
+        const res = await apiPost("/api/spotify/zone", { zone: selectedSpotifyZone });
+        if (res?.switched) {
+          const names = { main: "Main Zone", zone2: "Zone 2", both: "Both Zones" };
+          showToast(`Spotify moved to ${names[selectedSpotifyZone] || selectedSpotifyZone}`);
+        }
+      } catch (err) {
+        showToast(`Zone switch failed: ${err.message}`, true);
+      }
     }
   };
 

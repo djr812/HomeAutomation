@@ -363,9 +363,18 @@ export function mountSpotify() {
     renderSearchResults();
   }
 
-  body.addEventListener("change", (e) => {
+  body.addEventListener("change", async (e) => {
     if (e.target?.id === "sp-modal-zone") {
       selectedZone = e.target.value;
+      try {
+        const res = await apiPost("/api/spotify/zone", { zone: selectedZone });
+        if (res?.switched) {
+          const names = { main: "Main Zone", zone2: "Zone 2", both: "Both Zones" };
+          showToast(`Spotify moved to ${names[selectedZone] || selectedZone}`);
+        }
+      } catch (err) {
+        showToast(`Zone switch failed: ${err.message}`, true);
+      }
     }
   });
 

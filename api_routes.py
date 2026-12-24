@@ -1268,6 +1268,7 @@ def build_api_router(
             inp = _opt_str(data, "input")
             if not inp:
                 raise ValueError("'input' is required.")
+            await hw.yamaha.set_power(zone, True)
             state = await hw.yamaha.set_input(zone, inp)
             if zone.strip().lower() in ("zone2", "both"):
                 await _ensure_fosi_on()
@@ -1459,6 +1460,50 @@ def build_api_router(
                 await hw.yamaha.set_power("zone2", False)
             except Exception:
                 pass
+
+    @router.post("/spotify/zone")
+    async def api_spotify_zone(request: Request):
+        body = await request.json() if (await request.body()) else {}
+        zone = str(body.get("zone") or "").strip().lower()
+        if zone not in ("main", "zone2", "both"):
+            return JSONResponse({"ok": False, "error": "zone must be main, zone2, or both"}, status_code=400)
+        try:
+            snap = hw.yamaha.snapshot()
+            zones_state = snap.get("zones", {})
+            spotify_active = any(
+                z.get("power") and str(z.get("input", "")).lower() == "spotify"
+                for z in zones_state.values()
+            )
+            if not spotify_active:
+                return {"ok": True, "switched": False, "zone": zone, "yamaha": snap}
+
+            if zone == "both":
+                await hw.yamaha.set_power("main", True)
+                await hw.yamaha.set_input("main", "spotify")
+                await hw.yamaha.set_power("zone2", True)
+                await hw.yamaha.set_input("zone2", "spotify")
+            elif zone == "zone2":
+                try:
+                    await hw.yamaha._yxc_get("system/setPartyMode?enable=false")
+                except Exception:
+                    pass
+                await hw.yamaha.set_power("zone2", True)
+                await hw.yamaha.set_input("zone2", "spotify")
+                await hw.yamaha.set_power("main", False)
+            elif zone == "main":
+                try:
+                    await hw.yamaha._yxc_get("system/setPartyMode?enable=false")
+                except Exception:
+                    pass
+                await hw.yamaha.set_power("main", True)
+                await hw.yamaha.set_input("main", "spotify")
+                await hw.yamaha.set_power("zone2", False)
+
+            await _sync_fosi_for_zone(zone)
+            ym = await hw.yamaha.refresh()
+            return {"ok": True, "switched": True, "zone": zone, "yamaha": ym}
+        except Exception as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=500)
 
     @router.post("/spotify/play-liked")
     async def api_spotify_play_liked(request: Request):
