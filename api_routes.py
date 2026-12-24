@@ -1343,6 +1343,11 @@ def build_api_router(
         assert user is not None
         try:
             state = await hw.yamaha.stop_subwave()
+            if getattr(hw, "broadlink", None) and hw.broadlink.enabled:
+                try:
+                    await asyncio.to_thread(hw.broadlink.ensure_power, "fosi_amp", False)
+                except Exception:
+                    pass
         except Exception as exc:
             return _err(f"SUB/WAVE stop failed: {exc}", 502)
         _audit(user, request, "yamaha.subwave.stop", target="yamaha")
