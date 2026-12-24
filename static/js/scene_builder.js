@@ -118,6 +118,26 @@ export function mountSceneBuilder(dashboard) {
     ptTemp
   );
 
+  // Audio (Spotify & Subwave Radio)
+  const yamahaActionSel = createEl("select", { className: "sb-select" },
+    createEl("option", { value: "", text: "Unchanged" }),
+    createEl("option", { value: "play_subwave", text: "Play Subwave Radio" }),
+    createEl("option", { value: "stop_subwave", text: "Stop Subwave Radio" }),
+    createEl("option", { value: "play_spotify_liked", text: "Spotify — Liked Songs (Shuffle)" }),
+    createEl("option", { value: "stop_spotify", text: "Stop Spotify & AVR Zone" })
+  );
+  const yamahaZoneSel = createEl("select", { className: "sb-select" },
+    createEl("option", { value: "zone2", text: "Zone 2 (Bar)" }),
+    createEl("option", { value: "main", text: "Main Zone (Media Room)" }),
+    createEl("option", { value: "both", text: "Both Zones" })
+  );
+  const yamahaZoneBox = createEl("div", { className: "sb-subbox", hidden: "hidden" },
+    createEl("div", { className: "sb-plug-row" },
+      createEl("span", { className: "sb-plug-label", text: "Target AVR Zone" }),
+      yamahaZoneSel
+    )
+  );
+
   // Bar TV & Firestick
   const bartvActionSel = createEl("select", { className: "sb-select" },
     createEl("option", { value: "", text: "Unchanged" }),
@@ -189,6 +209,10 @@ export function mountSceneBuilder(dashboard) {
       ptWhiteBox
     ),
     createEl("div", { className: "sb-group" },
+      createEl("div", { className: "sb-group-head" }, createEl("strong", { text: "Audio (Spotify & Subwave)" }), yamahaActionSel),
+      yamahaZoneBox
+    ),
+    createEl("div", { className: "sb-group" },
       createEl("div", { className: "sb-group-head" }, createEl("strong", { text: "Bar TV & Firestick" }), bartvActionSel),
       bartvChannelBox
     ),
@@ -206,6 +230,7 @@ export function mountSceneBuilder(dashboard) {
     barColourBox.hidden = barModeSel.value !== "colour";
     ptWhiteBox.hidden = ptModeSel.value !== "white";
     bartvChannelBox.hidden = bartvActionSel.value !== "dtv";
+    yamahaZoneBox.hidden = !yamahaActionSel.value;
 
     barBriVal.textContent = `${barBri.value}%`;
     barTempVal.textContent = `${barTemp.value}%`;
@@ -277,6 +302,8 @@ export function mountSceneBuilder(dashboard) {
     ptModeSel.value = "unchanged";
     ptBri.value = "50";
     ptTemp.value = "30";
+    yamahaActionSel.value = "";
+    yamahaZoneSel.value = "zone2";
     bartvActionSel.value = "";
     setDtvChannelValue("");
     renderPlugsSelectors([], []);
@@ -301,6 +328,8 @@ export function mountSceneBuilder(dashboard) {
     ptModeSel.value = cfg.pool_table_mode || "unchanged";
     ptBri.value = String(Math.max(1, Math.min(100, Math.round((cfg.pool_table_brightness ?? 500) / 10))));
     ptTemp.value = String(Math.max(0, Math.min(100, Math.round((cfg.pool_table_temp ?? 300) / 10))));
+    yamahaActionSel.value = cfg.yamaha_action || "";
+    yamahaZoneSel.value = cfg.yamaha_zone || "zone2";
     bartvActionSel.value = cfg.bartv_action || "";
     setDtvChannelValue(cfg.bartv_channel || "");
     renderPlugsSelectors(cfg.plugs_on || [], cfg.plugs_off || []);
@@ -370,6 +399,8 @@ export function mountSceneBuilder(dashboard) {
       pool_table_temp: Number(ptTemp.value) * 10,
       plugs_on,
       plugs_off,
+      yamaha_action: yamahaActionSel.value || null,
+      yamaha_zone: yamahaZoneSel.value || "zone2",
       bartv_action: bartvActionSel.value || null,
       bartv_channel: bartvActionSel.value === "dtv" ? (bartvChannelSel.value || null) : null,
     };
@@ -482,5 +513,6 @@ export function mountSceneBuilder(dashboard) {
   }
 
   bartvActionSel.addEventListener("change", syncSlidersUI);
+  yamahaActionSel.addEventListener("change", syncSlidersUI);
   resetForm();
 }

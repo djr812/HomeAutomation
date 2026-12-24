@@ -324,6 +324,8 @@ def _spec_to_custom_dict(spec: SceneSpec) -> dict[str, Any]:
         "plugs_off": list(spec.plugs_off),
         "bartv_action": spec.bartv_action,
         "bartv_channel": spec.bartv_channel,
+        "yamaha_action": spec.yamaha_action,
+        "yamaha_zone": spec.yamaha_zone,
     }
 
 
@@ -379,6 +381,18 @@ def _custom_dict_to_spec(data: dict[str, Any], *, slug_override: str | None = No
             "".join(c for c in str(data.get("bartv_channel") or "") if c.isdigit())[:4] or None
             if str(data.get("bartv_action") or "").strip().lower() == "dtv"
             else None
+        ),
+        yamaha_action=(
+            str(data.get("yamaha_action") or "").strip().lower()
+            if str(data.get("yamaha_action") or "").strip().lower()
+            in ("play_subwave", "stop_subwave", "play_spotify_liked", "stop_spotify")
+            else None
+        ),
+        yamaha_zone=(
+            str(data.get("yamaha_zone") or "zone2").strip().lower()
+            if str(data.get("yamaha_zone") or "zone2").strip().lower()
+            in ("zone2", "main", "both")
+            else "zone2"
         ),
     )
 
@@ -858,6 +872,19 @@ class SceneEngine:
                         await self._hw.yamaha.set_input("zone2", "spotify")
                     except Exception as restore_exc:
                         logger.warning("Failed to restore Main Zone after Zone 2 Spotify start: %r", restore_exc)
+                await self._hw.yamaha.refresh()
+            elif action == "stop_spotify":
+                if hasattr(self._hw, "spotify"):
+                    try:
+                        await self._hw.spotify.playback_control("pause")
+                    except Exception:
+                        pass
+                    cached = getattr(self._hw.spotify, "_playback_cache", None)
+                    if isinstance(cached, dict):
+                        cached["is_playing"] = False
+                zones = ["main", "zone2"] if zone == "both" else [zone]
+                for zkey in zones:
+                    await self._hw.yamaha.set_power(zkey, False)
                 await self._hw.yamaha.refresh()
         except Exception as exc:
             errors["yamaha"] = str(exc)

@@ -928,6 +928,8 @@ def build_api_router(
         "plugs_off",
         "bartv_action",
         "bartv_channel",
+        "yamaha_action",
+        "yamaha_zone",
     }
 
     @router.post("/scenes/custom/preview")
