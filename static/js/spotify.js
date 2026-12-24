@@ -51,6 +51,14 @@ function updateSummaryBadges() {
     tileMeta.className = `ha-pill ${pillClass}`;
     tileMeta.textContent = label;
   }
+  window.dispatchEvent(new CustomEvent("ha:spotify-track", {
+    detail: {
+      linked,
+      is_playing: Boolean(pb?.is_playing),
+      has_track: Boolean(track?.name),
+      label,
+    },
+  }));
 }
 
 let searchMode = "track";

@@ -34,6 +34,76 @@
 
 
 
+  <section id="status-banner" class="ha-ticker-bar" aria-label="Live device status ticker">
+    <div id="ha-ticker-track" class="ha-ticker-track"></div>
+  </section>
+  <style>
+    .ha-ticker-bar {
+      position: relative;
+      overflow: hidden;
+      width: 100%;
+      margin: 6px 0 8px;
+      padding: 6px 0;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 3%, #000 97%, transparent 100%);
+              mask-image: linear-gradient(90deg, transparent 0%, #000 3%, #000 97%, transparent 100%);
+    }
+    .ha-ticker-track {
+      display: flex;
+      width: max-content;
+      animation: ha-ticker-scroll 34s linear infinite;
+    }
+    .ha-ticker-bar:hover .ha-ticker-track,
+    .ha-ticker-bar:focus-within .ha-ticker-track {
+      animation-play-state: paused;
+    }
+    .ha-ticker-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding-right: 10px;
+      flex-shrink: 0;
+    }
+    .ha-ticker-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      background: rgba(255, 255, 255, 0.04);
+      color: inherit;
+      font-size: 0.82rem;
+      line-height: 1.2;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .ha-ticker-item.is-active {
+      border-color: rgba(56, 189, 248, 0.45);
+      background: rgba(56, 189, 248, 0.14);
+    }
+    .ha-ticker-label {
+      opacity: 0.75;
+      font-weight: 500;
+    }
+    .ha-ticker-val {
+      font-weight: 600;
+    }
+    .ha-ticker-sep {
+      opacity: 0.3;
+      user-select: none;
+    }
+    @keyframes ha-ticker-scroll {
+      from { transform: translateX(0); }
+      to   { transform: translateX(-50%); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .ha-ticker-track { animation: none; }
+    }
+  </style>
+
   <section class="launcher-grid" aria-label="Device controls">
     <button type="button" class="card launcher-tile launcher-tile-scenes" data-modal-open="modal-scenes">
       <div class="launcher-tile-head">
@@ -642,7 +712,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script type="module" src="/static/js/app.js?v=1798089465"></script>
+<script type="module" src="/static/js/app.js?v=1798091527"></script>
 <script type="module" src="/static/js/modals.js?v=3"></script>
 <script type="module" src="/static/js/bar_autofan.js?v=2"></script>
 <script type="module" src="/static/js/media_autoclimate.js?v=1"></script>

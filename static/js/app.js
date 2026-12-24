@@ -1,3 +1,4 @@
+import { mountStatusBanner } from "./status_banner.js?v=1798091527";
 // Dashboard state store, live /ws stream manager, and card module host.
 
 import {
@@ -15,7 +16,7 @@ import { mountAircon } from "./aircon.js?v=1";
 import { mountPlugs } from "./plugs.js?v=1";
 import { mountPoolTableLights } from "./pool_table_lights.js?v=3";
 import { mountYamaha } from "./yamaha.js?v=1798089465";
-import { mountSpotify } from "./spotify.js?v=1798089465";
+import { mountSpotify } from "./spotify.js?v=1798091295";
 import { mountFireTV } from "./firetv.js?v=1798061598";
 import { mountSceneBuilder } from "./scene_builder.js?v=1798085186";
 import { mountBroadlink } from "./broadlink.js?v=1798087696";
@@ -784,3 +785,5 @@ function init() {
 }
 
 init();
+
+mountStatusBanner(dashboard);
