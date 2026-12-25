@@ -1802,6 +1802,51 @@ def build_api_router(
         _audit(user, request, "firetv.ambient", target="bar_firetv")
         return {"ok": True, "firetv": state}
 
+    def _servery_state_path():
+        from pathlib import Path
+        return Path(__file__).resolve().parent / "data" / "servery_light_state.json"
+
+    def _read_servery_state() -> bool:
+        import json
+        p = _servery_state_path()
+        if p.exists():
+            try:
+                return bool(json.loads(p.read_text(encoding="utf-8")).get("on", False))
+            except Exception:
+                pass
+        return False
+
+    def _write_servery_state(on: bool) -> None:
+        import json
+        p = _servery_state_path()
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps({"on": bool(on)}, indent=2) + "\n", encoding="utf-8")
+
+    @router.get("/servery-light/state")
+    async def api_servery_light_state():
+        return {"ok": True, "on": _read_servery_state()}
+
+    @router.post("/servery-light/power")
+    async def api_servery_light_power(request: Request):
+        user, err = _require_write(request)
+        if err is not None:
+            return err
+        assert user is not None
+        try:
+            data = await _read_json(request, allowed={"on"})
+            on = bool(data.get("on"))
+            if not getattr(hw, "broadlink", None) or not hw.broadlink.enabled:
+                raise RuntimeError("Broadlink driver is not enabled.")
+            cmd = "on" if on else "off"
+            await asyncio.to_thread(hw.broadlink.send_command, "undercounter_led", cmd)
+            _write_servery_state(on)
+        except ValueError as exc:
+            return _err(str(exc), 400)
+        except Exception as exc:
+            return _err(f"Bar Servery Light command failed: {exc}", 502)
+        _audit(user, request, "servery_light.power", target="undercounter_led", detail=cmd)
+        return {"ok": True, "on": on}
+
     @router.get("/spotify/playlists")
     async def api_spotify_playlists():
         try:

@@ -233,10 +233,92 @@
           <span class="picker-tile-name">Lightning Chaser</span>
           <span class="picker-tile-sub">Effects &amp; Settings</span>
         </button>
+        <button type="button" class="ha-btn picker-tile" data-modal-switch="modal-servery-light">
+          <span class="picker-tile-icon" aria-hidden="true">✨</span>
+          <span class="picker-tile-name">Bar Servery Light</span>
+          <span id="tile-servery-light-status" class="ha-pill ha-pill-muted">IR</span>
+        </button>
       </div>
     </div>
   </article>
 </div>
+
+<!-- Tier 3: Bar Servery Light -->
+<div id="modal-servery-light" class="ha-modal" role="dialog" aria-modal="true" aria-labelledby="heading-servery-light" hidden>
+  <div class="ha-modal-backdrop" data-modal-close></div>
+  <article id="card-servery-light" class="card ha-modal-panel">
+    <div class="dash-card-head ha-modal-head">
+      <div class="dash-card-title">
+        <h2 id="heading-servery-light">Bar Servery Light</h2>
+        <span id="servery-light-modal-status" class="ha-pill ha-pill-muted">IR</span>
+      </div>
+      <div class="dash-card-meta">
+        <button type="button" class="ha-btn ha-btn-ghost ha-modal-close-btn" data-modal-close aria-label="Close">✕</button>
+      </div>
+    </div>
+    <div class="dash-card-body ha-modal-body" style="display:flex; flex-direction:column; gap:14px;">
+      <p class="muted small" style="margin:0;">Broadlink IR control for the undercounter LED lamp.</p>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+        <button type="button" class="ha-btn ha-btn-primary" data-servery-power="on">Turn On</button>
+        <button type="button" class="ha-btn ha-btn-ghost" data-servery-power="off">Turn Off</button>
+      </div>
+    </div>
+  </article>
+</div>
+<script type="module">
+import { apiGet, apiPost, showToast } from "/static/js/api.js";
+
+(() => {
+  const modal = document.getElementById("modal-servery-light");
+  if (!modal) return;
+
+  const setStatus = (on) => {
+    const text = on ? "On" : "Off";
+    for (const id of ["tile-servery-light-status", "servery-light-modal-status"]) {
+      const el = document.getElementById(id);
+      if (!el) continue;
+      el.textContent = text;
+      el.classList.toggle("ha-pill-accent", on);
+      el.classList.toggle("ha-pill-muted", !on);
+    }
+  };
+
+  const syncState = async () => {
+    try {
+      const data = await apiGet("/api/servery-light/state");
+      if (data && typeof data.on === "boolean") setStatus(data.on);
+    } catch (_) {}
+  };
+
+  modal.addEventListener("click", async (e) => {
+    const btn = e.target.closest("[data-servery-power]");
+    if (!btn) return;
+    const on = btn.getAttribute("data-servery-power") === "on";
+    btn.disabled = true;
+    try {
+      const res = await apiPost("/api/servery-light/power", { on });
+      if (res?.ok) {
+        setStatus(on);
+        showToast(`Bar Servery Light: ${on ? "On" : "Off"}`);
+      } else {
+        showToast(res?.error || "Bar Servery Light command failed");
+      }
+    } catch (err) {
+      showToast(`Bar Servery Light error: ${err?.message || err}`);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  document.addEventListener("click", (e) => {
+    if (e.target.closest("#btn-all-off-toolbar, #btn-refresh-all, [data-scene='all_off']")) {
+      setTimeout(syncState, 1200);
+    }
+  });
+
+  syncState();
+})();
+</script>
 
 <!-- Tier 3: Bar Downlights -->
 <div id="modal-bar-lights" class="ha-modal" role="dialog" aria-modal="true" aria-labelledby="heading-bar-lights" hidden>

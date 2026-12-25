@@ -4,6 +4,7 @@ const TICKER_ITEMS = [
   { label: "Scenes",      ids: ["tile-scenes-status"],                    modal: "modal-scenes", icon: "✨" },
   { label: "Bar Lights",  ids: ["tile-bar-status"],                       modal: "modal-lights", icon: "💡" },
   { label: "Pool Table",  ids: ["tile-pool-table-status"],                modal: "modal-lights", icon: "🎱" },
+  { label: "Servery Light", ids: ["tile-servery-light-status"],           modal: "modal-servery-light", icon: "✨" },
   { label: "Plugs",       ids: ["tile-plugs-status", "tile-plugs-power"], modal: "modal-plugs",  icon: "🔌" },
   { label: "A/C",         ids: ["tile-aircon-status"],                    modal: "modal-aircon", icon: "❄️" },
   { label: "Fans",        ids: ["tile-fans-status"],                      modal: "modal-fans",   icon: "🌀" },

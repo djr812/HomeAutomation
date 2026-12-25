@@ -1515,6 +1515,15 @@ class SceneEngine:
                     await asyncio.to_thread(self._hw.broadlink.ensure_power, "fosi_amp", False)
                 except Exception as exc:
                     errors["fosi_amp"] = str(exc)
+                try:
+                    await asyncio.to_thread(self._hw.broadlink.send_command, "undercounter_led", "off")
+                    import json as _json
+                    from pathlib import Path as _Path
+                    _sp = _Path(__file__).resolve().parent / "data" / "servery_light_state.json"
+                    _sp.parent.mkdir(parents=True, exist_ok=True)
+                    _sp.write_text(_json.dumps({"on": False}, indent=2) + "\n", encoding="utf-8")
+                except Exception as exc:
+                    errors["undercounter_led"] = str(exc)
             self._chaser.set_darts_mode(spec.darts_mode)
             with self._state_lock:
                 self._pre_effect_scene = None
