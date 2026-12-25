@@ -1692,6 +1692,101 @@ def build_api_router(
         _audit(user, request, "firetv.launch", target="bar_firetv", detail=_fmt_detail({"app": app}))
         return {"ok": True, "firetv": state}
 
+    def _ambient_cfg_path():
+        from pathlib import Path
+        return Path(__file__).resolve().parent / "ambient_config.json"
+
+    def _load_ambient_cfg():
+        import json
+        p = _ambient_cfg_path()
+        if p.exists():
+            try:
+                cfg = json.loads(p.read_text(encoding="utf-8"))
+                if isinstance(cfg, dict):
+                    cfg.setdefault("url", "")
+                    cfg.setdefault("title", "")
+                    cfg.setdefault("presets", [])
+                    return cfg
+            except Exception:
+                pass
+        return {"url": "", "title": "", "presets": []}
+
+    def _save_ambient_cfg(cfg: dict):
+        import json
+        _ambient_cfg_path().write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+
+    @router.get("/firetv/ambient/config")
+    async def api_firetv_ambient_config_get():
+        return {"ok": True, **_load_ambient_cfg()}
+
+    @router.post("/firetv/ambient/config")
+    async def api_firetv_ambient_config_set(request: Request):
+        user, err = _require_write(request)
+        if err is not None:
+            return err
+        assert user is not None
+        try:
+            data = await _read_json(request, allowed={"url", "title", "save_preset", "remove_preset_url"})
+            cfg = _load_ambient_cfg()
+            remove_url = _opt_str(data, "remove_preset_url")
+            if remove_url:
+                cfg["presets"] = [p for p in cfg.get("presets", []) if p.get("url") != remove_url]
+            url = _opt_str(data, "url")
+            title = _opt_str(data, "title") or url
+            if url:
+                cfg["url"] = url
+                cfg["title"] = title
+                if data.get("save_preset"):
+                    presets = [p for p in cfg.get("presets", []) if p.get("url") != url]
+                    presets.insert(0, {"title": title, "url": url})
+                    cfg["presets"] = presets[:12]
+            _save_ambient_cfg(cfg)
+        except ValueError as exc:
+            return _err(str(exc), 400)
+        except Exception as exc:
+            return _err(f"Failed to save ambient config: {exc}", 500)
+        _audit(user, request, "firetv.ambient.config", target="bar_firetv")
+        return {"ok": True, **cfg}
+
+    @router.get("/firetv/ambient/search")
+    async def api_firetv_ambient_search(q: str = ""):
+        import asyncio
+        q = q.strip()
+        if not q:
+            return {"ok": True, "results": []}
+
+        def _search():
+            import yt_dlp
+            opts = {"quiet": True, "no_warnings": True, "extract_flat": True, "skip_download": True}
+            with yt_dlp.YoutubeDL(opts) as ydl:
+                info = ydl.extract_info(f"ytsearch6:{q}", download=False) or {}
+            out = []
+            for e in info.get("entries") or []:
+                vid = e.get("id")
+                if not vid:
+                    continue
+                dur = e.get("duration")
+                dur_str = ""
+                if isinstance(dur, (int, float)) and dur > 0:
+                    m, s = divmod(int(dur), 60)
+                    h, m = divmod(m, 60)
+                    dur_str = f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
+                out.append({
+                    "id": vid,
+                    "title": e.get("title") or vid,
+                    "url": f"https://www.youtube.com/watch?v={vid}",
+                    "channel": e.get("channel") or e.get("uploader") or "",
+                    "duration": dur_str,
+                    "thumbnail": f"https://i.ytimg.com/vi/{vid}/mqdefault.jpg",
+                })
+            return out
+
+        try:
+            results = await asyncio.to_thread(_search)
+            return {"ok": True, "results": results}
+        except Exception as exc:
+            return _err(f"YouTube search failed: {exc}", 502)
+
     @router.post("/firetv/ambient")
     async def api_firetv_ambient(request: Request):
         user, err = _require_write(request)
@@ -1700,7 +1795,7 @@ def build_api_router(
         assert user is not None
         try:
             data = await _read_json(request, allowed={"url"}, allow_empty=True)
-            url = _opt_str(data, "url")
+            url = _opt_str(data, "url") or _load_ambient_cfg().get("url") or ""
             state = await hw.firetv.launch_ambient(url) if url else await hw.firetv.launch_ambient()
         except Exception as exc:
             return _err(f"FireTV ambient launch failed: {exc}", 502)

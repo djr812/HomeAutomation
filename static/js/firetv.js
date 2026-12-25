@@ -155,6 +155,16 @@ export function mountFireTV() {
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
             <button type="button" class="ha-btn ha-btn-primary" data-ftv-app="kayo">🎯 Kayo Sports</button>
             <button type="button" class="ha-btn ha-btn-ghost" data-ftv-ambient="1">✨ Ambient Visuals</button>
+            <button type="button" class="ha-btn ha-btn-ghost" id="ambient-picker-toggle">🔍 Change Ambient</button>
+          </div>
+          <div id="ambient-current-label" style="font-size:0.78rem; opacity:0.75;">Ambient: Default</div>
+          <div id="ambient-picker-panel" style="display:none; flex-direction:column; gap:8px; padding-top:8px; border-top:1px solid var(--border, rgba(255,255,255,0.1));">
+            <div style="display:flex; gap:6px;">
+              <input id="ambient-search-input" type="text" placeholder="Search YouTube or paste URL…" style="flex:1; min-width:0; padding:7px 10px; border-radius:8px; border:1px solid var(--border, rgba(255,255,255,0.18)); background:rgba(0,0,0,0.25); color:inherit; font-size:0.85rem;" />
+              <button type="button" class="ha-btn ha-btn-primary" id="ambient-search-btn">Search</button>
+            </div>
+            <div id="ambient-presets-list" style="display:flex; gap:6px; flex-wrap:wrap;"></div>
+            <div id="ambient-search-results" style="display:flex; flex-direction:column; gap:6px; max-height:240px; overflow-y:auto;"></div>
           </div>
         </section>
 
@@ -189,6 +199,81 @@ export function mountFireTV() {
       </div>
     `;
 
+    const escHtml = (s) => String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+    function renderAmbientConfig(cfg) {
+      const lbl = fsBody.querySelector("#ambient-current-label");
+      if (lbl) lbl.textContent = cfg?.title ? `Ambient: ${cfg.title}` : "Ambient: Default";
+      const box = fsBody.querySelector("#ambient-presets-list");
+      if (!box) return;
+      const presets = cfg?.presets || [];
+      box.innerHTML = presets.map((p) => `
+        <span style="display:inline-flex; align-items:center; gap:4px; background:rgba(255,255,255,0.08); border-radius:999px; padding:3px 8px; font-size:0.75rem;">
+          <button type="button" data-ambient-play="${escHtml(p.url)}" data-ambient-title="${escHtml(p.title)}" style="background:none; border:none; color:inherit; cursor:pointer; padding:0; max-width:170px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">▶ ${escHtml(p.title)}</button>
+          <button type="button" data-ambient-del="${escHtml(p.url)}" style="background:none; border:none; color:inherit; opacity:0.65; cursor:pointer; padding:0 2px;">×</button>
+        </span>
+      `).join("");
+    }
+
+    async function loadAmbientConfig() {
+      try {
+        const res = await apiGet("/api/firetv/ambient/config");
+        if (res?.ok) renderAmbientConfig(res);
+      } catch (_) {}
+    }
+
+    async function saveAmbient(url, title, savePreset, launchNow) {
+      const res = await apiPost("/api/firetv/ambient/config", { url, title, save_preset: savePreset });
+      if (res?.ok) {
+        renderAmbientConfig(res);
+        showToast(launchNow ? `Launching: ${title}` : `Saved ambient: ${title}`);
+        if (launchNow) await sendAction("/api/firetv/ambient", { url }, `Launching ${title}…`);
+      }
+    }
+
+    async function runAmbientSearch() {
+      const inp = fsBody.querySelector("#ambient-search-input");
+      const out = fsBody.querySelector("#ambient-search-results");
+      if (!inp || !out) return;
+      const q = inp.value.trim();
+      if (!q) return;
+      if (/^https?:\/\//i.test(q)) {
+        await saveAmbient(q, q, true, true);
+        inp.value = "";
+        return;
+      }
+      out.innerHTML = `<div style="font-size:0.8rem; opacity:0.75;">Searching YouTube…</div>`;
+      try {
+        const res = await apiGet(`/api/firetv/ambient/search?q=${encodeURIComponent(q)}`);
+        const items = res?.results || [];
+        if (!items.length) {
+          out.innerHTML = `<div style="font-size:0.8rem; opacity:0.75;">No results found.</div>`;
+          return;
+        }
+        out.innerHTML = items.map((it) => `
+          <div style="display:flex; gap:8px; align-items:center; padding:6px; border-radius:8px; background:rgba(255,255,255,0.05);">
+            <img src="${escHtml(it.thumbnail)}" alt="" style="width:64px; height:36px; object-fit:cover; border-radius:4px; flex-shrink:0;" />
+            <div style="flex:1; min-width:0;">
+              <div style="font-size:0.8rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escHtml(it.title)}</div>
+              <div style="font-size:0.7rem; opacity:0.65;">${escHtml(it.channel)}${it.duration ? ` · ${escHtml(it.duration)}` : ""}</div>
+            </div>
+            <button type="button" class="ha-btn ha-btn-primary" style="padding:4px 8px; font-size:0.75rem;" data-ambient-play="${escHtml(it.url)}" data-ambient-title="${escHtml(it.title)}">Play</button>
+            <button type="button" class="ha-btn ha-btn-ghost" style="padding:4px 8px; font-size:0.75rem;" data-ambient-set="${escHtml(it.url)}" data-ambient-title="${escHtml(it.title)}">Set</button>
+          </div>
+        `).join("");
+      } catch (err) {
+        out.innerHTML = `<div style="font-size:0.8rem; color:#f87171;">Search failed.</div>`;
+      }
+    }
+
+    fsBody.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && e.target.id === "ambient-search-input") {
+        e.preventDefault();
+        runAmbientSearch();
+      }
+    });
+    loadAmbientConfig();
+
     fsBody.addEventListener("click", async (e) => {
       const appBtn = e.target.closest("[data-ftv-app]");
       if (appBtn) {
@@ -198,6 +283,40 @@ export function mountFireTV() {
       }
       if (e.target.closest("[data-ftv-ambient]")) {
         await sendAction("/api/firetv/ambient", {}, "Launching 4K Ambient Visuals…");
+        return;
+      }
+      if (e.target.closest("#ambient-picker-toggle")) {
+        const panel = fsBody.querySelector("#ambient-picker-panel");
+        if (panel) {
+          const open = panel.style.display === "none";
+          panel.style.display = open ? "flex" : "none";
+          if (open) loadAmbientConfig();
+        }
+        return;
+      }
+      if (e.target.closest("#ambient-search-btn")) {
+        await runAmbientSearch();
+        return;
+      }
+      const playRes = e.target.closest("[data-ambient-play]");
+      if (playRes) {
+        const url = playRes.getAttribute("data-ambient-play");
+        const title = playRes.getAttribute("data-ambient-title") || url;
+        await saveAmbient(url, title, true, true);
+        return;
+      }
+      const setRes = e.target.closest("[data-ambient-set]");
+      if (setRes) {
+        const url = setRes.getAttribute("data-ambient-set");
+        const title = setRes.getAttribute("data-ambient-title") || url;
+        await saveAmbient(url, title, true, false);
+        return;
+      }
+      const delPreset = e.target.closest("[data-ambient-del]");
+      if (delPreset) {
+        const url = delPreset.getAttribute("data-ambient-del");
+        const res = await apiPost("/api/firetv/ambient/config", { remove_preset_url: url });
+        if (res?.ok) renderAmbientConfig(res);
         return;
       }
       const keyBtn = e.target.closest("[data-ftv-key]");
