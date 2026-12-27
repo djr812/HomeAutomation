@@ -90,6 +90,8 @@ class HardwareManager:
         )
         self.aircon = AirconDriver(ac_cfg, hub=self.hub)
         self.yamaha = YamahaDriver(yamaha_cfg, hub=self.hub)
+        self._last_yamaha_main_on = None
+        self.yamaha.on_state_change = self._on_yamaha_state_change
         self.spotify = SpotifyDriver(token_path=Path(__file__).resolve().parent.parent / 'spotify_tokens.json')
         self.firetv = FireTVDriver(ip=str((cfg.get('firetv') or {}).get('ip', '10.1.1.122')))
         bl_cfg = cfg.get('broadlink') or {}
@@ -150,6 +152,34 @@ class HardwareManager:
             self._run_stop("aircon", self.aircon.stop()),
             self._run_stop("yamaha", self.yamaha.stop()),
         )
+
+    def _on_yamaha_state_change(self, snap: dict) -> None:
+        if not snap or not snap.get("online"):
+            return
+        main = (snap.get("zones") or {}).get("main") or {}
+        power = str(main.get("power") or "").strip().lower()
+        main_on = bool(main.get("on")) or power == "on"
+        prev = self._last_yamaha_main_on
+        self._last_yamaha_main_on = main_on
+        if prev is None or main_on == prev:
+            return
+        if "spec_analyser" not in getattr(self.plugs, "slugs", ()):
+            return
+        try:
+            loop = asyncio.get_running_loop()
+            loop.create_task(self._sync_spec_analyser(main_on), name="sync-spec-analyser")
+        except RuntimeError:
+            pass
+
+    async def _sync_spec_analyser(self, on: bool) -> None:
+        try:
+            err = await asyncio.to_thread(self.plugs.set_power, "spec_analyser", on)
+            if err:
+                logger.warning("SpecAnalyser auto-sync (%s) failed: %s", on, err)
+            else:
+                logger.info("SpecAnalyser auto-synced to %s (Yamaha Main Zone)", "ON" if on else "OFF")
+        except Exception as exc:
+            logger.warning("SpecAnalyser auto-sync (%s) error: %s", on, exc)
 
     async def start(self, connect_now: bool = True) -> dict[str, Any]:
         """Start all hardware drivers concurrently and return the initial snapshot."""

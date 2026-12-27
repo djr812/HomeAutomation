@@ -114,8 +114,15 @@ class YamahaDriver:
         return self.snapshot()
 
     def _publish(self) -> None:
+        snap = self.snapshot()
         if self.hub is not None:
-            self.hub.publish("yamaha", self.snapshot())
+            self.hub.publish("yamaha", snap)
+        cb = getattr(self, "on_state_change", None)
+        if callable(cb):
+            try:
+                cb(snap)
+            except Exception as exc:
+                logger.warning("Yamaha on_state_change callback error: %s", exc)
 
     async def _ensure_session(self) -> aiohttp.ClientSession:
         if self._session is None or self._session.closed:
