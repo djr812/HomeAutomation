@@ -104,7 +104,7 @@ DEFAULT_SCENES: tuple[SceneSpec, ...] = (
         colour_temp=220,
         pool_table_brightness=250,
         pool_table_temp=150,
-        plugs_on=("bar_lights_1", "bar_lights_2", "bar_lights_3", "pool_table_lights"),
+        plugs_on=("bar_lights_1", "bar_lights_2", "bar_lights_3", "bar_lights_4", "pool_table_lights"),
     ),
     SceneSpec(
         slug="pool_game",
@@ -117,7 +117,7 @@ DEFAULT_SCENES: tuple[SceneSpec, ...] = (
         colour_temp=300,
         pool_table_brightness=1000,
         pool_table_temp=850,
-        plugs_on=("bar_lights_1", "bar_lights_2", "pool_table_lights"),
+        plugs_on=("bar_lights_1", "bar_lights_2", "bar_lights_4", "pool_table_lights"),
     ),
     SceneSpec(
         slug="darts",
@@ -262,7 +262,7 @@ DEFAULT_SCENES: tuple[SceneSpec, ...] = (
         yamaha_action="play_spotify_liked",
         yamaha_zone="zone2",
         bartv_action="ambient",
-        plugs_on=("darts_lights", "bar_lights_1", "bar_lights_2", "bar_lights_3", "pool_table_lights"),
+        plugs_on=("darts_lights", "bar_lights_1", "bar_lights_2", "bar_lights_3", "bar_lights_4", "pool_table_lights"),
     ),
     SceneSpec(
         slug="celebrate",
@@ -1468,7 +1468,7 @@ class SceneEngine:
                     off_tasks.append(("bar_lights", asyncio.to_thread(self._hw.bar_lights.set_power, False)))
 
                 enabled_plugs = set(self._hw.plugs.slugs)
-                for p_slug in ("bar_lights_1", "bar_lights_2", "bar_lights_3", "darts_lights", "house_lights"):
+                for p_slug in ("bar_lights_1", "bar_lights_2", "bar_lights_3", "bar_lights_4", "darts_lights", "house_lights"):
                     if p_slug in enabled_plugs:
                         off_tasks.append((f"plug:{p_slug}", asyncio.to_thread(self._hw.plugs.set_power, p_slug, False)))
 
