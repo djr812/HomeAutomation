@@ -1822,6 +1822,41 @@ def build_api_router(
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(json.dumps({"on": bool(on)}, indent=2) + "\n", encoding="utf-8")
 
+    @router.get("/front-door-light/state")
+    async def api_front_door_light_state():
+        fdl = getattr(hw, "front_door_light", None)
+        if not fdl:
+            return _err("Front Door Light driver not initialized", 503)
+        return await asyncio.to_thread(fdl.get_state)
+
+    @router.post("/front-door-light/control")
+    async def api_front_door_light_control(request: Request):
+        fdl = getattr(hw, "front_door_light", None)
+        if not fdl:
+            return _err("Front Door Light driver not initialized", 503)
+        body = await request.json()
+        try:
+            state = await asyncio.to_thread(
+                fdl.set_state,
+                on=body.get("on"),
+                dimming=body.get("dimming"),
+                temp=body.get("temp"),
+                r=body.get("r"),
+                g=body.get("g"),
+                b=body.get("b"),
+            )
+            return state
+        except Exception as exc:
+            return _err(f"Front Door Light command failed: {exc}", 502)
+
+    @router.post("/front-door-light/auto")
+    async def api_front_door_light_auto(request: Request):
+        fdl = getattr(hw, "front_door_light", None)
+        if not fdl:
+            return _err("Front Door Light driver not initialized", 503)
+        body = await request.json()
+        return await asyncio.to_thread(fdl.set_auto_enabled, bool(body.get("enabled", True)))
+
     @router.get("/servery-light/state")
     async def api_servery_light_state():
         return {"ok": True, "on": _read_servery_state()}

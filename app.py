@@ -33,6 +33,7 @@ from drivers.manager import HardwareManager
 from bar_autofan import BarAutoFan
 from media_autoclimate import MediaAutoClimate
 from drivers.network_monitor import NetworkMonitor
+from drivers.front_door_light import FrontDoorLightAutomation
 from effects import LightningChaser
 from mailer import send_password_reset_email, smtp_is_configured
 from scenes import SceneEngine
@@ -646,10 +647,12 @@ async def serve_both() -> None:
     hw.bar_autofan = BarAutoFan(hw)
     hw.media_autoclimate = MediaAutoClimate(hw)
     hw.network_monitor = NetworkMonitor(hw)
+    hw.front_door_light = FrontDoorLightAutomation(__import__("yaml").safe_load(Path("config.yaml").read_text(encoding="utf-8")).get("front_door_light", {}))
     await hw.start(connect_now=True)
     await hw.bar_autofan.start()
     await hw.media_autoclimate.start()
     await hw.network_monitor.start()
+    hw.front_door_light.start()
     try:
         mode = "MOCK" if settings.mock_hardware else "LIVE"
         logger.info(
@@ -667,6 +670,7 @@ async def serve_both() -> None:
         await scenes.stop()
         await asyncio.to_thread(chaser.stop, 5.0)
         await hw.network_monitor.stop()
+        hw.front_door_light.stop()
         await hw.media_autoclimate.stop()
         await hw.bar_autofan.stop()
         await hw.stop()

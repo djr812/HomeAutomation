@@ -238,10 +238,170 @@
           <span class="picker-tile-name">Bar Servery Light</span>
           <span id="tile-servery-light-status" class="ha-pill ha-pill-muted">IR</span>
         </button>
+        <button type="button" class="ha-btn picker-tile" data-modal-switch="modal-front-door-light">
+          <span class="picker-tile-icon" aria-hidden="true">🚪</span>
+          <span class="picker-tile-name">Front Door Light</span>
+          <span id="tile-front-door-light-status" class="ha-pill ha-pill-muted">Off</span>
+        </button>
       </div>
     </div>
   </article>
 </div>
+
+<!-- Tier 3: Front Door Light -->
+<div id="modal-front-door-light" class="ha-modal" role="dialog" aria-modal="true" aria-labelledby="heading-front-door-light" hidden>
+  <div class="ha-modal-backdrop" data-modal-close></div>
+  <article id="card-front-door-light" class="card ha-modal-panel">
+    <div class="dash-card-head ha-modal-head">
+      <div class="dash-card-title">
+        <h2 id="heading-front-door-light">Front Door Light</h2>
+        <span id="front-door-light-modal-status" class="ha-pill ha-pill-muted">Off</span>
+      </div>
+      <div class="dash-card-meta">
+        <button type="button" class="ha-btn ha-btn-ghost ha-modal-close-btn" data-modal-close aria-label="Close">✕</button>
+      </div>
+    </div>
+    <div class="dash-card-body ha-modal-body" style="display:flex; flex-direction:column; gap:14px;">
+      <p class="muted small" style="margin:0;">WiZ Front Door bulb (10.1.1.150) — excluded from Bar All Off.</p>
+
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+        <button type="button" class="ha-btn ha-btn-primary" data-fdl-power="on">Turn On</button>
+        <button type="button" class="ha-btn" data-fdl-power="off">Turn Off</button>
+      </div>
+
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 12px; border-radius:10px; background:rgba(255,255,255,0.04);">
+        <div>
+          <div style="font-weight:600; font-size:0.92rem;">Night Motion Automation</div>
+          <div id="fdl-auto-sub" class="muted small">Frigate frontpath person trigger</div>
+        </div>
+        <button type="button" id="btn-fdl-auto" class="ha-btn">Pause Auto</button>
+      </div>
+
+      <div style="display:flex; flex-direction:column; gap:6px;">
+        <div style="display:flex; justify-content:space-between; font-size:0.9rem;">
+          <label for="fdl-brightness">Brightness</label>
+          <span id="fdl-brightness-val" class="muted">100%</span>
+        </div>
+        <input id="fdl-brightness" type="range" min="10" max="100" value="100" style="width:100%;" />
+      </div>
+
+      <div style="display:flex; flex-direction:column; gap:6px;">
+        <div style="display:flex; justify-content:space-between; font-size:0.9rem;">
+          <label for="fdl-temp">Colour Temperature</label>
+          <span id="fdl-temp-val" class="muted">2700K</span>
+        </div>
+        <input id="fdl-temp" type="range" min="2200" max="6500" step="100" value="2700" style="width:100%;" />
+      </div>
+
+    </div>
+  </article>
+</div>
+<script type="module">
+import { apiPost, showToast } from "/static/js/api.js";
+
+(() => {
+  const modal = document.getElementById("modal-front-door-light");
+  if (!modal) return;
+
+  const btnAuto = document.getElementById("btn-fdl-auto");
+  const autoSub = document.getElementById("fdl-auto-sub");
+  const slBright = document.getElementById("fdl-brightness");
+  const valBright = document.getElementById("fdl-brightness-val");
+  const slTemp = document.getElementById("fdl-temp");
+  const valTemp = document.getElementById("fdl-temp-val");
+
+  let autoEnabled = true;
+
+  const applyState = (data) => {
+    if (!data) return;
+    const on = Boolean(data.on);
+    autoEnabled = data.auto_enabled !== false;
+    const label = !data.online ? "Offline" : (on ? (data.auto_active ? "On (Auto)" : "On") : (autoEnabled ? "Off" : "Off (Paused)"));
+    for (const id of ["tile-front-door-light-status", "front-door-light-modal-status"]) {
+      const el = document.getElementById(id);
+      if (!el) continue;
+      el.textContent = label;
+      el.classList.toggle("ha-pill-accent", on);
+      el.classList.toggle("ha-pill-muted", !on);
+    }
+    if (btnAuto) {
+      btnAuto.textContent = autoEnabled ? "Pause Auto" : "Resume Auto";
+      btnAuto.classList.toggle("ha-btn-primary", !autoEnabled);
+    }
+    if (autoSub) {
+      autoSub.textContent = autoEnabled ? "Active — Frigate frontpath at night" : "Paused — manual control only";
+    }
+    if (typeof data.dimming === "number" && slBright && document.activeElement !== slBright) {
+      slBright.value = String(data.dimming);
+      if (valBright) valBright.textContent = `${data.dimming}%`;
+    }
+    if (typeof data.temp === "number" && slTemp && document.activeElement !== slTemp) {
+      slTemp.value = String(data.temp);
+      if (valTemp) valTemp.textContent = `${data.temp}K`;
+    }
+  };
+
+  const syncState = async () => {
+    try {
+      const resp = await fetch("/api/front-door-light/state", { credentials: "same-origin", cache: "no-store" });
+      if (!resp.ok) return;
+      applyState(await resp.json());
+    } catch (_) {}
+  };
+
+  const sendControl = async (payload, toastMsg = "") => {
+    try {
+      const res = await apiPost("/api/front-door-light/control", payload);
+      if (res?.ok) {
+        applyState(res);
+        if (toastMsg) showToast(toastMsg);
+      } else {
+        showToast(res?.error || "Front Door Light command failed");
+      }
+    } catch (err) {
+      showToast(`Front Door Light error: ${err?.message || err}`);
+    }
+  };
+
+  modal.addEventListener("click", async (e) => {
+    const pwr = e.target.closest("[data-fdl-power]");
+    if (pwr) {
+      const on = pwr.getAttribute("data-fdl-power") === "on";
+      pwr.disabled = true;
+      await sendControl({ on }, `Front Door Light: ${on ? "On" : "Off"}`);
+      pwr.disabled = false;
+      return;
+    }
+    if (e.target.closest("#btn-fdl-auto")) {
+      btnAuto.disabled = true;
+      try {
+        const res = await apiPost("/api/front-door-light/auto", { enabled: !autoEnabled });
+        if (res?.ok) {
+          applyState(res);
+          showToast(`Front Door Automation: ${res.auto_enabled ? "Resumed" : "Paused"}`);
+        }
+      } catch (err) {
+        showToast(`Automation toggle error: ${err?.message || err}`);
+      }
+      btnAuto.disabled = false;
+    }
+  });
+
+  if (slBright) {
+    slBright.addEventListener("input", () => { if (valBright) valBright.textContent = `${slBright.value}%`; });
+    slBright.addEventListener("change", () => sendControl({ dimming: Number(slBright.value) }));
+  }
+  if (slTemp) {
+    slTemp.addEventListener("input", () => {
+      if (valTemp) valTemp.textContent = `${slTemp.value}K`;
+    });
+    slTemp.addEventListener("change", () => sendControl({ temp: Number(slTemp.value) }));
+  }
+
+  syncState();
+  setInterval(syncState, 15000);
+})();
+</script>
 
 <!-- Tier 3: Bar Servery Light -->
 <div id="modal-servery-light" class="ha-modal" role="dialog" aria-modal="true" aria-labelledby="heading-servery-light" hidden>
@@ -794,7 +954,7 @@ import { apiGet, apiPost, showToast } from "/static/js/api.js";
 {% endblock %}
 
 {% block scripts %}
-<script type="module" src="/static/js/app.js?v=1798104318"></script>
+<script type="module" src="/static/js/app.js?v=1798104319"></script>
 <script type="module" src="/static/js/modals.js?v=3"></script>
 <script type="module" src="/static/js/bar_autofan.js?v=2"></script>
 <script type="module" src="/static/js/media_autoclimate.js?v=1"></script>
