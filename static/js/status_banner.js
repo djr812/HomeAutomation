@@ -9,15 +9,13 @@ const TICKER_ITEMS = [
   { label: "Servery Light", ids: ["tile-servery-light-status"],           modal: "modal-servery-light", icon: "✨" },
   { label: "Plugs",       ids: ["tile-plugs-status", "tile-plugs-power"], modal: "modal-plugs",  icon: "🔌" },
   { label: "A/C",         ids: ["tile-aircon-status"],                    modal: "modal-aircon", icon: "❄️" },
-  { label: "Fans",        ids: ["tile-fans-status"],                      modal: "modal-fans",   icon: "🌀" },
-  { label: "Amps",        ids: ["tile-amps-status"],                      modal: "modal-amps",   icon: "🔊" },
-  { label: "Music",       ids: ["tile-music-status"],                     modal: "modal-music",  icon: "🎵" },
   { label: "TV",          ids: ["tile-firetv-status"],                    modal: "modal-firetv", icon: "📺" },
 ];
 
 let latestYamaha = null;
 let latestSpotifyTrack = null;
 let latestNetworkDevices = [];
+let latestBroadlink = {};
 
 function esc(s) {
   return String(s ?? "")
@@ -77,6 +75,30 @@ function readNowPlaying() {
   return null;
 }
 
+const FAN_TICKER_DEFS = [
+  { key: "bar_fan_left",    label: "Bar Fan Left",      hasSpeed: true },
+  { key: "bar_fan_right",   label: "Bar Fan Right",     hasSpeed: true },
+  { key: "bar_floor_fans",  label: "Bar Pedestal Fans", hasSpeed: false },
+  { key: "media_fan_left",  label: "Media Fan Left",    hasSpeed: true },
+  { key: "media_fan_right", label: "Media Fan Right",   hasSpeed: true },
+];
+
+function isZoneOn(z) {
+  if (!z) return false;
+  const p = z.power;
+  return p === true || String(p ?? "").trim().toLowerCase() === "on";
+}
+
+function formatFanPill(def, stateMap) {
+  const st = stateMap?.[def.key] || {};
+  const isOn = Boolean(st.power);
+  if (!isOn) {
+    return { label: def.label, text: "Off", active: false, modal: "modal-fans", icon: "🌀" };
+  }
+  const text = (def.hasSpeed && st.speed) ? `On · Speed ${st.speed}` : "On";
+  return { label: def.label, text, active: true, modal: "modal-fans", icon: "🌀" };
+}
+
 export function mountStatusBanner(dashboard) {
   const track = document.getElementById("ha-ticker-track");
   if (!track) return;
@@ -93,8 +115,19 @@ export function mountStatusBanner(dashboard) {
       entries.push({ label: item.label, text, active, modal: item.modal, icon: item.icon });
     }
 
-    // Always show Main Zone and Zone 2 (even when Off)
+    // Individual Fan pills (ceiling fans with speed, pedestal fans On/Off)
+    for (const def of FAN_TICKER_DEFS) {
+      entries.push(formatFanPill(def, latestBroadlink));
+    }
+
+    // Individual Amp pills (Yamaha AVR & Fosi Amp)
     const zones = latestYamaha?.zones || {};
+    const yamahaOn = isZoneOn(zones.main) || isZoneOn(zones.zone2);
+    entries.push({ label: "Yamaha AVR", text: yamahaOn ? "On" : "Off", active: yamahaOn, modal: "modal-amps", icon: "🔊" });
+    const fosiOn = Boolean(latestBroadlink?.fosi_amp?.power);
+    entries.push({ label: "Fosi Amp", text: fosiOn ? "On" : "Off", active: fosiOn, modal: "modal-amps", icon: "🔊" });
+
+    // Always show Main Zone and Zone 2 (even when Off)
     const subwavePlaying = Boolean(latestYamaha?.subwave?.playing);
     entries.push(formatZonePill("Main Zone", zones.main, subwavePlaying));
     entries.push(formatZonePill("Zone 2", zones.zone2, subwavePlaying));
@@ -153,6 +186,12 @@ export function mountStatusBanner(dashboard) {
       latestYamaha = data;
       scheduleRender();
     });
+    dashboard.onRender("broadlink", (data) => {
+      if (data && data.assumed_state) {
+        latestBroadlink = data.assumed_state;
+        scheduleRender();
+      }
+    });
   }
 
   // Watch all source pills + spotify-summary-badge for live updates
@@ -187,7 +226,21 @@ export function mountStatusBanner(dashboard) {
   }
 
   render();
+  async function pollBroadlinkState() {
+    try {
+      const res = await apiGet("/api/broadlink/state");
+      if (res && res.assumed_state) {
+        latestBroadlink = res.assumed_state;
+        scheduleRender();
+      }
+    } catch (_) {
+      // ignore transient errors
+    }
+  }
+
   pollNetworkMonitor();
+  pollBroadlinkState();
   window.setInterval(pollNetworkMonitor, 60000);
+  window.setInterval(pollBroadlinkState, 15000);
   window.setTimeout(scheduleRender, 1500);
 }

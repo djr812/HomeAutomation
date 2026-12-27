@@ -182,6 +182,13 @@ class BroadlinkDriver:
         elif command == "off":
             entry["power"] = False
             self._save_assumed_state()
+        elif command.startswith("speed_"):
+            try:
+                entry["speed"] = int(command.split("_", 1)[1])
+            except (IndexError, ValueError):
+                pass
+            entry["power"] = True
+            self._save_assumed_state()
 
     def get_assumed_power(self, device: str) -> bool:
         return bool(self._assumed_state.get(device, {}).get("power", False))
