@@ -54,3 +54,7 @@ bartv_key.pem
 !data/broadlink_codes.json
 data/bar_autofan.json
 data/media_autoclimate.json
+data/ring_token.json
+ambient_config.json
+undercounter_led_ir.json
+data/servery_light_state.json

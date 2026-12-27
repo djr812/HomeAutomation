@@ -1847,6 +1847,13 @@ def build_api_router(
         _audit(user, request, "servery_light.power", target="undercounter_led", detail=cmd)
         return {"ok": True, "on": on}
 
+    @router.get("/network-monitor/status")
+    async def api_network_monitor_status():
+        mon = getattr(hw, "network_monitor", None)
+        if mon is None:
+            return {"ok": True, "enabled": False, "gateway_up": True, "devices": []}
+        return {"ok": True, **mon.get_state()}
+
     @router.get("/spotify/playlists")
     async def api_spotify_playlists():
         try:

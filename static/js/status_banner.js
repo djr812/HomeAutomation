@@ -1,3 +1,5 @@
+import { apiGet } from "./api.js";
+
 // Live scrolling status banner — mirrors existing dashboard/modal pills and Yamaha WS state with zero extra polling.
 
 const TICKER_ITEMS = [
@@ -15,6 +17,7 @@ const TICKER_ITEMS = [
 
 let latestYamaha = null;
 let latestSpotifyTrack = null;
+let latestNetworkDevices = [];
 
 function esc(s) {
   return String(s ?? "")
@@ -100,6 +103,19 @@ export function mountStatusBanner(dashboard) {
     const np = readNowPlaying();
     if (np) entries.push(np);
 
+    // Always show monitored cameras & Ring devices
+    for (const dev of latestNetworkDevices) {
+      const icon = dev.kind === "ring" ? "🔔" : "📷";
+      const valText = dev.alert ? `⚠️ ${dev.status_text}` : (dev.status_text || "Online");
+      entries.push({
+        label: dev.name,
+        text: valText,
+        active: Boolean(dev.online && !dev.alert),
+        modal: "",
+        icon,
+      });
+    }
+
     const chips = entries.map((e) =>
       `<button type="button" class="ha-ticker-item${e.active ? " is-active" : ""}" data-ticker-modal="${e.modal}">
         <span class="ha-ticker-icon" aria-hidden="true">${e.icon}</span>
@@ -120,6 +136,7 @@ export function mountStatusBanner(dashboard) {
     const btn = e.target.closest("[data-ticker-modal]");
     if (!btn) return;
     const modalId = btn.getAttribute("data-ticker-modal");
+    if (!modalId) return;
     const trigger = document.querySelector(`[data-modal-open="${modalId}"]`);
     if (trigger) trigger.click();
   });
@@ -157,6 +174,20 @@ export function mountStatusBanner(dashboard) {
     }
   }
 
+  async function pollNetworkMonitor() {
+    try {
+      const res = await apiGet("/api/network-monitor/status");
+      if (res && Array.isArray(res.devices)) {
+        latestNetworkDevices = res.devices;
+        scheduleRender();
+      }
+    } catch (_) {
+      // ignore transient errors
+    }
+  }
+
   render();
+  pollNetworkMonitor();
+  window.setInterval(pollNetworkMonitor, 60000);
   window.setTimeout(scheduleRender, 1500);
 }
