@@ -186,12 +186,6 @@ export function mountStatusBanner(dashboard) {
       latestYamaha = data;
       scheduleRender();
     });
-    dashboard.onRender("broadlink", (data) => {
-      if (data && data.assumed_state) {
-        latestBroadlink = data.assumed_state;
-        scheduleRender();
-      }
-    });
   }
 
   // Watch all source pills + spotify-summary-badge for live updates
@@ -215,26 +209,30 @@ export function mountStatusBanner(dashboard) {
 
   async function pollNetworkMonitor() {
     try {
-      const res = await apiGet("/api/network-monitor/status");
+      const resp = await fetch("/api/network-monitor/status", { credentials: "same-origin", cache: "no-store" });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const res = await resp.json();
       if (res && Array.isArray(res.devices)) {
         latestNetworkDevices = res.devices;
         scheduleRender();
       }
-    } catch (_) {
-      // ignore transient errors
+    } catch (err) {
+      console.warn("[status_banner] network-monitor poll failed:", err);
     }
   }
 
   render();
   async function pollBroadlinkState() {
     try {
-      const res = await apiGet("/api/broadlink/state");
+      const resp = await fetch("/api/broadlink/state", { credentials: "same-origin", cache: "no-store" });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const res = await resp.json();
       if (res && res.assumed_state) {
         latestBroadlink = res.assumed_state;
         scheduleRender();
       }
-    } catch (_) {
-      // ignore transient errors
+    } catch (err) {
+      console.warn("[status_banner] broadlink poll failed:", err);
     }
   }
 

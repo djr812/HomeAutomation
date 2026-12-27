@@ -1964,6 +1964,12 @@ def build_api_router(
         await asyncio.to_thread(hw.broadlink.reload_codes)
         return {"ok": True, "broadlink": hw.broadlink.get_state()}
 
+    @router.get("/broadlink/state")
+    async def api_broadlink_state_get():
+        if not getattr(hw, "broadlink", None):
+            return {"ok": True, "enabled": False, "assumed_state": {}}
+        return {"ok": True, **hw.broadlink.get_state()}
+
     @router.post("/broadlink/state")
     async def api_broadlink_state(request: Request):
         body = await request.json()
