@@ -701,7 +701,7 @@ import { apiGet, apiPost, showToast } from "/static/js/api.js";
         </div>
         </div>
       </div>
-      <div id="radio-presets-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;margin-bottom:14px;"></div>
+      <div id="radio-presets-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px;margin-bottom:14px;"></div>
       <div style="display:flex;flex-wrap:wrap;gap:8px;border-top:1px solid rgba(255,255,255,0.08);padding-top:12px;">
         <button id="btn-radio-stop" type="button" class="ha-btn ha-btn-ghost">⏹ Stop</button>
         <button id="btn-radio-standby" type="button" class="ha-btn ha-btn-ghost">⏻ Stop + Standby</button>
@@ -771,15 +771,39 @@ import { apiGet, apiPost, showToast } from "/static/js/api.js";
       }
       if (!silent || !listEl.children.length) {
       listEl.innerHTML = "";
+      const activeName = (np.input === "net_radio" && np.playback === "play" ? (np.artist || "") : "").toLowerCase();
+      const logoFor = (name) => {
+        const n = (name || "").toLowerCase();
+        if (n.includes("double j")) return "/static/radio/doublej.png?v=2";
+        if (n.includes("triple j")) return "/static/radio/triplej.png?v=2";
+        return "";
+      };
       (data.presets || []).forEach(p => {
+        const cleanName = p.name.replace(/\s*\([^)]*\)/g, "");
+        const logoUrl = logoFor(p.name);
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "ha-btn";
-        btn.style.textAlign = "left";
-        btn.style.padding = "10px 12px";
-        btn.textContent = "P" + p.num + " · " + p.name.replace(/\s*\([^)]*\)/g, "");
-        btn.title = p.name;
-        btn.addEventListener("click", () => playPreset(p.num, btn.textContent));
+        btn.title = "P" + p.num + " · " + cleanName;
+        const isActive = activeName && (
+          (activeName.includes("double j") && p.name.toLowerCase().includes("double j")) ||
+          (activeName.includes("triple j") && p.name.toLowerCase().includes("triple j"))
+        );
+        if (logoUrl) {
+          btn.style.cssText = "padding:6px;display:flex;align-items:center;justify-content:center;border-radius:12px;aspect-ratio:1/1;overflow:hidden;" +
+            (isActive ? "border:2px solid var(--accent, #38bdf8);box-shadow:0 0 0 2px rgba(56,189,248,0.22);" : "border:1px solid rgba(255,255,255,0.1);");
+          const img = document.createElement("img");
+          img.src = logoUrl;
+          img.alt = cleanName;
+          img.style.cssText = "width:100%;height:100%;object-fit:cover;border-radius:8px;display:block;";
+          img.onerror = () => { btn.textContent = "P" + p.num + " · " + cleanName; };
+          btn.appendChild(img);
+        } else {
+          btn.style.textAlign = "left";
+          btn.style.padding = "10px 12px";
+          btn.textContent = "P" + p.num + " · " + cleanName;
+        }
+        btn.addEventListener("click", () => playPreset(p.num, cleanName));
         listEl.appendChild(btn);
       });
       if (!data.presets || !data.presets.length) {
