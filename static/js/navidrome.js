@@ -86,16 +86,18 @@ function renderState(nd) {
   lastSyncAt = Date.now();
 
   const cur = nd.current;
+  const spec = el("nd-spec");
+  if (spec) spec.classList.toggle("is-playing", nd.playback === "playing");
   const badge = el("nd-status-badge");
   if (badge) {
     if (!nd.enabled) {
       badge.textContent = "Disabled";
       badge.className = "ha-pill ha-pill-muted";
     } else if (nd.playback === "playing") {
-      badge.textContent = "Playing";
+      badge.textContent = nd.format ? `Playing - ${nd.format}` : "Playing";
       badge.className = "ha-pill ha-pill-ok";
     } else if (nd.playback === "paused") {
-      badge.textContent = "Paused";
+      badge.textContent = nd.format ? `Paused - ${nd.format}` : "Paused";
       badge.className = "ha-pill ha-pill-warn";
     } else {
       badge.textContent = "Stopped";

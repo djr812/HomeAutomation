@@ -55,6 +55,7 @@ class NavidromeDriver:
         self._queue: List[Dict[str, Any]] = []
         self._orig_queue: List[Dict[str, Any]] = []
         self._shuffle: bool = False
+        self._current_format: str = ""
         self._index: int = -1
         self._target: str = "zone2"
         self._playback: str = "stopped"  # playing | paused | stopped
@@ -156,7 +157,13 @@ class NavidromeDriver:
 
     async def _cast_to_target(self, song: Dict[str, Any], target: str, time_offset: int = 0) -> None:
         url = self.stream_url(song["id"], time_offset=time_offset)
-        mime = "audio/mpeg" if time_offset > 0 else "audio/flac"
+        if time_offset > 0:
+            mime = "audio/mpeg"
+            self._current_format = "mp3"
+        else:
+            mime = "audio/flac"
+            suf = (song.get("suffix") or "flac").strip().lower()
+            self._current_format = "FLAC" if suf == "flac" else suf
         meta = _build_track_didl(url, song["title"], song["artist"], song["album"], mime=mime)
 
         if target == "mc20" and self.mc20:
@@ -220,6 +227,7 @@ class NavidromeDriver:
             "queue_length": len(self._queue),
             "index": self._index,
             "shuffle": self._shuffle,
+            "format": self._current_format,
         }
 
     async def play_index(self, index: int, target: Optional[str] = None) -> Dict[str, Any]:
@@ -296,8 +304,9 @@ class NavidromeDriver:
 
     async def resume(self) -> Dict[str, Any]:
         async with self._lock:
-            if self._playback == "paused":
-                await self._send_upnp_action("Play", Speed="1")
+            if self._playback == "paused" and 0 <= self._index < len(self._queue):
+                pos = max(0, int(self._paused_pos))
+                await self._cast_to_target(self._queue[self._index], self._target, time_offset=pos)
                 self._started_at = time.time()
                 self._playback = "playing"
                 self._ensure_watcher()
@@ -314,6 +323,7 @@ class NavidromeDriver:
             self._playback = "stopped"
             self._paused_pos = 0.0
             self._started_at = 0.0
+            self._current_format = ""
             for host, port in (
                 [(self.yamaha.host, getattr(self.yamaha, "upnp_port", 49154))] if self.yamaha else []
             ) + ([(self.mc20.host, 49154)] if self.mc20 else []):
