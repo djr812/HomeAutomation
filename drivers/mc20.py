@@ -151,7 +151,10 @@ class MC20Driver:
                 self._yxc_get(self.yamaha_host, "dist/stopDistribution")
             except Exception:
                 pass
-            self._yxc_post(self.host, "dist/setClientInfo", {"group_id": ""})
+            try:
+                self._yxc_post(self.host, "dist/setClientInfo", {"group_id": ""})
+            except Exception:
+                pass
 
         await asyncio.to_thread(_do_unlink)
         return await self.refresh()

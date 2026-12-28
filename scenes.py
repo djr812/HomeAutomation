@@ -1530,8 +1530,10 @@ class SceneEngine:
                     try:
                         await self._hw.yamaha.set_power("zone2", True)
                         await self._hw.yamaha.set_input("zone2", "spotify")
+                        await asyncio.sleep(1.5)
                         await self._hw.spotify.play_uri(CLOSING_TIME_URI, shuffle=False)
                     except Exception as exc:
+                        logger.warning("Party Off Spotify play_uri failed: %r", exc)
                         errors["spotify"] = str(exc)
                     # Restore Main Zone if Yamaha woke or switched it
                     if main_before:
@@ -1549,9 +1551,11 @@ class SceneEngine:
                 async def _party_off_finish() -> None:
                     try:
                         started = False
-                        deadline = asyncio.get_running_loop().time() + 280.0  # 4m 40s hard fallback (song is 4:33)
-                        await asyncio.sleep(6.0)
-                        while asyncio.get_running_loop().time() < deadline:
+                        loop = asyncio.get_running_loop()
+                        start_deadline = loop.time() + 20.0
+                        deadline = loop.time() + 280.0  # 4m 40s hard fallback (song is 4:33)
+                        await asyncio.sleep(5.0)
+                        while loop.time() < deadline:
                             try:
                                 info = await self._hw.yamaha.get_netusb_play_info()
                                 track = (info.get("track") or "").lower()
@@ -1559,6 +1563,9 @@ class SceneEngine:
                                 if "closing time" in track and playback == "play":
                                     started = True
                                 elif started and (playback != "play" or "closing time" not in track):
+                                    break
+                                elif not started and loop.time() >= start_deadline:
+                                    logger.warning("Party Off: 'Closing Time' did not start within 20s — finishing scene.")
                                     break
                             except Exception:
                                 pass

@@ -300,7 +300,7 @@ class SpotifyDriver:
         devices = await self.get_devices()
         for dev in devices:
             name = str(dev.get("name") or "").lower()
-            if target in name or "rx-v6a" in name or "yamaha" in name:
+            if target in name or "rx-v6a" in name or "yamaha" in name or "bar +" in name or "bar+1" in name:
                 self._cached_yamaha_device = dev
                 self._cached_yamaha_ts = time.monotonic()
                 return dev
