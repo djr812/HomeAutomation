@@ -584,6 +584,11 @@ import { apiGet, apiPost, showToast } from "/static/js/api.js";
           <span class="picker-tile-name">SUB/WAVE Radio</span>
           <span class="picker-tile-sub">The Furry Groove · Zone Play</span>
         </button>
+        <button type="button" class="ha-btn picker-tile" data-modal-switch="modal-radio">
+          <span class="picker-tile-icon" aria-hidden="true">🌐</span>
+          <span class="picker-tile-name">Internet Radio</span>
+          <span class="picker-tile-sub">Double J, triple j &amp; Presets</span>
+        </button>
         <button type="button" class="ha-btn picker-tile" data-modal-switch="modal-spotify-health">
           <span class="picker-tile-icon" aria-hidden="true">🩺</span>
           <span class="picker-tile-name">Spotify Health</span>
@@ -654,6 +659,141 @@ import { apiGet, apiPost, showToast } from "/static/js/api.js";
     </div>
   </article>
 </div>
+
+<!-- Tier 3: Internet Radio -->
+<div id="modal-radio" class="ha-modal" role="dialog" aria-modal="true" aria-labelledby="heading-radio" hidden>
+  <div class="ha-modal-backdrop" data-modal-close></div>
+  <article class="card ha-modal-panel">
+    <div class="dash-card-head ha-modal-head">
+      <div class="dash-card-title ha-modal-title-with-back">
+        <button type="button" class="ha-btn ha-btn-ghost ha-modal-back-btn" data-modal-switch="modal-music">← Music</button>
+        <h2 id="heading-radio">Internet Radio</h2>
+      </div>
+      <div class="dash-card-meta">
+        <button id="btn-refresh-radio" type="button" class="ha-btn ha-btn-ghost">Refresh</button>
+        <button type="button" class="ha-btn ha-btn-ghost ha-modal-close-btn" data-modal-close aria-label="Close">✕</button>
+      </div>
+    </div>
+    <div id="radio-body" class="dash-card-body ha-modal-body">
+      <div style="margin-bottom:12px;">
+        <div class="muted small" style="margin-bottom:6px;">Target Output</div>
+        <div id="radio-targets" style="display:flex;flex-wrap:wrap;gap:6px;">
+          <button type="button" class="ha-btn ha-btn-primary" data-radio-target="zone2">Zone 2</button>
+          <button type="button" class="ha-btn ha-btn-ghost" data-radio-target="zone2+mc20">Zone 2 + MC20</button>
+          <button type="button" class="ha-btn ha-btn-ghost" data-radio-target="main">Main</button>
+          <button type="button" class="ha-btn ha-btn-ghost" data-radio-target="main+mc20">Main + MC20</button>
+          <button type="button" class="ha-btn ha-btn-ghost" data-radio-target="mc20">MC20</button>
+        </div>
+      </div>
+      <div id="radio-now-playing" class="ha-pill ha-pill-muted" style="margin-bottom:12px;display:inline-block;">Loading presets…</div>
+      <div id="radio-presets-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;margin-bottom:14px;"></div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;border-top:1px solid rgba(255,255,255,0.08);padding-top:12px;">
+        <button id="btn-radio-stop" type="button" class="ha-btn ha-btn-ghost">⏹ Stop</button>
+        <button id="btn-radio-standby" type="button" class="ha-btn ha-btn-ghost">⏻ Stop + Standby</button>
+      </div>
+    </div>
+  </article>
+</div>
+<script>
+(function () {
+  let radioTarget = "zone2";
+  const targetsWrap = document.getElementById("radio-targets");
+  const listEl = document.getElementById("radio-presets-list");
+  const npEl = document.getElementById("radio-now-playing");
+
+  function setTarget(t) {
+    radioTarget = t;
+    if (!targetsWrap) return;
+    targetsWrap.querySelectorAll("[data-radio-target]").forEach(btn => {
+      const active = btn.getAttribute("data-radio-target") === t;
+      btn.classList.toggle("ha-btn-primary", active);
+      btn.classList.toggle("ha-btn-ghost", !active);
+    });
+  }
+
+  async function loadRadioPresets() {
+    if (!listEl || !npEl) return;
+    npEl.textContent = "Loading presets…";
+    try {
+      const r = await fetch("/api/radio/presets", { credentials: "same-origin" });
+      const data = await r.json();
+      if (!data.ok) {
+        npEl.textContent = "Error: " + (data.error || "failed");
+        return;
+      }
+      const np = data.now_playing || {};
+      if (np.input === "net_radio" && np.playback === "play") {
+        npEl.textContent = "▶ " + (np.artist || np.track || "Net Radio Playing");
+      } else {
+        npEl.textContent = "Idle (select a station)";
+      }
+      listEl.innerHTML = "";
+      (data.presets || []).forEach(p => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "ha-btn";
+        btn.style.textAlign = "left";
+        btn.style.padding = "10px 12px";
+        btn.textContent = "P" + p.num + " · " + p.name.replace(/\s*\([^)]*\)/g, "");
+        btn.title = p.name;
+        btn.addEventListener("click", () => playPreset(p.num, btn.textContent));
+        listEl.appendChild(btn);
+      });
+      if (!data.presets || !data.presets.length) {
+        listEl.innerHTML = '<span class="muted small">No Net Radio presets found on RX-V6A.</span>';
+      }
+    } catch (e) {
+      npEl.textContent = "Failed to load presets";
+    }
+  }
+
+  async function playPreset(num, label) {
+    if (npEl) npEl.textContent = "Starting " + label + " on " + radioTarget + "…";
+    try {
+      const r = await fetch("/api/radio/play", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ preset: num, target: radioTarget }),
+      });
+      const data = await r.json();
+      if (npEl) npEl.textContent = data.ok ? ("▶ " + label + " (" + radioTarget + ")") : ("Error: " + (data.error || "failed"));
+    } catch (e) {
+      if (npEl) npEl.textContent = "Playback request failed";
+    }
+  }
+
+  async function stopRadio(standby) {
+    if (npEl) npEl.textContent = standby ? "Stopping & powering down…" : "Stopping…";
+    try {
+      await fetch("/api/radio/stop", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ target: radioTarget, standby }),
+      });
+      if (npEl) npEl.textContent = standby ? "Standby" : "Stopped";
+    } catch (e) {
+      if (npEl) npEl.textContent = "Stop request failed";
+    }
+  }
+
+  if (targetsWrap) {
+    targetsWrap.addEventListener("click", e => {
+      const btn = e.target.closest("[data-radio-target]");
+      if (btn) setTarget(btn.getAttribute("data-radio-target"));
+    });
+  }
+  document.addEventListener("click", e => {
+    if (e.target.closest('[data-modal-switch="modal-radio"]')) {
+      loadRadioPresets();
+    }
+  });
+  document.getElementById("btn-refresh-radio")?.addEventListener("click", loadRadioPresets);
+  document.getElementById("btn-radio-stop")?.addEventListener("click", () => stopRadio(false));
+  document.getElementById("btn-radio-standby")?.addEventListener("click", () => stopRadio(true));
+})();
+</script>
 
 <!-- Tier 3: Spotify Jukebox -->
 <div id="modal-spotify" class="ha-modal" role="dialog" aria-modal="true" aria-labelledby="heading-spotify" hidden>

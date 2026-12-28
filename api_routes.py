@@ -1170,6 +1170,158 @@ def build_api_router(
 
     # --- Yamaha RX-V6A & SUB/WAVE Radio ---
 
+    # --- Internet Radio (Yamaha NetUSB Presets) ---
+
+    @router.get("/radio/presets")
+    async def api_radio_presets(request: Request):
+        user = _require_auth(request)
+        if not user:
+            return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
+        presets: list[dict] = []
+        try:
+            data = await hw.yamaha._yxc_get("netusb/getPresetInfo")
+            for idx, item in enumerate((data or {}).get("preset_info") or [], start=1):
+                if item.get("input") == "net_radio" and (item.get("text") or "").strip():
+                    presets.append({
+                        "num": idx,
+                        "name": item["text"].strip(),
+                        "input": "net_radio",
+                    })
+        except Exception as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=500)
+        now_playing = {}
+        try:
+            info = await hw.yamaha.get_netusb_play_info()
+            now_playing = {
+                "input": info.get("input") or "",
+                "playback": info.get("playback") or "stop",
+                "artist": info.get("artist") or "",
+                "track": info.get("track") or "",
+            }
+        except Exception:
+            pass
+        return {"ok": True, "presets": presets, "now_playing": now_playing}
+
+    @router.post("/radio/play")
+    async def api_radio_play(request: Request):
+        user = _require_auth(request)
+        if not user:
+            return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
+        body = await request.json()
+        preset = int(body.get("preset", 1))
+        target = str(body.get("target", "zone2")).lower()
+        if target == "mc20" and getattr(hw, "mc20", None):
+            # Try standalone preset on MC20 first (if saved)
+            used_standalone = False
+            try:
+                mc_presets = await asyncio.to_thread(hw.mc20._yxc_get, hw.mc20.host, "netusb/getPresetInfo")
+                p_list = (mc_presets or {}).get("preset_info") or []
+                if 1 <= preset <= len(p_list) and p_list[preset - 1].get("input") == "net_radio":
+                    await hw.mc20.unlink_from_rxv6a()
+                    await hw.mc20.set_power(True)
+                    await asyncio.to_thread(hw.mc20._yxc_get, hw.mc20.host, "main/setInput?input=net_radio")
+                    await asyncio.to_thread(hw.mc20._yxc_get, hw.mc20.host, f"netusb/recallPreset?zone=main&num={preset}")
+                    used_standalone = True
+            except Exception:
+                pass
+
+            if not used_standalone:
+                # Fallback: drive via Zone 2 link, but mute Zone 2 & power off Fosi so only MC20 plays
+                if getattr(hw, "broadlink", None) and hw.broadlink.enabled:
+                    try:
+                        await asyncio.to_thread(hw.broadlink.ensure_power, "fosi_amp", False)
+                    except Exception:
+                        pass
+                await hw.yamaha.set_power("zone2", True)
+                await hw.yamaha._yxc_get("zone2/setMute?enable=true")
+                await hw.yamaha.set_input("zone2", "net_radio")
+                await hw.yamaha._yxc_get(f"netusb/recallPreset?zone=zone2&num={preset}")
+                try:
+                    await hw.mc20.link_to_rxv6a("zone2")
+                except Exception:
+                    pass
+        else:
+            zone = "main" if target.startswith("main") else "zone2"
+            with_mc20 = "+mc20" in target
+
+            if zone == "zone2" and getattr(hw, "broadlink", None) and hw.broadlink.enabled:
+                try:
+                    await asyncio.to_thread(hw.broadlink.ensure_power, "fosi_amp", True)
+                except Exception:
+                    pass
+
+            await hw.yamaha.set_power(zone, True)
+            await hw.yamaha._yxc_get(f"{zone}/setMute?enable=false")
+            await hw.yamaha.set_input(zone, "net_radio")
+            await hw.yamaha._yxc_get(f"netusb/recallPreset?zone={zone}&num={preset}")
+
+            if with_mc20 and getattr(hw, "mc20", None):
+                try:
+                    await hw.mc20.link_to_rxv6a(zone)
+                except Exception:
+                    pass
+            elif getattr(hw, "mc20", None):
+                try:
+                    await hw.mc20.unlink_from_rxv6a()
+                except Exception:
+                    pass
+
+        try:
+            _u = user[0] if isinstance(user, tuple) and user else user
+            _audit(_u, request, "radio.play", target=target, detail=_fmt_detail({"preset": preset}))
+        except Exception:
+            pass
+        return {"ok": True, "preset": preset, "target": target}
+
+    @router.post("/radio/stop")
+    async def api_radio_stop(request: Request):
+        user = _require_auth(request)
+        if not user:
+            return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
+        body = await request.json()
+        target = str(body.get("target", "zone2")).lower()
+        standby = bool(body.get("standby", False))
+        zone = "main" if target.startswith("main") else "zone2"
+
+        # Always stop NetUSB on both RX-V6A and MC20 regardless of UI target selection
+        try:
+            await hw.yamaha._yxc_get("netusb/setPlayback?playback=stop")
+        except Exception:
+            pass
+        if getattr(hw, "mc20", None):
+            try:
+                await asyncio.to_thread(hw.mc20._yxc_get, hw.mc20.host, "netusb/setPlayback?playback=stop")
+            except Exception:
+                pass
+
+        if standby:
+            if getattr(hw, "mc20", None):
+                try:
+                    await hw.mc20.unlink_from_rxv6a()
+                except Exception:
+                    pass
+                try:
+                    await hw.mc20.set_power(False)
+                except Exception:
+                    pass
+            for z in ("main", "zone2"):
+                try:
+                    st = await hw.yamaha._yxc_get(f"{z}/getStatus")
+                    if (st or {}).get("input") == "net_radio":
+                        await hw.yamaha._yxc_get(f"{z}/setMute?enable=false")
+                        await hw.yamaha.set_power(z, False)
+                        if z == "zone2" and getattr(hw, "broadlink", None) and hw.broadlink.enabled:
+                            await asyncio.to_thread(hw.broadlink.ensure_power, "fosi_amp", False)
+                except Exception:
+                    pass
+
+        try:
+            _u = user[0] if isinstance(user, tuple) and user else user
+            _audit(_u, request, "radio.stop", target=target, detail=_fmt_detail({"standby": standby}))
+        except Exception:
+            pass
+        return {"ok": True, "target": target, "standby": standby}
+
     @router.get("/mc20")
     async def api_mc20_get(request: Request):
         user = _require_auth(request)
