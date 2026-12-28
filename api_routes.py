@@ -1485,7 +1485,10 @@ def build_api_router(
         user = _require_auth(request)
         if not user:
             return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
-        return {"ok": True, "mc20": hw.mc20.get_state()}
+        st = hw.mc20.get_state()
+        if time.time() - float(st.get("updated_at") or 0) > 5.0:
+            st = await hw.mc20.refresh()
+        return {"ok": True, "mc20": st}
 
     @router.post("/mc20/refresh")
     async def api_mc20_refresh(request: Request):

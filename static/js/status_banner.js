@@ -14,6 +14,7 @@ const TICKER_ITEMS = [
 ];
 
 let latestYamaha = null;
+let latestMc20 = null;
 let latestSpotifyTrack = null;
 let latestNetworkDevices = [];
 let latestBroadlink = {};
@@ -44,6 +45,23 @@ function readItem(item) {
     }
   }
   return { text: parts.join(" · ") || "—", active };
+}
+
+function formatMc20Pill(mc) {
+  if (!mc) return { label: "MusicCast 20", text: "Off", active: false, modal: "modal-amps", icon: "🔈" };
+  if (mc.online === false) return { label: "MusicCast 20", text: "Offline", active: false, modal: "modal-amps", icon: "🔈" };
+  if (!mc.power) return { label: "MusicCast 20", text: "Off", active: false, modal: "modal-amps", icon: "🔈" };
+  if (mc.linked) {
+    const text = mc.mute ? "Linked (Muted)" : "Linked";
+    return { label: "MusicCast 20", text, active: true, modal: "modal-amps", icon: "🔗" };
+  }
+  const np = mc.now_playing || {};
+  let rawSrc = (mc.input_text || mc.input || "On").trim();
+  if (mc.input === "net_radio" && np.playback === "play" && np.artist) {
+    rawSrc = String(np.artist).replace(/\s*\([^)]*\)/g, "").trim() || rawSrc;
+  }
+  const text = mc.mute ? `${rawSrc} (Muted)` : rawSrc;
+  return { label: "MusicCast 20", text, active: true, modal: "modal-amps", icon: "🔈" };
 }
 
 function formatZonePill(label, z, subwavePlaying) {
@@ -132,6 +150,7 @@ export function mountStatusBanner(dashboard) {
     const subwavePlaying = Boolean(latestYamaha?.subwave?.playing);
     entries.push(formatZonePill("Main Zone", zones.main, subwavePlaying));
     entries.push(formatZonePill("Zone 2", zones.zone2, subwavePlaying));
+    entries.push(formatMc20Pill(latestMc20));
 
     // Show Now Playing when a track is active
     const np = readNowPlaying();
@@ -237,9 +256,25 @@ export function mountStatusBanner(dashboard) {
     }
   }
 
+  async function pollMc20State() {
+    try {
+      const resp = await fetch("/api/mc20", { credentials: "same-origin", cache: "no-store" });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const res = await resp.json();
+      if (res && res.mc20) {
+        latestMc20 = res.mc20;
+        scheduleRender();
+      }
+    } catch (err) {
+      console.warn("[status_banner] mc20 poll failed:", err);
+    }
+  }
+
   pollNetworkMonitor();
   pollBroadlinkState();
+  pollMc20State();
   window.setInterval(pollNetworkMonitor, 60000);
   window.setInterval(pollBroadlinkState, 15000);
+  window.setInterval(pollMc20State, 15000);
   window.setTimeout(scheduleRender, 1500);
 }

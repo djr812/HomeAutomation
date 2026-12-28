@@ -769,9 +769,9 @@ import { apiGet, apiPost, showToast } from "/static/js/api.js";
           artImg.removeAttribute("src");
         }
       }
+      const activeName = (np.input === "net_radio" && np.playback === "play" ? (np.artist || "") : "").toLowerCase();
       if (!silent || !listEl.children.length) {
       listEl.innerHTML = "";
-      const activeName = (np.input === "net_radio" && np.playback === "play" ? (np.artist || "") : "").toLowerCase();
       const logoFor = (name) => {
         const n = (name || "").toLowerCase();
         if (n.includes("double j")) return "/static/radio/doublej.png?v=2";
@@ -785,6 +785,8 @@ import { apiGet, apiPost, showToast } from "/static/js/api.js";
         btn.type = "button";
         btn.className = "ha-btn";
         btn.title = "P" + p.num + " · " + cleanName;
+        btn.dataset.presetName = p.name.toLowerCase();
+        btn.dataset.hasLogo = logoUrl ? "1" : "0";
         const isActive = activeName && (
           (activeName.includes("double j") && p.name.toLowerCase().includes("double j")) ||
           (activeName.includes("triple j") && p.name.toLowerCase().includes("triple j"))
@@ -809,6 +811,17 @@ import { apiGet, apiPost, showToast } from "/static/js/api.js";
       if (!data.presets || !data.presets.length) {
         listEl.innerHTML = '<span class="muted small">No Net Radio presets found on RX-V6A.</span>';
       }
+      } else {
+        listEl.querySelectorAll("button[data-preset-name]").forEach(btn => {
+          if (btn.dataset.hasLogo !== "1") return;
+          const pName = btn.dataset.presetName || "";
+          const isActive = activeName && (
+            (activeName.includes("double j") && pName.includes("double j")) ||
+            (activeName.includes("triple j") && pName.includes("triple j"))
+          );
+          btn.style.border = isActive ? "2px solid var(--accent, #38bdf8)" : "1px solid rgba(255,255,255,0.1)";
+          btn.style.boxShadow = isActive ? "0 0 0 2px rgba(56,189,248,0.22)" : "none";
+        });
       }
     } catch (e) {
       npEl.textContent = "Failed to load presets";
@@ -1303,7 +1316,7 @@ import { apiGet, apiPost, showToast } from "/static/js/api.js";
 {% endblock %}
 
 {% block scripts %}
-<script type="module" src="/static/js/app.js?v=1798104319"></script>
+<script type="module" src="/static/js/app.js?v=1798483941"></script>
 <script type="module" src="/static/js/modals.js?v=3"></script>
 <script type="module" src="/static/js/bar_autofan.js?v=2"></script>
 <script type="module" src="/static/js/media_autoclimate.js?v=1"></script>
