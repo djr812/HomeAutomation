@@ -1357,11 +1357,20 @@ def build_api_router(
 
     # --- Spotify Web API (OAuth2 + Playback + Jukebox Queue) ---
 
-    async def _prep_yamaha_for_spotify(zone: str) -> None:
+    async def _prep_yamaha_for_spotify(zone: str) -> dict | None:
         """Wake Yamaha target zone(s) on 'spotify' input so RX-V6A appears in Spotify Connect."""
         z = (zone or "zone2").strip().lower()
         zones = ["main", "zone2"] if z == "both" else [z]
+        main_snap = None
         if zones == ["zone2"]:
+            try:
+                main_before = await hw.yamaha._yxc_get("main/getStatus")
+                main_snap = {
+                    "power": str(main_before.get("power") or "standby").lower(),
+                    "input": str(main_before.get("input") or ""),
+                }
+            except Exception:
+                main_snap = None
             try:
                 await hw.yamaha._yxc_get("system/setPartyMode?enable=false")
             except Exception:
@@ -1375,6 +1384,7 @@ def build_api_router(
             except Exception:
                 pass
         await asyncio.sleep(1.0)
+        return main_snap
 
     @router.get("/spotify/login")
     async def api_spotify_login():
@@ -1446,13 +1456,20 @@ def build_api_router(
             except Exception:
                 pass
 
-    async def _enforce_spotify_zone(zone: str) -> None:
-        """Counteract Yamaha RX-V6A auto-waking Main Zone when Spotify Connect starts."""
+    async def _enforce_spotify_zone(zone: str, main_snap: dict | None = None) -> None:
+        """Restore Main Zone (or put it back to standby) after RX-V6A auto-wakes it for Spotify Connect."""
         z = (zone or "").strip().lower()
         if z == "zone2":
             await asyncio.sleep(1.5)
             try:
-                await hw.yamaha.set_power("main", False)
+                prev_power = (main_snap or {}).get("power", "standby")
+                prev_input = (main_snap or {}).get("input", "")
+                if prev_power == "on" and prev_input and prev_input.lower() != "spotify":
+                    await hw.yamaha.set_power("main", True)
+                    await hw.yamaha.set_input("main", prev_input)
+                else:
+                    await hw.yamaha.set_power("main", False)
+                await hw.yamaha.set_input("zone2", "spotify")
             except Exception:
                 pass
         elif z == "main":
@@ -1483,13 +1500,16 @@ def build_api_router(
                 await hw.yamaha.set_power("zone2", True)
                 await hw.yamaha.set_input("zone2", "spotify")
             elif zone == "zone2":
+                main_state = zones_state.get("main", {})
+                main_was_spotify = bool(main_state.get("power")) and str(main_state.get("input", "")).lower() == "spotify"
                 try:
                     await hw.yamaha._yxc_get("system/setPartyMode?enable=false")
                 except Exception:
                     pass
                 await hw.yamaha.set_power("zone2", True)
                 await hw.yamaha.set_input("zone2", "spotify")
-                await hw.yamaha.set_power("main", False)
+                if main_was_spotify:
+                    await hw.yamaha.set_power("main", False)
             elif zone == "main":
                 try:
                     await hw.yamaha._yxc_get("system/setPartyMode?enable=false")
@@ -1511,10 +1531,10 @@ def build_api_router(
         zone = str(body.get("zone") or "zone2")
         shuffle = bool(body.get("shuffle", True))
         try:
-            await _prep_yamaha_for_spotify(zone)
+            main_snap = await _prep_yamaha_for_spotify(zone)
             await _sync_fosi_for_zone(zone)
             res = await hw.spotify.play_liked_songs(shuffle=shuffle)
-            await _enforce_spotify_zone(zone)
+            await _enforce_spotify_zone(zone, main_snap)
             ym = await hw.yamaha.refresh()
             return {"ok": True, "result": res, "yamaha": ym}
         except Exception as exc:
@@ -1529,10 +1549,10 @@ def build_api_router(
         if not uri:
             return JSONResponse({"ok": False, "error": "Missing uri"}, status_code=400)
         try:
-            await _prep_yamaha_for_spotify(zone)
+            main_snap = await _prep_yamaha_for_spotify(zone)
             await _sync_fosi_for_zone(zone)
             res = await hw.spotify.play_uri(uri, shuffle=shuffle)
-            await _enforce_spotify_zone(zone)
+            await _enforce_spotify_zone(zone, main_snap)
             ym = await hw.yamaha.refresh()
             return {"ok": True, "result": res, "yamaha": ym}
         except Exception as exc:
@@ -1545,7 +1565,7 @@ def build_api_router(
         zone = str(body.get("zone") or "").strip().lower()
         try:
             if action == "play" and zone:
-                await _prep_yamaha_for_spotify(zone)
+                main_snap = await _prep_yamaha_for_spotify(zone)
                 await _sync_fosi_for_zone(zone)
                 dev = await hw.spotify.find_yamaha_device()
                 dev_id = dev.get("id") if dev else None
@@ -1553,7 +1573,7 @@ def build_api_router(
                     await hw.spotify.playback_control("play", device_id=dev_id)
                 except Exception:
                     await hw.spotify.play_liked_songs(shuffle=True)
-                await _enforce_spotify_zone(zone)
+                await _enforce_spotify_zone(zone, main_snap)
                 ym = await hw.yamaha.refresh()
                 return {"ok": True, "action": action, "yamaha": ym}
             await hw.spotify.playback_control(action)
