@@ -2,7 +2,7 @@
 // Never caches HTML documents, authenticated routes, /api/*, /ws, or /sw.js itself.
 
 const CACHE_PREFIX = "ha-static-";
-const CACHE_NAME = "ha-static-v1798483941";
+const CACHE_NAME = "ha-static-v1798491548";
 
 const PRECACHE_URLS = [
   "/static/style.css?v=8",

@@ -579,6 +579,11 @@ import { apiGet, apiPost, showToast } from "/static/js/api.js";
           <span class="picker-tile-name">Spotify Connect</span>
           <span class="picker-tile-sub">Zone Routing &amp; Liked Songs</span>
         </button>
+        <button type="button" class="ha-btn picker-tile" data-modal-switch="modal-navidrome">
+          <span class="picker-tile-icon" aria-hidden="true">💿</span>
+          <span class="picker-tile-name">Navidrome Jukebox</span>
+          <span class="picker-tile-sub">FLAC Library, Queue &amp; Cast</span>
+        </button>
         <button type="button" class="ha-btn picker-tile" data-modal-switch="modal-subwave">
           <span class="picker-tile-icon" aria-hidden="true">📻</span>
           <span class="picker-tile-name">SUB/WAVE Radio</span>
@@ -656,6 +661,76 @@ import { apiGet, apiPost, showToast } from "/static/js/api.js";
     </div>
     <div id="subwave-body" class="dash-card-body ha-modal-body">
       <span class="ha-pill ha-pill-muted">Loading…</span>
+    </div>
+  </article>
+</div>
+
+
+<!-- Tier 3: Navidrome Jukebox -->
+<div id="modal-navidrome" class="ha-modal" role="dialog" aria-modal="true" aria-labelledby="heading-navidrome" hidden>
+  <div class="ha-modal-backdrop" data-modal-close></div>
+  <article class="card ha-modal-panel">
+    <div class="dash-card-head ha-modal-head">
+      <div class="dash-card-title ha-modal-title-with-back">
+        <button type="button" class="ha-btn ha-btn-ghost ha-modal-back-btn" data-modal-switch="modal-music">← Music</button>
+        <h2 id="heading-navidrome">Navidrome Jukebox</h2>
+      </div>
+      <div class="dash-card-meta">
+        <span id="nd-status-badge" class="ha-pill ha-pill-muted">Stopped</span>
+        <button type="button" class="ha-btn ha-btn-ghost ha-modal-close-btn" data-modal-close aria-label="Close">✕</button>
+      </div>
+    </div>
+    <div class="dash-card-body ha-modal-body" style="display:flex; flex-direction:column; gap:14px;">
+      <!-- Output Target Selector -->
+      <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
+        <span class="muted small" style="margin-right:4px;">Cast to:</span>
+        <div id="nd-targets" style="display:flex; flex-wrap:wrap; gap:6px;"></div>
+      </div>
+
+      <!-- Now Playing -->
+      <div style="display:flex; gap:14px; align-items:center;">
+        <img id="nd-art" alt="Album artwork" style="width:92px; height:92px; border-radius:10px; object-fit:cover; background:rgba(255,255,255,0.06); flex-shrink:0; opacity:0.25;" />
+        <div style="min-width:0; flex:1;">
+          <div id="nd-title" style="font-size:1.05rem; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Nothing playing</div>
+          <div id="nd-artist" class="muted small" style="margin-top:4px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Pick a playlist or search for a song below</div>
+          <div style="display:flex; align-items:center; gap:8px; margin-top:10px;">
+            <span id="nd-time-cur" class="muted small" style="width:36px;">0:00</span>
+            <input id="nd-seek" type="range" min="0" max="100" value="0" style="flex:1;" disabled />
+            <span id="nd-time-dur" class="muted small" style="width:36px; text-align:right;">0:00</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Transport Controls -->
+      <div style="display:flex; justify-content:center; gap:8px; flex-wrap:wrap;">
+        <button id="nd-btn-prev" type="button" class="ha-btn ha-btn-ghost" aria-label="Previous track" style="padding:8px 12px;">⏮</button>
+        <button id="nd-btn-rew" type="button" class="ha-btn ha-btn-ghost" aria-label="Rewind 10s" style="padding:8px 12px;">⏪</button>
+        <button id="nd-btn-play" type="button" class="ha-btn ha-btn-primary" aria-label="Play" style="padding:8px 18px; font-weight:700;">▶</button>
+        <button id="nd-btn-stop" type="button" class="ha-btn ha-btn-danger" aria-label="Stop" style="padding:8px 12px;">⏹</button>
+        <button id="nd-btn-fwd" type="button" class="ha-btn ha-btn-ghost" aria-label="Fast forward 10s" style="padding:8px 12px;">⏩</button>
+        <button id="nd-btn-next" type="button" class="ha-btn ha-btn-ghost" aria-label="Next track" style="padding:8px 12px;">⏭</button>
+        <button id="nd-btn-shuffle" type="button" class="ha-btn ha-btn-ghost" aria-label="Shuffle" title="Shuffle" style="padding:8px 12px;">🔀</button>
+      </div>
+
+      <!-- Up Next (5 tracks) -->
+      <div>
+        <div class="muted small" style="font-weight:600; margin-bottom:6px;">Up Next (Queue)</div>
+        <div id="nd-up-next" style="display:flex; flex-direction:column; gap:4px; max-height:170px; overflow-y:auto;"></div>
+      </div>
+
+      <!-- Playlists & Song Search -->
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px;">
+        <div>
+          <div class="muted small" style="font-weight:600; margin-bottom:6px;">Playlists</div>
+          <input id="nd-playlist-filter" type="search" placeholder="Filter playlists…" style="width:100%; padding:7px 10px; border-radius:8px; margin-bottom:6px;" />
+          <div id="nd-playlists" style="display:flex; flex-direction:column; gap:4px; max-height:190px; overflow-y:auto;"></div>
+        </div>
+        <div>
+          <div class="muted small" style="font-weight:600; margin-bottom:6px;">Add Song to Queue</div>
+          <input id="nd-song-search" type="search" placeholder="Search songs (2+ chars)…" style="width:100%; padding:7px 10px; border-radius:8px; margin-bottom:6px;" />
+          <div id="nd-search-results" style="display:flex; flex-direction:column; gap:2px; max-height:190px; overflow-y:auto;"></div>
+        </div>
+      </div>
     </div>
   </article>
 </div>
@@ -1318,6 +1393,7 @@ import { apiGet, apiPost, showToast } from "/static/js/api.js";
 {% block scripts %}
 <script type="module" src="/static/js/app.js?v=1798483941"></script>
 <script type="module" src="/static/js/modals.js?v=3"></script>
+<script type="module" src="/static/js/navidrome.js?v=1798491548"></script>
 <script type="module" src="/static/js/bar_autofan.js?v=2"></script>
 <script type="module" src="/static/js/media_autoclimate.js?v=1"></script>
 <script type="module" src="/static/js/bartv_dtv.js?v=1798061124"></script>

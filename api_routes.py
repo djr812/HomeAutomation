@@ -6,11 +6,12 @@ from dtv_epg import get_brisbane_now_playing
 
 import asyncio
 import json
+import time
 import math
 from typing import Any, Callable
 
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 
 from auth import AuthDB
 from drivers.manager import HardwareManager
@@ -2648,6 +2649,172 @@ def build_api_router(
             return {"ok": True, **res}
         except Exception as exc:
             return JSONResponse({"ok": False, "error": str(exc)}, status_code=502)
+
+    # ---------------- Navidrome (Subsonic Jukebox) ----------------
+    @router.get("/navidrome/state")
+    async def api_navidrome_state(request: Request):
+        user = _require_auth(request)
+        if not user:
+            return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
+        return {"ok": True, "navidrome": hw.navidrome.get_state()}
+
+    @router.get("/navidrome/art")
+    async def api_navidrome_art(request: Request, id: str = "", size: int = 400):
+        user = _require_auth(request)
+        if not user:
+            return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
+        art_id = (id or "").strip()
+        if not art_id:
+            return JSONResponse({"ok": False, "error": "missing id"}, status_code=400)
+        try:
+            data = await asyncio.to_thread(hw.navidrome.cover_art_bytes_sync, art_id, min(max(int(size), 64), 800))
+            return Response(content=data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+        except Exception as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=502)
+
+    @router.get("/navidrome/playlists")
+    async def api_navidrome_playlists(request: Request, q: str = ""):
+        user = _require_auth(request)
+        if not user:
+            return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
+        try:
+            items = await hw.navidrome.get_playlists(query=q)
+            return {"ok": True, "playlists": items}
+        except Exception as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=502)
+
+    @router.get("/navidrome/search")
+    async def api_navidrome_search(request: Request, q: str = "", limit: int = 20):
+        user = _require_auth(request)
+        if not user:
+            return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
+        query = (q or "").strip()
+        if len(query) < 2:
+            return {"ok": True, "songs": []}
+        try:
+            songs = await hw.navidrome.search_songs(query=query, limit=min(max(int(limit), 1), 50))
+            return {"ok": True, "songs": songs}
+        except Exception as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=502)
+
+    @router.post("/navidrome/play/playlist")
+    async def api_navidrome_play_playlist(request: Request):
+        user = _require_auth(request)
+        if not user:
+            return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
+        body = await request.json()
+        playlist_id = str(body.get("playlist_id") or "").strip()
+        target = str(body.get("target") or "").strip().lower() or None
+        if not playlist_id:
+            return JSONResponse({"ok": False, "error": "missing playlist_id"}, status_code=400)
+        try:
+            st = await hw.navidrome.play_playlist(playlist_id, target=target)
+            _audit(user, request, "navidrome.play_playlist", target=target or st.get("target", ""))
+            return {"ok": True, "navidrome": st}
+        except Exception as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=502)
+
+    @router.post("/navidrome/queue/add")
+    async def api_navidrome_queue_add(request: Request):
+        user = _require_auth(request)
+        if not user:
+            return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
+        body = await request.json()
+        song = body.get("song") or {}
+        if not song.get("id"):
+            return JSONResponse({"ok": False, "error": "missing song.id"}, status_code=400)
+        play_now = bool(body.get("play_now", False))
+        target = str(body.get("target") or "").strip().lower() or None
+        try:
+            st = await hw.navidrome.add_to_queue(song, play_now=play_now, target=target)
+            return {"ok": True, "navidrome": st}
+        except Exception as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=502)
+
+    @router.post("/navidrome/play/index")
+    async def api_navidrome_play_index(request: Request):
+        user = _require_auth(request)
+        if not user:
+            return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
+        body = await request.json()
+        idx = int(body.get("index", 0))
+        target = str(body.get("target") or "").strip().lower() or None
+        try:
+            st = await hw.navidrome.play_index(idx, target=target)
+            return {"ok": True, "navidrome": st}
+        except Exception as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=502)
+
+    @router.post("/navidrome/target")
+    async def api_navidrome_target(request: Request):
+        user = _require_auth(request)
+        if not user:
+            return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
+        body = await request.json()
+        target = str(body.get("target") or "").strip().lower()
+        if target not in {"mc20", "zone2", "main", "zone2+mc20", "all"}:
+            return JSONResponse({"ok": False, "error": "invalid target"}, status_code=400)
+        try:
+            st = await hw.navidrome.set_target(target)
+            _audit(user, request, "navidrome.target", target=target)
+            return {"ok": True, "navidrome": st}
+        except Exception as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=502)
+
+    @router.post("/navidrome/pause")
+    async def api_navidrome_pause(request: Request):
+        user = _require_auth(request)
+        if not user:
+            return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
+        return {"ok": True, "navidrome": await hw.navidrome.pause()}
+
+    @router.post("/navidrome/resume")
+    async def api_navidrome_resume(request: Request):
+        user = _require_auth(request)
+        if not user:
+            return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
+        return {"ok": True, "navidrome": await hw.navidrome.resume()}
+
+    @router.post("/navidrome/stop")
+    async def api_navidrome_stop(request: Request):
+        user = _require_auth(request)
+        if not user:
+            return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
+        return {"ok": True, "navidrome": await hw.navidrome.stop()}
+
+    @router.post("/navidrome/next")
+    async def api_navidrome_next(request: Request):
+        user = _require_auth(request)
+        if not user:
+            return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
+        return {"ok": True, "navidrome": await hw.navidrome.next_track()}
+
+    @router.post("/navidrome/prev")
+    async def api_navidrome_prev(request: Request):
+        user = _require_auth(request)
+        if not user:
+            return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
+        return {"ok": True, "navidrome": await hw.navidrome.prev_track()}
+
+    @router.post("/navidrome/seek")
+    async def api_navidrome_seek(request: Request):
+        user = _require_auth(request)
+        if not user:
+            return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
+        body = await request.json()
+        pos = float(body.get("position_sec", 0))
+        try:
+            st = await hw.navidrome.seek(pos)
+            return {"ok": True, "navidrome": st}
+        except Exception as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=502)
+
+    @router.post("/navidrome/shuffle")
+    async def api_navidrome_shuffle(request: Request):
+        user = _require_auth(request)
+        if not user:
+            return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
+        return {"ok": True, "navidrome": await hw.navidrome.toggle_shuffle()}
 
     return router
 
