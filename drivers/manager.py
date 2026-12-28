@@ -34,6 +34,7 @@ from drivers.base import (
 from drivers.plugs import PlugsDriver
 from drivers.pool_table_lights import PoolTableLightsDriver
 from drivers.yamaha import YamahaDriver
+from drivers.mc20 import MC20Driver
 from drivers.spotify import SpotifyDriver
 from drivers.firetv import FireTVDriver
 from drivers.bartv import BarTVDriver
@@ -90,6 +91,8 @@ class HardwareManager:
         )
         self.aircon = AirconDriver(ac_cfg, hub=self.hub)
         self.yamaha = YamahaDriver(yamaha_cfg, hub=self.hub)
+        mc20_cfg = copy.deepcopy(cfg.get("mc20") or {})
+        self.mc20 = MC20Driver(mc20_cfg, yamaha_host=str(yamaha_cfg.get("host", "10.1.1.142")))
         self._last_yamaha_main_on = None
         self.yamaha.on_state_change = self._on_yamaha_state_change
         self.spotify = SpotifyDriver(token_path=Path(__file__).resolve().parent.parent / 'spotify_tokens.json')
@@ -323,6 +326,7 @@ class HardwareManager:
             "plugs": self.plugs.get_state(),
             "aircon": self.aircon.get_state(),
             "yamaha": self.yamaha.get_state(),
+            "mc20": self.mc20.get_state(),
         }
 
     def get_health(self) -> dict[str, Any]:

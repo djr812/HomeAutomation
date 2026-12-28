@@ -159,7 +159,7 @@
         <span class="launcher-tile-chevron" aria-hidden="true">›</span>
       </div>
       <div class="launcher-tile-status">
-        <span id="tile-amps-status" class="ha-pill ha-pill-muted">2 Amps</span>
+        <span id="tile-amps-status" class="ha-pill ha-pill-muted">3 Amps</span>
       </div>
     </button>
     <button type="button" class="card launcher-tile" data-modal-open="modal-music">
@@ -760,10 +760,139 @@ import { apiGet, apiPost, showToast } from "/static/js/api.js";
           <span class="picker-tile-name">Fosi Audio Bar Amp</span>
           <span class="picker-tile-sub">Power &amp; Volume (IR)</span>
         </button>
+        <button type="button" class="ha-btn picker-tile" data-modal-switch="modal-mc20">
+          <span class="picker-tile-icon" aria-hidden="true">🔈</span>
+          <span class="picker-tile-name">MC20</span>
+          <span class="picker-tile-sub">MusicCast 20 · Link &amp; Standalone</span>
+        </button>
       </div>
     </div>
   </article>
 </div>
+
+<!-- Tier 3: MC20 (Yamaha WX-021) -->
+<div id="modal-mc20" class="ha-modal" role="dialog" aria-modal="true" aria-labelledby="heading-mc20" hidden>
+  <div class="ha-modal-backdrop" data-modal-close></div>
+  <article class="card ha-modal-panel">
+    <div class="dash-card-head ha-modal-head">
+      <div class="dash-card-title" style="display:flex;align-items:center;gap:8px;">
+        <button type="button" class="ha-btn ha-btn-ghost ha-modal-back-btn" data-modal-switch="modal-amps">← Amps</button>
+        <h2 id="heading-mc20">MC20</h2>
+      </div>
+      <div class="dash-card-meta" style="display:flex;align-items:center;gap:6px;">
+        <span id="mc20-wifi-pill" class="ha-pill ha-pill-muted">Wi-Fi —</span>
+        <span id="mc20-link-pill" class="ha-pill ha-pill-muted">Standalone</span>
+        <button type="button" class="ha-btn ha-btn-ghost ha-modal-close-btn" data-modal-close aria-label="Close">✕</button>
+      </div>
+    </div>
+    <div class="dash-card-body ha-modal-body" style="display:flex;flex-direction:column;gap:14px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="ha-btn" id="mc20-power-on">Power On</button>
+          <button type="button" class="ha-btn ha-btn-ghost" id="mc20-power-off">Standby</button>
+        </div>
+        <button type="button" class="ha-btn ha-btn-ghost" id="mc20-refresh">Refresh</button>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:6px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span class="small muted">Volume</span>
+          <span id="mc20-vol-label" class="small">— / 60</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <button type="button" class="ha-btn ha-btn-ghost" id="mc20-vol-down">−</button>
+          <input type="range" id="mc20-vol-slider" min="0" max="60" value="0" style="flex:1;" />
+          <button type="button" class="ha-btn ha-btn-ghost" id="mc20-vol-up">+</button>
+          <button type="button" class="ha-btn ha-btn-ghost" id="mc20-mute-btn">Mute</button>
+        </div>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:6px;">
+        <span class="small muted">MusicCast Link (RX-V6A Distribution)</span>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="ha-btn" id="mc20-link-main">Link to Main</button>
+          <button type="button" class="ha-btn" id="mc20-link-zone2">Link to Zone 2</button>
+          <button type="button" class="ha-btn ha-btn-ghost" id="mc20-unlink">Unlink (Standalone)</button>
+        </div>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:6px;">
+        <span class="small muted">Standalone Source</span>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="ha-btn ha-btn-ghost mc20-inp-btn" data-input="spotify">Spotify</button>
+          <button type="button" class="ha-btn ha-btn-ghost mc20-inp-btn" data-input="net_radio">Internet Radio</button>
+          <button type="button" class="ha-btn ha-btn-ghost mc20-inp-btn" data-input="server">Server / DLNA</button>
+          <button type="button" class="ha-btn ha-btn-ghost mc20-inp-btn" data-input="bluetooth">Bluetooth</button>
+          <button type="button" class="ha-btn ha-btn-ghost mc20-inp-btn" data-input="airplay">AirPlay</button>
+        </div>
+      </div>
+
+      <div class="small muted" id="mc20-now-playing">Now Playing: —</div>
+    </div>
+  </article>
+</div>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  let lastState = null;
+
+  function render(st) {
+    if (!st) return;
+    lastState = st;
+    const wifi = $("mc20-wifi-pill");
+    if (wifi) wifi.textContent = st.wifi_strength != null ? `Wi-Fi ${st.wifi_strength}%` : "Wi-Fi —";
+    const link = $("mc20-link-pill");
+    if (link) {
+      link.textContent = st.linked ? "Linked (RX-V6A)" : (st.online ? "Standalone" : "Offline");
+      link.className = "ha-pill " + (st.linked ? "ha-pill-ok" : "ha-pill-muted");
+    }
+    const maxV = st.max_volume || 60;
+    const volSlider = $("mc20-vol-slider");
+    if (volSlider) { volSlider.max = maxV; volSlider.value = st.volume ?? 0; }
+    const volLabel = $("mc20-vol-label");
+    if (volLabel) volLabel.textContent = `${st.volume ?? 0} / ${maxV}${st.mute ? " (Muted)" : ""}`;
+    const muteBtn = $("mc20-mute-btn");
+    if (muteBtn) muteBtn.textContent = st.mute ? "Unmute" : "Mute";
+    const np = st.now_playing || {};
+    const npEl = $("mc20-now-playing");
+    if (npEl) {
+      const parts = [np.track, np.artist].filter(Boolean);
+      npEl.textContent = parts.length
+        ? `Now Playing: ${parts.join(" — ")}`
+        : `Input: ${st.input_text || st.input || "—"}`;
+    }
+  }
+
+  async function api(path, method = "GET", body = null) {
+    const opts = { method, headers: { "Content-Type": "application/json" } };
+    if (body !== null) opts.body = JSON.stringify(body);
+    const res = await fetch(path, opts);
+    const data = await res.json();
+    if (data && data.mc20) render(data.mc20);
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    const modal = $("modal-mc20");
+    if (!modal) return;
+    document.querySelectorAll('[data-modal-switch="modal-mc20"]').forEach((b) =>
+      b.addEventListener("click", () => api("/api/mc20/refresh", "POST", {}))
+    );
+    $("mc20-refresh")?.addEventListener("click", () => api("/api/mc20/refresh", "POST", {}));
+    $("mc20-power-on")?.addEventListener("click", () => api("/api/mc20/power", "POST", { on: true }));
+    $("mc20-power-off")?.addEventListener("click", () => api("/api/mc20/power", "POST", { on: false }));
+    $("mc20-vol-down")?.addEventListener("click", () => api("/api/mc20/volume", "POST", { delta: -2 }));
+    $("mc20-vol-up")?.addEventListener("click", () => api("/api/mc20/volume", "POST", { delta: 2 }));
+    $("mc20-vol-slider")?.addEventListener("change", (e) => api("/api/mc20/volume", "POST", { level: Number(e.target.value) }));
+    $("mc20-mute-btn")?.addEventListener("click", () => api("/api/mc20/mute", "POST", { muted: !(lastState && lastState.mute) }));
+    $("mc20-link-main")?.addEventListener("click", () => api("/api/mc20/link", "POST", { zone: "main" }));
+    $("mc20-link-zone2")?.addEventListener("click", () => api("/api/mc20/link", "POST", { zone: "zone2" }));
+    $("mc20-unlink")?.addEventListener("click", () => api("/api/mc20/unlink", "POST", {}));
+    modal.querySelectorAll(".mc20-inp-btn").forEach((btn) =>
+      btn.addEventListener("click", () => api("/api/mc20/input", "POST", { input: btn.dataset.input }))
+    );
+  });
+})();
+</script>
 
 <!-- Tier 3: Yamaha RX-V6A -->
 <div id="modal-yamaha" class="ha-modal" role="dialog" aria-modal="true" aria-labelledby="heading-yamaha" hidden>

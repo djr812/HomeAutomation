@@ -1170,6 +1170,89 @@ def build_api_router(
 
     # --- Yamaha RX-V6A & SUB/WAVE Radio ---
 
+    @router.get("/mc20")
+    async def api_mc20_get(request: Request):
+        user = _require_auth(request)
+        if not user:
+            return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
+        return {"ok": True, "mc20": hw.mc20.get_state()}
+
+    @router.post("/mc20/refresh")
+    async def api_mc20_refresh(request: Request):
+        user = _require_auth(request)
+        if not user:
+            return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
+        state = await hw.mc20.refresh()
+        return {"ok": True, "mc20": state}
+
+    @router.post("/mc20/power")
+    async def api_mc20_power(request: Request):
+        user = _require_auth(request)
+        if not user:
+            return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
+        body = await request.json()
+        on = bool(body.get("on", True))
+        state = await hw.mc20.set_power(on)
+        _audit(user, request, "mc20.power", target="main", detail=_fmt_detail({"on": on}))
+        return {"ok": True, "mc20": state}
+
+    @router.post("/mc20/mute")
+    async def api_mc20_mute(request: Request):
+        user = _require_auth(request)
+        if not user:
+            return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
+        body = await request.json()
+        muted = bool(body.get("muted", False))
+        state = await hw.mc20.set_mute(muted)
+        _audit(user, request, "mc20.mute", target="main", detail=_fmt_detail({"muted": muted}))
+        return {"ok": True, "mc20": state}
+
+    @router.post("/mc20/volume")
+    async def api_mc20_volume(request: Request):
+        user = _require_auth(request)
+        if not user:
+            return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
+        body = await request.json()
+        if "level" in body and body["level"] is not None:
+            state = await hw.mc20.set_volume(int(body["level"]))
+        else:
+            state = await hw.mc20.step_volume(int(body.get("delta", 0)))
+        _audit(user, request, "mc20.volume", target="main", detail=_fmt_detail(body))
+        return {"ok": True, "mc20": state}
+
+    @router.post("/mc20/input")
+    async def api_mc20_input(request: Request):
+        user = _require_auth(request)
+        if not user:
+            return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
+        body = await request.json()
+        inp = str(body.get("input", "spotify")).strip()
+        state = await hw.mc20.set_input(inp)
+        _audit(user, request, "mc20.input", target="main", detail=_fmt_detail({"input": inp}))
+        return {"ok": True, "mc20": state}
+
+    @router.post("/mc20/link")
+    async def api_mc20_link(request: Request):
+        user = _require_auth(request)
+        if not user:
+            return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
+        body = await request.json()
+        server_zone = str(body.get("zone", "main")).strip()
+        if server_zone not in ("main", "zone2"):
+            server_zone = "main"
+        state = await hw.mc20.link_to_rxv6a(server_zone=server_zone)
+        _audit(user, request, "mc20.link", target=server_zone, detail="linked")
+        return {"ok": True, "mc20": state}
+
+    @router.post("/mc20/unlink")
+    async def api_mc20_unlink(request: Request):
+        user = _require_auth(request)
+        if not user:
+            return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
+        state = await hw.mc20.unlink_from_rxv6a()
+        _audit(user, request, "mc20.unlink", target="main", detail="unlinked")
+        return {"ok": True, "mc20": state}
+
     @router.get("/yamaha")
     async def api_yamaha_get(request: Request):
         _, err = _require_auth(request)
@@ -1425,6 +1508,21 @@ def build_api_router(
         health = hw.spotify.resume_polling()
         _audit(user, request, "spotify.resume", target="spotify")
         return {"ok": True, "health": health}
+
+    @router.post("/webhook/scene/{slug}")
+    async def api_webhook_scene(slug: str, request: Request, token: str = ""):
+        import hmac, os
+        expected = os.environ.get("HA_WEBHOOK_TOKEN", "").strip()
+        if not expected:
+            return JSONResponse({"ok": False, "error": "HA_WEBHOOK_TOKEN not configured"}, status_code=503)
+        auth_hdr = request.headers.get("authorization", "")
+        provided = auth_hdr[7:].strip() if auth_hdr.lower().startswith("bearer ") else token.strip()
+        if not provided or not hmac.compare_digest(provided, expected):
+            return JSONResponse({"ok": False, "error": "Unauthorized"}, status_code=401)
+        clean = slug.strip().lower()
+        res = await scenes.activate(clean)
+        _audit("google-voice", request, "scene.webhook", target=clean, detail=f"ok={res.get('ok')}")
+        return JSONResponse(res, status_code=200 if res.get("ok") else 400)
 
     @router.get("/yamaha/now-playing")
     async def api_yamaha_now_playing():
