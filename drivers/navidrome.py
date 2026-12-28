@@ -56,6 +56,7 @@ class NavidromeDriver:
         self._orig_queue: List[Dict[str, Any]] = []
         self._shuffle: bool = False
         self._current_format: str = ""
+        self._next_queued_id: Optional[str] = None
         self._index: int = -1
         self._target: str = "zone2"
         self._playback: str = "stopped"  # playing | paused | stopped
@@ -207,6 +208,40 @@ class NavidromeDriver:
         port = 49154 if self._target == "mc20" else getattr(self.yamaha, "upnp_port", 49154)
         avt = await self._upnp_avtransport(host, port)
         await avt.async_call_action(action, InstanceID=0, **kwargs)
+
+    async def _queue_next_track_uri(self) -> bool:
+        """Pre-load the next track via SetNextAVTransportURI for gapless transitions."""
+        if self._playback != "playing" or not (0 <= self._index + 1 < len(self._queue)):
+            self._next_queued_id = None
+            return False
+        next_song = self._queue[self._index + 1]
+        next_id = next_song.get("id")
+        if next_id and next_id == self._next_queued_id:
+            return True
+        host = self.mc20.host if (self._target == "mc20" and self.mc20) else (self.yamaha.host if self.yamaha else "")
+        if not host:
+            return False
+        port = 49154 if self._target == "mc20" else getattr(self.yamaha, "upnp_port", 49154)
+        try:
+            # Build stream URL and MIME matching cast logic
+            suf = (next_song.get("suffix") or "flac").strip().lower()
+            url = self.stream_url(next_id)
+            mime = "audio/mpeg" if suf == "mp3" else f"audio/{suf}"
+            meta = _build_track_didl(url, next_song["title"], next_song["artist"], next_song["album"], mime=mime)
+            avt = await self._upnp_avtransport(host, port)
+            await avt.async_call_action(
+                "SetNextAVTransportURI",
+                InstanceID=0,
+                NextURI=url,
+                NextURIMetaData=meta,
+            )
+            self._next_queued_id = next_id
+            logger.info("Pre-queued next track via SetNextAVTransportURI: %s", next_song.get("title", ""))
+            return True
+        except Exception as exc:
+            logger.warning("SetNextAVTransportURI unsupported or failed (%s); will fall back to auto-advance", exc)
+            self._next_queued_id = None
+            return False
 
     def current_position(self) -> float:
         if self._playback == "playing" and self._started_at:
@@ -394,16 +429,33 @@ class NavidromeDriver:
 
     async def _auto_advance_loop(self) -> None:
         while True:
-            await asyncio.sleep(1.0)
+            await asyncio.sleep(0.5)
             try:
                 if self._playback != "playing" or not (0 <= self._index < len(self._queue)):
                     continue
                 cur = self._queue[self._index]
                 dur = int(cur.get("duration") or 0)
+                pos = self.current_position()
+                # Pre-queue the next track ~3s into the current song
+                if pos >= 3.0 and (0 <= self._index + 1 < len(self._queue)):
+                    next_song = self._queue[self._index + 1]
+                    if self._next_queued_id != next_song.get("id"):
+                        await self._queue_next_track_uri()
                 if dur <= 0:
                     continue
-                if self.current_position() >= (dur + 1.0):
-                    logger.info("Navidrome track finished (%s), auto-advancing", cur.get("title", ""))
-                    await self.next_track()
+                if pos >= dur:
+                    next_song = self._queue[self._index + 1] if (self._index + 1 < len(self._queue)) else None
+                    if next_song and self._next_queued_id == next_song.get("id"):
+                        # Renderer already has NextURI buffered — just advance local state cleanly
+                        self._index += 1
+                        self._paused_pos = 0.0
+                        self._started_at = time.time()
+                        self._next_queued_id = None
+                        suf = (next_song.get("suffix") or "flac").strip().lower()
+                        self._current_format = "FLAC" if suf == "flac" else suf
+                        logger.info("Navidrome gapless handoff -> %s", next_song.get("title", ""))
+                    else:
+                        logger.info("Navidrome track finished (%s), auto-advancing", cur.get("title", ""))
+                        await self.next_track()
             except Exception as exc:
                 logger.warning("Navidrome auto-advance check failed: %s", exc)
