@@ -19,7 +19,7 @@ from async_upnp_client.client_factory import UpnpFactory
 logger = logging.getLogger("ha.drivers.navidrome")
 
 
-def _build_track_didl(stream_url: str, title: str, artist: str = "", album: str = "", mime: str = "audio/mpeg") -> str:
+def _build_track_didl(stream_url: str, title: str, artist: str = "", album: str = "", mime: str = "audio/flac") -> str:
     """Build DLNA DIDL-Lite metadata compatible with Yamaha RX-V6A and MusicCast 20."""
     proto = (
         f"http-get:*:{mime}:"
@@ -61,6 +61,7 @@ class NavidromeDriver:
         self._started_at: float = 0.0
         self._paused_pos: float = 0.0
         self._lock = asyncio.Lock()
+        self._watcher_task: Optional[asyncio.Task] = None
 
     def _auth_params(self) -> Dict[str, str]:
         salt = secrets.token_hex(6)
@@ -96,9 +97,11 @@ class NavidromeDriver:
     async def _get_json(self, endpoint: str, extra: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         return await asyncio.to_thread(self._get_json_sync, endpoint, extra)
 
-    def stream_url(self, song_id: str) -> str:
+    def stream_url(self, song_id: str, time_offset: int = 0) -> str:
         """Return a Subsonic stream URL transcoded to MP3 for reliable Yamaha/MC20 UPnP playback."""
-        return self._build_url("stream.view", {"id": song_id, "format": "mp3", "maxBitRate": "320"})
+        if time_offset > 0:
+            return self._build_url("stream.view", {"id": song_id, "format": "mp3", "maxBitRate": "320", "timeOffset": str(int(time_offset))})
+        return self._build_url("stream.view", {"id": song_id, "format": "raw"})
 
     def cover_art_bytes_sync(self, art_id: str, size: int = 400) -> bytes:
         url = self._build_url("getCoverArt.view", {"id": art_id, "size": size})
@@ -151,14 +154,19 @@ class NavidromeDriver:
         device = await factory.async_create_device(desc_url)
         return device.service("urn:schemas-upnp-org:service:AVTransport:1")
 
-    async def _cast_to_target(self, song: Dict[str, Any], target: str) -> None:
-        url = self.stream_url(song["id"])
-        meta = _build_track_didl(url, song["title"], song["artist"], song["album"])
+    async def _cast_to_target(self, song: Dict[str, Any], target: str, time_offset: int = 0) -> None:
+        url = self.stream_url(song["id"], time_offset=time_offset)
+        mime = "audio/mpeg" if time_offset > 0 else "audio/flac"
+        meta = _build_track_didl(url, song["title"], song["artist"], song["album"], mime=mime)
 
         if target == "mc20" and self.mc20:
             await self.mc20.unlink_from_rxv6a()
             await self.mc20.set_power(True)
             avt = await self._upnp_avtransport(self.mc20.host, 49154)
+            try:
+                await avt.async_call_action("Stop", InstanceID=0)
+            except Exception:
+                pass
             await avt.async_call_action("SetAVTransportURI", InstanceID=0, CurrentURI=url, CurrentURIMetaData=meta)
             await avt.async_call_action("Play", InstanceID=0, Speed="1")
             return
@@ -226,6 +234,7 @@ class NavidromeDriver:
             self._playback = "playing"
             self._started_at = time.time()
             self._paused_pos = 0.0
+            self._ensure_watcher()
             return self.get_state()
 
     async def play_playlist(self, playlist_id: str, target: Optional[str] = None) -> Dict[str, Any]:
@@ -247,6 +256,7 @@ class NavidromeDriver:
             self._playback = "playing"
             self._started_at = time.time()
             self._paused_pos = 0.0
+            self._ensure_watcher()
             return self.get_state()
 
     async def add_to_queue(self, song: Dict[str, Any], play_now: bool = False, target: Optional[str] = None) -> Dict[str, Any]:
@@ -290,11 +300,13 @@ class NavidromeDriver:
                 await self._send_upnp_action("Play", Speed="1")
                 self._started_at = time.time()
                 self._playback = "playing"
+                self._ensure_watcher()
             elif self._playback == "stopped" and 0 <= self._index < len(self._queue):
                 await self._cast_to_target(self._queue[self._index], self._target)
                 self._started_at = time.time()
                 self._paused_pos = 0.0
                 self._playback = "playing"
+                self._ensure_watcher()
             return self.get_state()
 
     async def stop(self) -> Dict[str, Any]:
@@ -302,10 +314,14 @@ class NavidromeDriver:
             self._playback = "stopped"
             self._paused_pos = 0.0
             self._started_at = 0.0
-            try:
-                await self._send_upnp_action("Stop")
-            except Exception as exc:
-                logger.warning("Navidrome UPnP stop failed: %s", exc)
+            for host, port in (
+                [(self.yamaha.host, getattr(self.yamaha, "upnp_port", 49154))] if self.yamaha else []
+            ) + ([(self.mc20.host, 49154)] if self.mc20 else []):
+                try:
+                    avt = await self._upnp_avtransport(host, port)
+                    await avt.async_call_action("Stop", InstanceID=0)
+                except Exception as exc:
+                    logger.warning("Navidrome UPnP stop failed on %s: %s", host, exc)
             return self.get_state()
 
     async def seek(self, position_sec: float) -> Dict[str, Any]:
@@ -314,7 +330,12 @@ class NavidromeDriver:
             h, rem = divmod(pos, 3600)
             m, s = divmod(rem, 60)
             rel_time = f"{h:02d}:{m:02d}:{s:02d}"
-            await self._send_upnp_action("Seek", Unit="REL_TIME", Target=rel_time)
+            try:
+                await self._send_upnp_action("Seek", Unit="REL_TIME", Target=rel_time)
+            except Exception as exc:
+                logger.info("Navidrome UPnP Seek(%s) rejected (%s); falling back to timeOffset re-cast", rel_time, exc)
+                if 0 <= self._index < len(self._queue):
+                    await self._cast_to_target(self._queue[self._index], self._target, time_offset=pos)
             self._paused_pos = float(pos)
             self._started_at = time.time()
             return self.get_state()
@@ -352,3 +373,27 @@ class NavidromeDriver:
                         except StopIteration:
                             self._index = 0
             return self.get_state()
+
+    def _ensure_watcher(self) -> None:
+        if self._watcher_task is None or self._watcher_task.done():
+            try:
+                loop = asyncio.get_running_loop()
+                self._watcher_task = loop.create_task(self._auto_advance_loop())
+            except RuntimeError:
+                pass
+
+    async def _auto_advance_loop(self) -> None:
+        while True:
+            await asyncio.sleep(1.0)
+            try:
+                if self._playback != "playing" or not (0 <= self._index < len(self._queue)):
+                    continue
+                cur = self._queue[self._index]
+                dur = int(cur.get("duration") or 0)
+                if dur <= 0:
+                    continue
+                if self.current_position() >= (dur + 1.0):
+                    logger.info("Navidrome track finished (%s), auto-advancing", cur.get("title", ""))
+                    await self.next_track()
+            except Exception as exc:
+                logger.warning("Navidrome auto-advance check failed: %s", exc)
