@@ -1426,6 +1426,39 @@ def build_api_router(
         _audit(user, request, "spotify.resume", target="spotify")
         return {"ok": True, "health": health}
 
+    @router.get("/yamaha/now-playing")
+    async def api_yamaha_now_playing():
+        try:
+            info = await hw.yamaha.get_netusb_play_info()
+            art_path = info.get("albumart_path") or ""
+            if art_path.startswith("/YamahaRemoteControl/AlbumART/"):
+                art_id = info.get("albumart_id") or ""
+                info["albumart_url"] = f"/api/yamaha/albumart?path={art_path}&id={art_id}"
+            else:
+                info["albumart_url"] = ""
+            return info
+        except Exception as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=502)
+
+    @router.get("/yamaha/albumart")
+    async def api_yamaha_albumart(path: str = ""):
+        import urllib.request
+        from fastapi.responses import Response
+        if not path.startswith("/YamahaRemoteControl/AlbumART/") or ".." in path:
+            return JSONResponse({"ok": False, "error": "Invalid albumart path"}, status_code=400)
+        host = getattr(hw.yamaha, "host", None) or getattr(hw.yamaha, "_host", None)
+        if not host:
+            return JSONResponse({"ok": False, "error": "Yamaha host not configured"}, status_code=503)
+        url = f"http://{host}{path}"
+        try:
+            def _fetch():
+                with urllib.request.urlopen(url, timeout=4) as r:
+                    return r.read(), r.headers.get("Content-Type", "image/jpeg")
+            data, ctype = await asyncio.to_thread(_fetch)
+            return Response(content=data, media_type=ctype, headers={"Cache-Control": "public, max-age=300"})
+        except Exception as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=502)
+
     @router.get("/spotify/status")
     async def api_spotify_status():
         summary = hw.spotify.status_summary()

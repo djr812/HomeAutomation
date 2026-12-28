@@ -275,6 +275,23 @@ class YamahaDriver:
             return [z]
         raise ValueError(f"Invalid zone '{zone}'. Expected 'main', 'zone2', or 'both'.")
 
+    async def get_netusb_play_info(self) -> dict[str, Any]:
+        """Query local Yamaha YXC netusb/getPlayInfo (zero external API calls)."""
+        raw = await self._yxc_get("netusb/getPlayInfo")
+        art_path = str(raw.get("albumart_url") or "").strip()
+        return {
+            "ok": True,
+            "input": str(raw.get("input") or "").lower(),
+            "playback": str(raw.get("playback") or "stop").lower(),
+            "artist": str(raw.get("artist") or ""),
+            "album": str(raw.get("album") or ""),
+            "track": str(raw.get("track") or ""),
+            "shuffle": str(raw.get("shuffle") or "off").lower() == "on",
+            "repeat": str(raw.get("repeat") or "off").lower(),
+            "albumart_path": art_path,
+            "albumart_id": raw.get("albumart_id"),
+        }
+
     async def set_power(self, zone: str, on: bool) -> dict[str, Any]:
         zones = self._resolve_zones(zone)
         mode = "on" if on else "standby"

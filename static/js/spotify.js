@@ -277,6 +277,56 @@ function renderUpNext() {
   `;
 }
 
+let ymLastKey = "";
+
+async function fetchYamahaNowPlaying() {
+  try {
+    const res = await apiGet("/api/yamaha/now-playing");
+    if (!res?.ok || res.input !== "spotify") return;
+
+    const playing = res.playback === "play";
+    const shuffle = Boolean(res.shuffle);
+    const name = res.track || "";
+    const artist = res.artist || "";
+    const album = res.album || "";
+    const artUrl = res.albumart_url || "";
+
+    const key = `${playing}|${shuffle}|${name}|${artist}|${album}|${artUrl}`;
+    if (key === ymLastKey) return;
+    ymLastKey = key;
+
+    if (!spData) spData = { ok: true, spotify: { linked: true }, playback: {} };
+    if (!spData.playback) spData.playback = {};
+    const pb = spData.playback;
+    const prevTrack = pb.track || {};
+    const trackChanged = Boolean(name) && (name !== (prevTrack.name || "") || artist !== (prevTrack.artist || ""));
+    const playStateChanged = Boolean(pb.is_playing) !== playing;
+
+    if (trackChanged) {
+      pb.progress_ms = 0;
+      spSyncedAt = Date.now();
+    } else if (playStateChanged) {
+      pb.progress_ms = getLiveProgressMs(pb);
+      spSyncedAt = Date.now();
+    }
+
+    pb.is_playing = playing;
+    pb.shuffle_state = shuffle;
+    pb.track = {
+      ...prevTrack,
+      name: name || prevTrack.name || "",
+      artist: artist || prevTrack.artist || "",
+      album: album || prevTrack.album || "",
+      art_url: artUrl || prevTrack.art_url || "",
+    };
+
+    updateSummaryBadges();
+    renderNowPlaying();
+  } catch (err) {
+    // Silent fallback — Spotify status poll remains intact
+  }
+}
+
 export async function fetchSpotifyJukebox() {
   try {
     const res = await apiGet("/api/spotify/status");
@@ -309,6 +359,7 @@ export function openSpotifyJukebox() {
     spModal.hidden = false;
   }
   fetchSpotifyJukebox();
+  fetchYamahaNowPlaying();
 }
 
 window.openSpotifyJukebox = openSpotifyJukebox;
@@ -540,6 +591,15 @@ export function mountSpotify() {
       fetchSpotifyJukebox();
     }
   }, 15000);
+
+  // Poll local Yamaha RX-V6A every 2s while Jukebox modal is open (zero Spotify API calls)
+  window.setInterval(() => {
+    if (document.hidden) return;
+    const modal = document.getElementById("modal-spotify");
+    if (modal && !modal.hidden) {
+      fetchYamahaNowPlaying();
+    }
+  }, 2000);
 
   fetchSpotifyJukebox();
 }
