@@ -1285,7 +1285,7 @@ def build_api_router(
                                     pt = _dt.fromisoformat(pt_raw)
                                     dur = int((cand.get("recording") or {}).get("duration") or 240)
                                     age = (utc_now - dst_delay - pt).total_seconds()
-                                    if -30 <= age <= max(dur + 60, 360):
+                                    if -30 <= age <= dur + 10:
                                         now_obj = cand
                                         pos_sec = max(0, int(age))
                                         dur_sec = dur if dur > 0 else None
