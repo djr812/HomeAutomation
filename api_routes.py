@@ -1191,17 +1191,150 @@ def build_api_router(
             return JSONResponse({"ok": False, "error": str(exc)}, status_code=500)
         now_playing = {}
         try:
+            import json as _json
+            import time as _time
+            import urllib.request as _urlreq
             from urllib.parse import quote
+
+            pos_sec = None
+            dur_sec = None
             info = await hw.yamaha.get_netusb_play_info()
+            if (info.get("input") != "net_radio" or info.get("playback") != "play") and getattr(hw, "mc20", None):
+                try:
+                    mc_info = await asyncio.to_thread(hw.mc20._yxc_get, hw.mc20.host, "netusb/getPlayInfo")
+                    if isinstance(mc_info, dict) and mc_info.get("input") == "net_radio" and mc_info.get("playback") == "play":
+                        info = {
+                            "input": mc_info.get("input") or "",
+                            "playback": mc_info.get("playback") or "stop",
+                            "artist": mc_info.get("artist") or "",
+                            "track": mc_info.get("track") or "",
+                            "albumart_path": mc_info.get("albumart_url") or "",
+                            "albumart_id": mc_info.get("albumart_id") or "",
+                            "_src": "mc20",
+                        }
+                except Exception:
+                    pass
             art_path = (info.get("albumart_path") or "").strip()
             art_id = info.get("albumart_id") or ""
-            art_url = f"/api/radio/art?path={quote(art_path, safe='/')}&id={art_id}" if art_path.startswith("/YamahaRemoteControl/") else ""
+            art_src = "mc20" if (info.get("albumart_path") or "").startswith("/YamahaRemoteControl/") and info.get("_src") == "mc20" else "yamaha"
+            art_url = f"/api/radio/art?path={quote(art_path, safe='/')}&id={art_id}&src={art_src}" if art_path.startswith("/YamahaRemoteControl/") else ""
+            station_name = info.get("artist") or ""
+            track_text = info.get("track") or ""
+
+            if (info.get("input") == "net_radio" and info.get("playback") == "play"):
+                sname_l = station_name.lower()
+                abc_svc = (
+                    "doublej" if "double j" in sname_l
+                    else "unearthed" if "unearthed" in sname_l
+                    else "triplej" if "triple j" in sname_l
+                    else ""
+                )
+                if abc_svc:
+                    from datetime import datetime as _dt, timedelta as _td, timezone as _tz
+                    from zoneinfo import ZoneInfo as _ZI
+
+                    is_qld = any(k in sname_l for k in ("queensland", "brisbane", "qld"))
+                    utc_now = _dt.now(_tz.utc)
+                    syd_off = utc_now.astimezone(_ZI("Australia/Sydney")).utcoffset() or _td(0)
+                    bne_off = utc_now.astimezone(_ZI("Australia/Brisbane")).utcoffset() or _td(0)
+                    STREAM_BUFFER_SEC = 45
+                    dst_delay = (max(_td(0), syd_off - bne_off) if is_qld else _td(0)) + _td(seconds=STREAM_BUFFER_SEC)
+
+                    cache_key = f"{abc_svc}:{int(dst_delay.total_seconds())}"
+                    cache = getattr(api_radio_presets, "_abc_cache", {})
+                    cached = cache.get(cache_key)
+                    now_ts = _time.monotonic()
+                    if cached and (now_ts - cached[0]) < 15:
+                        abc_data = cached[1]
+                    else:
+                        def _get_abc(svc: str, delay_sec: int):
+                            if delay_sec > 0:
+                                target_utc = _dt.now(_tz.utc) - _td(seconds=delay_sec)
+                                f_str = (target_utc - _td(minutes=15)).strftime("%Y-%m-%dT%H:%M:%SZ")
+                                t_str = target_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
+                                url = (
+                                    f"https://music.abcradio.net.au/api/v1/plays/search.json"
+                                    f"?station={svc}&from={f_str}&to={t_str}&limit=5"
+                                )
+                            else:
+                                url = f"https://music.abcradio.net.au/api/v1/plays/{svc}/now.json"
+                            req = _urlreq.Request(url, headers={"User-Agent": "CasaRogersHA/1.0"})
+                            with _urlreq.urlopen(req, timeout=3) as resp:
+                                return _json.loads(resp.read().decode("utf-8"))
+                        try:
+                            abc_data = await asyncio.to_thread(_get_abc, abc_svc, int(dst_delay.total_seconds()))
+                            cache[cache_key] = (now_ts, abc_data)
+                            setattr(api_radio_presets, "_abc_cache", cache)
+                        except Exception:
+                            abc_data = None
+
+                    now_obj = {}
+                    pos_sec = None
+                    dur_sec = None
+                    if isinstance(abc_data, dict):
+                        if dst_delay > _td(0):
+                            items = sorted(
+                                [i for i in (abc_data.get("items") or []) if isinstance(i, dict)],
+                                key=lambda x: str(x.get("played_time") or ""),
+                                reverse=True,
+                            )
+                            if items:
+                                cand = items[0]
+                                pt_raw = str(cand.get("played_time") or "").replace("Z", "+00:00")
+                                try:
+                                    pt = _dt.fromisoformat(pt_raw)
+                                    dur = int((cand.get("recording") or {}).get("duration") or 240)
+                                    age = (utc_now - dst_delay - pt).total_seconds()
+                                    if -30 <= age <= max(dur + 60, 360):
+                                        now_obj = cand
+                                        pos_sec = max(0, int(age))
+                                        dur_sec = dur if dur > 0 else None
+                                except Exception:
+                                    now_obj = cand
+                        else:
+                            now_obj = abc_data.get("now") or {}
+
+                    if isinstance(now_obj, dict) and now_obj:
+                        summary = now_obj.get("summary") or {}
+                        rec = now_obj.get("recording") or {}
+                        s_artist = (
+                            summary.get("artist")
+                            or ", ".join(a.get("name", "") for a in (rec.get("artists") or []) if isinstance(a, dict) and a.get("name"))
+                        ).strip()
+                        s_title = (summary.get("title") or rec.get("title") or "").strip()
+                        if s_artist and s_title:
+                            track_text = f"{s_artist} — {s_title}"
+                        elif s_title or s_artist:
+                            track_text = s_title or s_artist
+                        art_candidates = []
+                        for rel in (rec.get("releases") or []):
+                            art_candidates.extend(rel.get("artwork") or [])
+                        for a_obj in (rec.get("artists") or []):
+                            art_candidates.extend(a_obj.get("artwork") or [])
+                        abc_art = ""
+                        for item in art_candidates:
+                            if not isinstance(item, dict):
+                                continue
+                            for sz in (item.get("sizes") or []):
+                                if isinstance(sz, dict) and str(sz.get("url") or "").startswith("https://"):
+                                    abc_art = str(sz["url"])
+                                    break
+                            if abc_art:
+                                break
+                            if str(item.get("url") or "").startswith("https://"):
+                                abc_art = str(item["url"])
+                                break
+                        if abc_art:
+                            art_url = abc_art
+
             now_playing = {
                 "input": info.get("input") or "",
                 "playback": info.get("playback") or "stop",
-                "artist": info.get("artist") or "",
-                "track": info.get("track") or "",
+                "artist": station_name,
+                "track": track_text,
                 "albumart_url": art_url,
+                "position_sec": pos_sec,
+                "duration_sec": dur_sec,
             }
         except Exception:
             pass
