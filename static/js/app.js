@@ -1,4 +1,4 @@
-import { mountStatusBanner } from "./status_banner.js?v=1798483941";
+import { mountStatusBanner } from "./status_banner.js?v=1798495586";
 // Dashboard state store, live /ws stream manager, and card module host.
 
 import {

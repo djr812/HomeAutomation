@@ -18,6 +18,7 @@ let latestMc20 = null;
 let latestSpotifyTrack = null;
 let latestNetworkDevices = [];
 let latestBroadlink = {};
+let latestNavidrome = null;
 
 function esc(s) {
   return String(s ?? "")
@@ -94,6 +95,35 @@ function readNowPlaying() {
   return null;
 }
 
+function formatNavidromePill(nd, mc) {
+  const pb = String(nd?.playback || "").toLowerCase();
+  if (!nd || (pb !== "playing" && pb !== "paused")) {
+    return { label: "Navidrome", text: "Stopped", active: false, modal: "modal-navidrome", icon: "🎵" };
+  }
+  const fmt = nd.format || "FLAC";
+  const tgt = String(nd.target || "").toLowerCase();
+  let targetLabel = "Zone2";
+  if (tgt === "mc20") {
+    targetLabel = mc && mc.linked ? "MC20|Zone2" : "MC20";
+  } else if (tgt === "zone2") {
+    targetLabel = mc && mc.linked ? "MC20|Zone2" : "Zone2";
+  } else if (tgt === "main") {
+    targetLabel = "Main";
+  } else if (tgt) {
+    targetLabel = tgt.toUpperCase();
+  }
+  const active = pb === "playing";
+  const icon = active ? "🎵" : "⏸";
+  const prefix = active ? "" : "Paused · ";
+  return {
+    label: "Navidrome",
+    text: `${prefix}${fmt} - ${targetLabel}`,
+    active,
+    modal: "modal-navidrome",
+    icon,
+  };
+}
+
 const FAN_TICKER_DEFS = [
   { key: "bar_fan_left",    label: "Bar Fan Left",      hasSpeed: true },
   { key: "bar_fan_right",   label: "Bar Fan Right",     hasSpeed: true },
@@ -156,6 +186,9 @@ export function mountStatusBanner(dashboard) {
     const np = readNowPlaying();
     if (np) entries.push(np);
 
+    // Always show Navidrome (Stopped when idle)
+    entries.push(formatNavidromePill(latestNavidrome, latestMc20));
+
     // Always show monitored cameras & Ring devices
     for (const dev of latestNetworkDevices) {
       const icon = dev.kind === "ring" ? "🔔" : "📷";
@@ -183,6 +216,18 @@ export function mountStatusBanner(dashboard) {
   function scheduleRender() {
     if (!rafId) rafId = window.requestAnimationFrame(render);
   }
+
+  async function refreshNavidrome() {
+    try {
+      const res = await apiGet("/api/navidrome/state");
+      latestNavidrome = res?.navidrome || res?.state || res?.data || res;
+      scheduleRender();
+    } catch (err) {
+      console.warn("[status_banner] navidrome poll failed:", err);
+    }
+  }
+  refreshNavidrome();
+  setInterval(refreshNavidrome, 5000);
 
   // Click any ticker item to open its corresponding modal
   track.addEventListener("click", (e) => {
