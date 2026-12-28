@@ -188,14 +188,19 @@ def build_api_router(
         target: str | None = None,
         detail: str | None = None,
     ) -> None:
-        db.log_event(
-            user["username"],
-            scope,
-            action,
-            target=target,
-            detail=detail or None,
-            client_ip=client_ip(request),
-        )
+        try:
+            u = user[0] if isinstance(user, (tuple, list)) and user else user
+            actor = u["username"] if isinstance(u, dict) else str(u)
+            db.log_event(
+                actor,
+                scope,
+                action,
+                target=target,
+                detail=detail or None,
+                client_ip=client_ip(request),
+            )
+        except Exception as exc:
+            print(f"AUDIT_LOG_ERROR action={action} target={target}: {exc}", flush=True)
 
     def _user_summary(user: dict[str, Any]) -> dict[str, Any]:
         return {
@@ -1359,6 +1364,8 @@ def build_api_router(
             data, ctype = await asyncio.to_thread(_fetch)
             return Response(content=data, media_type=ctype, headers={"Cache-Control": "public, max-age=300"})
         except Exception as exc:
+            import logging
+            import traceback; print(f"SET_TARGET_502 target={target}: {exc}\n{traceback.format_exc()}", flush=True)
             return JSONResponse({"ok": False, "error": str(exc)}, status_code=502)
 
     @router.post("/radio/play")
@@ -1850,6 +1857,8 @@ def build_api_router(
                 info["albumart_url"] = ""
             return info
         except Exception as exc:
+            import traceback
+            print(f"NAVIDROME_502: {exc}\n{traceback.format_exc()}", flush=True)
             return JSONResponse({"ok": False, "error": str(exc)}, status_code=502)
 
     @router.get("/yamaha/albumart")
@@ -1869,6 +1878,8 @@ def build_api_router(
             data, ctype = await asyncio.to_thread(_fetch)
             return Response(content=data, media_type=ctype, headers={"Cache-Control": "public, max-age=300"})
         except Exception as exc:
+            import traceback
+            print(f"NAVIDROME_502: {exc}\n{traceback.format_exc()}", flush=True)
             return JSONResponse({"ok": False, "error": str(exc)}, status_code=502)
 
     @router.get("/spotify/status")
@@ -2606,6 +2617,8 @@ def build_api_router(
             res = await hw.bartv.source()
             return {"ok": True, **res}
         except Exception as exc:
+            import traceback
+            print(f"NAVIDROME_502: {exc}\n{traceback.format_exc()}", flush=True)
             return JSONResponse({"ok": False, "error": str(exc)}, status_code=502)
 
     @router.get("/bartv/dtv/guide")
@@ -2613,6 +2626,8 @@ def build_api_router(
         try:
             return await asyncio.to_thread(get_brisbane_now_playing, refresh)
         except Exception as exc:
+            import traceback
+            print(f"NAVIDROME_502: {exc}\n{traceback.format_exc()}", flush=True)
             return JSONResponse({"ok": False, "error": str(exc)}, status_code=502)
 
     @router.post("/bartv/dtv/channel")
@@ -2624,6 +2639,8 @@ def build_api_router(
             hw.bartv._active_mode = "dtv"
             return {"ok": True, **res}
         except Exception as exc:
+            import traceback
+            print(f"NAVIDROME_502: {exc}\n{traceback.format_exc()}", flush=True)
             return JSONResponse({"ok": False, "error": str(exc)}, status_code=502)
 
     @router.post("/bartv/dtv/key")
@@ -2648,6 +2665,8 @@ def build_api_router(
                 res = await hw.bartv.send_key(key)
             return {"ok": True, **res}
         except Exception as exc:
+            import traceback
+            print(f"NAVIDROME_502: {exc}\n{traceback.format_exc()}", flush=True)
             return JSONResponse({"ok": False, "error": str(exc)}, status_code=502)
 
     # ---------------- Navidrome (Subsonic Jukebox) ----------------
@@ -2670,6 +2689,8 @@ def build_api_router(
             data = await asyncio.to_thread(hw.navidrome.cover_art_bytes_sync, art_id, min(max(int(size), 64), 800))
             return Response(content=data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
         except Exception as exc:
+            import traceback
+            print(f"NAVIDROME_502: {exc}\n{traceback.format_exc()}", flush=True)
             return JSONResponse({"ok": False, "error": str(exc)}, status_code=502)
 
     @router.get("/navidrome/playlists")
@@ -2681,6 +2702,8 @@ def build_api_router(
             items = await hw.navidrome.get_playlists(query=q)
             return {"ok": True, "playlists": items}
         except Exception as exc:
+            import traceback
+            print(f"NAVIDROME_502: {exc}\n{traceback.format_exc()}", flush=True)
             return JSONResponse({"ok": False, "error": str(exc)}, status_code=502)
 
     @router.get("/navidrome/search")
@@ -2695,6 +2718,8 @@ def build_api_router(
             songs = await hw.navidrome.search_songs(query=query, limit=min(max(int(limit), 1), 50))
             return {"ok": True, "songs": songs}
         except Exception as exc:
+            import traceback
+            print(f"NAVIDROME_502: {exc}\n{traceback.format_exc()}", flush=True)
             return JSONResponse({"ok": False, "error": str(exc)}, status_code=502)
 
     @router.post("/navidrome/play/playlist")
@@ -2712,6 +2737,8 @@ def build_api_router(
             _audit(user, request, "navidrome.play_playlist", target=target or st.get("target", ""))
             return {"ok": True, "navidrome": st}
         except Exception as exc:
+            import traceback
+            print(f"NAVIDROME_502: {exc}\n{traceback.format_exc()}", flush=True)
             return JSONResponse({"ok": False, "error": str(exc)}, status_code=502)
 
     @router.post("/navidrome/queue/add")
@@ -2729,6 +2756,8 @@ def build_api_router(
             st = await hw.navidrome.add_to_queue(song, play_now=play_now, target=target)
             return {"ok": True, "navidrome": st}
         except Exception as exc:
+            import traceback
+            print(f"NAVIDROME_502: {exc}\n{traceback.format_exc()}", flush=True)
             return JSONResponse({"ok": False, "error": str(exc)}, status_code=502)
 
     @router.post("/navidrome/play/index")
@@ -2743,6 +2772,8 @@ def build_api_router(
             st = await hw.navidrome.play_index(idx, target=target)
             return {"ok": True, "navidrome": st}
         except Exception as exc:
+            import traceback
+            print(f"NAVIDROME_502: {exc}\n{traceback.format_exc()}", flush=True)
             return JSONResponse({"ok": False, "error": str(exc)}, status_code=502)
 
     @router.post("/navidrome/target")
@@ -2759,6 +2790,8 @@ def build_api_router(
             _audit(user, request, "navidrome.target", target=target)
             return {"ok": True, "navidrome": st}
         except Exception as exc:
+            import traceback
+            print(f"NAVIDROME_502: {exc}\n{traceback.format_exc()}", flush=True)
             return JSONResponse({"ok": False, "error": str(exc)}, status_code=502)
 
     @router.post("/navidrome/pause")
@@ -2807,6 +2840,8 @@ def build_api_router(
             st = await hw.navidrome.seek(pos)
             return {"ok": True, "navidrome": st}
         except Exception as exc:
+            import traceback
+            print(f"NAVIDROME_502: {exc}\n{traceback.format_exc()}", flush=True)
             return JSONResponse({"ok": False, "error": str(exc)}, status_code=502)
 
     @router.post("/navidrome/shuffle")

@@ -319,11 +319,51 @@ class NavidromeDriver:
 
     async def set_target(self, target: str) -> Dict[str, Any]:
         async with self._lock:
+            old_target = self._target
+            if target == old_target:
+                return self.get_state()
             self._target = target
+
             if self._playback == "playing" and 0 <= self._index < len(self._queue):
-                await self._cast_to_target(self._queue[self._index], self._target)
+                yamaha_targets = {"main", "zone2", "zone2+mc20", "all"}
+
+                # Case A: Both old and new are on RX-V6A — link/unlink/power without restarting stream!
+                if old_target in yamaha_targets and target in yamaha_targets and self.yamaha:
+                    if target in ("main", "all"):
+                        await self.yamaha.set_power("main", True)
+                    if target in ("zone2", "zone2+mc20", "all"):
+                        await self.yamaha.set_power("zone2", True)
+                    if self.mc20:
+                        if target == "zone2+mc20":
+                            await self.mc20.link_to_rxv6a("zone2")
+                        elif target == "all":
+                            await self.mc20.link_to_rxv6a("main")
+                        else:
+                            await self.mc20.unlink_from_rxv6a()
+                    logger.info("Navidrome live target update (no restart): %s -> %s", old_target, target)
+                    return self.get_state()
+
+                # Case B: Switching between MC20 standalone and RX-V6A — preserve position & stop old host
+                pos = max(0, int(self.current_position()))
+
+                # Stop old renderer so we don't leave dual streams running
+                try:
+                    if old_target == "mc20" and self.mc20:
+                        old_avt = await self._upnp_avtransport(self.mc20.host, 49154)
+                        await old_avt.async_call_action("Stop", InstanceID=0)
+                    elif old_target in yamaha_targets and self.yamaha:
+                        old_avt = await self._upnp_avtransport(
+                            self.yamaha.host, getattr(self.yamaha, "upnp_port", 49154)
+                        )
+                        await old_avt.async_call_action("Stop", InstanceID=0)
+                except Exception as exc:
+                    logger.warning("Failed to stop previous renderer (%s): %s", old_target, exc)
+
+                await self._cast_to_target(self._queue[self._index], self._target, time_offset=pos)
+                self._paused_pos = float(pos)
                 self._started_at = time.time()
-                self._paused_pos = 0.0
+                self._next_queued_id = None
+                logger.info("Navidrome stream handoff %s -> %s at %ds", old_target, target, pos)
             return self.get_state()
 
     async def pause(self) -> Dict[str, Any]:
@@ -436,8 +476,8 @@ class NavidromeDriver:
                 cur = self._queue[self._index]
                 dur = int(cur.get("duration") or 0)
                 pos = self.current_position()
-                # Pre-queue the next track ~3s into the current song
-                if pos >= 3.0 and (0 <= self._index + 1 < len(self._queue)):
+                # Pre-queue the next track ~20s before the end so we never overwrite an unconsumed NextURI
+                if dur > 0 and pos >= max(3.0, dur - 20.0) and (0 <= self._index + 1 < len(self._queue)):
                     next_song = self._queue[self._index + 1]
                     if self._next_queued_id != next_song.get("id"):
                         await self._queue_next_track_uri()
