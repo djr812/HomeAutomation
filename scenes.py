@@ -156,6 +156,14 @@ DEFAULT_SCENES: tuple[SceneSpec, ...] = (
         bartv_action="off",
     ),
     SceneSpec(
+        slug="party_off",
+        label="Party Off",
+        description="Shut down bar lights, TV, and fans; turn on House Lights; play Closing Time on Zone 2; then turn off House Lights, Zone 2, and Fosi amp when the song ends.",
+        action="party_off",
+        category="everyday",
+        pinned=True,
+    ),
+    SceneSpec(
         slug="spotify_liked",
         label="Spotify Liked",
         description="Shuffle your Spotify Liked Songs on Yamaha Zone 2 (leaves lights and Main Zone untouched).",
@@ -1462,6 +1470,120 @@ class SceneEngine:
                     errors.update(plug_errs)
                 with self._state_lock:
                     self._match_palette = pal_key
+            elif spec.action == "party_off":
+                CLOSING_TIME_URI = "spotify:track:1A5V1sxyCLpKJezp75tUXn"
+
+                # Cancel any previous Party Off finisher task
+                prev_po = getattr(self, "_party_off_task", None)
+                if prev_po and not prev_po.done():
+                    prev_po.cancel()
+
+                # Stage 1: Bar downlights 1-7, BarLights 1-4, DartsLights, Pool Table bulbs 1-3, Kogan TV, Servery LED, Bar Fans (if on)
+                po_tasks: list[tuple[str, Any]] = []
+                if self._hw.bar_lights.enabled:
+                    po_tasks.append(("bar_lights", asyncio.to_thread(self._hw.bar_lights.set_power, False)))
+
+                enabled_plugs = set(self._hw.plugs.slugs)
+                for p_slug in ("bar_lights_1", "bar_lights_2", "bar_lights_3", "bar_lights_4", "darts_lights"):
+                    if p_slug in enabled_plugs:
+                        po_tasks.append((f"plug:{p_slug}", asyncio.to_thread(self._hw.plugs.set_power, p_slug, False)))
+
+                # Stage 2: Turn ON House Lights
+                if "house_lights" in enabled_plugs:
+                    po_tasks.append(("plug:house_lights", asyncio.to_thread(self._hw.plugs.set_power, "house_lights", True)))
+
+                if getattr(self._hw, "bartv", None) is not None and getattr(self._hw.bartv, "enabled", True):
+                    po_tasks.append(("bartv", self._hw.bartv.set_power(False)))
+                if getattr(self._hw, "firetv", None) is not None and getattr(self._hw.firetv, "enabled", True):
+                    po_tasks.append(("firetv", self._hw.firetv.sleep()))
+
+                if getattr(self._hw, "broadlink", None) and self._hw.broadlink.enabled:
+                    bl_state = self._hw.broadlink.get_state() if hasattr(self._hw.broadlink, "get_state") else {}
+                    po_tasks.append(("undercounter_led", asyncio.to_thread(self._hw.broadlink.ensure_power, "undercounter_led", False)))
+                    for fan_dev in ("bar_fan_left", "bar_fan_right", "bar_floor_fans"):
+                        dev_st = bl_state.get(fan_dev) if isinstance(bl_state, dict) else None
+                        if isinstance(dev_st, dict) and dev_st.get("power") is True:
+                            po_tasks.append((fan_dev, asyncio.to_thread(self._hw.broadlink.ensure_power, fan_dev, False)))
+                    # Ensure Fosi amp is on for Closing Time
+                    po_tasks.append(("fosi_amp_on", asyncio.to_thread(self._hw.broadlink.ensure_power, "fosi_amp", True)))
+
+                await asyncio.gather(*(coro for _, coro in po_tasks), return_exceptions=True)
+
+                if self._hw.pool_table_lights.enabled:
+                    await asyncio.sleep(0.4)
+                    pt_res = await asyncio.to_thread(self._hw.pool_table_lights.set_power, False)
+                    if pt_res:
+                        await asyncio.sleep(0.6)
+                        await asyncio.to_thread(self._hw.pool_table_lights.set_power, False)
+
+                # Stage 3: Switch Zone 2 to Spotify & play Closing Time without impacting Main Zone
+                if hasattr(self._hw, "yamaha") and hasattr(self._hw, "spotify") and self._hw.spotify.linked:
+                    main_before: dict[str, Any] | None = None
+                    try:
+                        main_before = await self._hw.yamaha._yxc_get("main/getStatus")
+                    except Exception:
+                        main_before = None
+                    try:
+                        await self._hw.yamaha._yxc_get("system/setPartyMode?enable=false")
+                    except Exception:
+                        pass
+                    try:
+                        await self._hw.yamaha.set_power("zone2", True)
+                        await self._hw.yamaha.set_input("zone2", "spotify")
+                        await self._hw.spotify.play_uri(CLOSING_TIME_URI, shuffle=False)
+                    except Exception as exc:
+                        errors["spotify"] = str(exc)
+                    # Restore Main Zone if Yamaha woke or switched it
+                    if main_before:
+                        await asyncio.sleep(1.5)
+                        try:
+                            main_after = await self._hw.yamaha._yxc_get("main/getStatus")
+                            if main_before.get("power") == "standby" and main_after.get("power") != "standby":
+                                await self._hw.yamaha.set_power("main", False)
+                            elif main_before.get("input") and main_after.get("input") != main_before.get("input"):
+                                await self._hw.yamaha.set_input("main", main_before["input"])
+                        except Exception:
+                            pass
+
+                # Stage 4: Background watcher using local Yamaha netusb/getPlayInfo (ZERO extra Spotify API calls)
+                async def _party_off_finish() -> None:
+                    try:
+                        started = False
+                        deadline = asyncio.get_running_loop().time() + 280.0  # 4m 40s hard fallback (song is 4:33)
+                        await asyncio.sleep(6.0)
+                        while asyncio.get_running_loop().time() < deadline:
+                            try:
+                                info = await self._hw.yamaha.get_netusb_play_info()
+                                track = (info.get("track") or "").lower()
+                                playback = (info.get("playback") or "stop").lower()
+                                if "closing time" in track and playback == "play":
+                                    started = True
+                                elif started and (playback != "play" or "closing time" not in track):
+                                    break
+                            except Exception:
+                                pass
+                            await asyncio.sleep(3.0)
+
+                        # Turn off House Lights
+                        if "house_lights" in set(self._hw.plugs.slugs):
+                            await asyncio.to_thread(self._hw.plugs.set_power, "house_lights", False)
+                        # Stop Spotify on Zone 2 without impacting Main Zone
+                        if hasattr(self._hw, "yamaha"):
+                            try:
+                                await self._hw.yamaha._yxc_get("netusb/setPlayback?playback=stop")
+                            except Exception:
+                                pass
+                            await self._hw.yamaha.set_power("zone2", False)
+                        # Turn off Fosi amp
+                        if getattr(self._hw, "broadlink", None) and self._hw.broadlink.enabled:
+                            await asyncio.to_thread(self._hw.broadlink.ensure_power, "fosi_amp", False)
+                    except asyncio.CancelledError:
+                        pass
+                    except Exception as exc:
+                        logger.warning("Party Off Stage 4 finisher error: %r", exc)
+
+                self._party_off_task = asyncio.create_task(_party_off_finish(), name="party_off_finisher")
+
             elif spec.action == "off":
                 off_tasks: list[tuple[str, Any]] = []
                 if self._hw.bar_lights.enabled:
