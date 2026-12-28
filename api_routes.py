@@ -1191,16 +1191,41 @@ def build_api_router(
             return JSONResponse({"ok": False, "error": str(exc)}, status_code=500)
         now_playing = {}
         try:
+            from urllib.parse import quote
             info = await hw.yamaha.get_netusb_play_info()
+            art_path = (info.get("albumart_path") or "").strip()
+            art_id = info.get("albumart_id") or ""
+            art_url = f"/api/radio/art?path={quote(art_path, safe='/')}&id={art_id}" if art_path.startswith("/YamahaRemoteControl/") else ""
             now_playing = {
                 "input": info.get("input") or "",
                 "playback": info.get("playback") or "stop",
                 "artist": info.get("artist") or "",
                 "track": info.get("track") or "",
+                "albumart_url": art_url,
             }
         except Exception:
             pass
         return {"ok": True, "presets": presets, "now_playing": now_playing}
+
+    @router.get("/radio/art")
+    async def api_radio_art(request: Request, path: str = ""):
+        user = _require_auth(request)
+        if not user:
+            return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
+        if not path.startswith("/YamahaRemoteControl/") or ".." in path:
+            return JSONResponse({"ok": False, "error": "invalid_art_path"}, status_code=400)
+        import urllib.request
+        from starlette.responses import Response
+        host = getattr(hw.yamaha, "host", "10.1.1.142")
+        url = f"http://{host}{path}"
+        def _fetch():
+            with urllib.request.urlopen(url, timeout=4) as resp:
+                return resp.read(), resp.headers.get("Content-Type", "image/png")
+        try:
+            data, ctype = await asyncio.to_thread(_fetch)
+            return Response(content=data, media_type=ctype, headers={"Cache-Control": "public, max-age=300"})
+        except Exception as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=502)
 
     @router.post("/radio/play")
     async def api_radio_play(request: Request):

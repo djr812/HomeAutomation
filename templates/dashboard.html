@@ -685,7 +685,13 @@ import { apiGet, apiPost, showToast } from "/static/js/api.js";
           <button type="button" class="ha-btn ha-btn-ghost" data-radio-target="mc20">MC20</button>
         </div>
       </div>
-      <div id="radio-now-playing" class="ha-pill ha-pill-muted" style="margin-bottom:12px;display:inline-block;">Loading presets…</div>
+      <div id="radio-np-card" style="display:flex;align-items:center;gap:10px;margin-bottom:12px;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);">
+        <img id="radio-art-img" src="" alt="" hidden style="width:48px;height:48px;border-radius:8px;object-fit:cover;flex-shrink:0;background:rgba(255,255,255,0.06);" />
+        <div style="min-width:0;">
+          <div id="radio-now-playing" style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Loading presets…</div>
+          <div id="radio-now-sub" class="muted small" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div>
+        </div>
+      </div>
       <div id="radio-presets-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;margin-bottom:14px;"></div>
       <div style="display:flex;flex-wrap:wrap;gap:8px;border-top:1px solid rgba(255,255,255,0.08);padding-top:12px;">
         <button id="btn-radio-stop" type="button" class="ha-btn ha-btn-ghost">⏹ Stop</button>
@@ -700,6 +706,9 @@ import { apiGet, apiPost, showToast } from "/static/js/api.js";
   const targetsWrap = document.getElementById("radio-targets");
   const listEl = document.getElementById("radio-presets-list");
   const npEl = document.getElementById("radio-now-playing");
+  const npSubEl = document.getElementById("radio-now-sub");
+  const artImg = document.getElementById("radio-art-img");
+  const modalEl = document.getElementById("modal-radio");
 
   function setTarget(t) {
     radioTarget = t;
@@ -711,9 +720,9 @@ import { apiGet, apiPost, showToast } from "/static/js/api.js";
     });
   }
 
-  async function loadRadioPresets() {
+  async function loadRadioPresets(silent = false) {
     if (!listEl || !npEl) return;
-    npEl.textContent = "Loading presets…";
+    if (!silent) npEl.textContent = "Loading presets…";
     try {
       const r = await fetch("/api/radio/presets", { credentials: "same-origin" });
       const data = await r.json();
@@ -723,10 +732,34 @@ import { apiGet, apiPost, showToast } from "/static/js/api.js";
       }
       const np = data.now_playing || {};
       if (np.input === "net_radio" && np.playback === "play") {
-        npEl.textContent = "▶ " + (np.artist || np.track || "Net Radio Playing");
+        const station = (np.artist || "Net Radio Playing").replace(/\s*\([^)]*\)/g, "");
+        npEl.textContent = "▶ " + station;
+        if (npSubEl) npSubEl.textContent = np.track || "Streaming live";
+        if (artImg) {
+          if (np.albumart_url) {
+            if (artImg.dataset.artUrl !== np.albumart_url) {
+              artImg.hidden = true;
+              artImg.dataset.artUrl = np.albumart_url;
+              artImg.onload = () => { artImg.hidden = false; };
+              artImg.onerror = () => { artImg.hidden = true; };
+              artImg.src = np.albumart_url;
+            }
+          } else {
+            artImg.hidden = true;
+            artImg.dataset.artUrl = "";
+            artImg.removeAttribute("src");
+          }
+        }
       } else {
         npEl.textContent = "Idle (select a station)";
+        if (npSubEl) npSubEl.textContent = "";
+        if (artImg) {
+          artImg.hidden = true;
+          artImg.dataset.artUrl = "";
+          artImg.removeAttribute("src");
+        }
       }
+      if (!silent || !listEl.children.length) {
       listEl.innerHTML = "";
       (data.presets || []).forEach(p => {
         const btn = document.createElement("button");
@@ -742,6 +775,7 @@ import { apiGet, apiPost, showToast } from "/static/js/api.js";
       if (!data.presets || !data.presets.length) {
         listEl.innerHTML = '<span class="muted small">No Net Radio presets found on RX-V6A.</span>';
       }
+      }
     } catch (e) {
       npEl.textContent = "Failed to load presets";
     }
@@ -749,6 +783,12 @@ import { apiGet, apiPost, showToast } from "/static/js/api.js";
 
   async function playPreset(num, label) {
     if (npEl) npEl.textContent = "Starting " + label + " on " + radioTarget + "…";
+    if (npSubEl) npSubEl.textContent = "Tuning…";
+    if (artImg) {
+      artImg.hidden = true;
+      artImg.dataset.artUrl = "";
+      artImg.removeAttribute("src");
+    }
     try {
       const r = await fetch("/api/radio/play", {
         method: "POST",
@@ -758,6 +798,7 @@ import { apiGet, apiPost, showToast } from "/static/js/api.js";
       });
       const data = await r.json();
       if (npEl) npEl.textContent = data.ok ? ("▶ " + label + " (" + radioTarget + ")") : ("Error: " + (data.error || "failed"));
+      if (data.ok) setTimeout(() => loadRadioPresets(true), 2200);
     } catch (e) {
       if (npEl) npEl.textContent = "Playback request failed";
     }
@@ -773,6 +814,8 @@ import { apiGet, apiPost, showToast } from "/static/js/api.js";
         body: JSON.stringify({ target: radioTarget, standby }),
       });
       if (npEl) npEl.textContent = standby ? "Standby" : "Stopped";
+      if (npSubEl) npSubEl.textContent = "";
+      if (artImg) artImg.hidden = true;
     } catch (e) {
       if (npEl) npEl.textContent = "Stop request failed";
     }
@@ -792,6 +835,9 @@ import { apiGet, apiPost, showToast } from "/static/js/api.js";
   document.getElementById("btn-refresh-radio")?.addEventListener("click", loadRadioPresets);
   document.getElementById("btn-radio-stop")?.addEventListener("click", () => stopRadio(false));
   document.getElementById("btn-radio-standby")?.addEventListener("click", () => stopRadio(true));
+  setInterval(() => {
+    if (modalEl && !modalEl.hidden) loadRadioPresets(true);
+  }, 15000);
 })();
 </script>
 
