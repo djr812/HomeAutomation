@@ -823,6 +823,30 @@ import { apiGet, apiPost, showToast } from "/static/js/api.js";
 (function () {
   let radioTarget = "zone2";
   const targetsWrap = document.getElementById("radio-targets");
+  async function syncRadioTargetFromRoute() {
+    try {
+      const r = await fetch("/api/audio/route", { credentials: "same-origin", cache: "no-store" });
+      if (!r.ok) return;
+      const d = await r.json();
+      const t = new Set((d.route && d.route.targets) || []);
+      let mapped = null;
+      if (t.has("zone2") && t.has("mc20")) mapped = "zone2+mc20";
+      else if (t.has("main") && t.has("mc20")) mapped = "main+mc20";
+      else if (t.has("mc20")) mapped = "mc20";
+      else if (t.has("main")) mapped = "main";
+      else if (t.has("zone2")) mapped = "zone2";
+      if (mapped) setTarget(mapped);
+    } catch {}
+  }
+  syncRadioTargetFromRoute();
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") syncRadioTargetFromRoute();
+  });
+  document.addEventListener("click", (e) => {
+    if (e.target && e.target.closest && e.target.closest("[data-open-modal], [data-modal]")) {
+      syncRadioTargetFromRoute();
+    }
+  });
   const listEl = document.getElementById("radio-presets-list");
   const npEl = document.getElementById("radio-now-playing");
   const npSubEl = document.getElementById("radio-now-sub");
@@ -981,7 +1005,20 @@ import { apiGet, apiPost, showToast } from "/static/js/api.js";
   if (targetsWrap) {
     targetsWrap.addEventListener("click", e => {
       const btn = e.target.closest("[data-radio-target]");
-      if (btn) setTarget(btn.getAttribute("data-radio-target"));
+      if (btn) {
+        const val = btn.getAttribute("data-radio-target");
+        setTarget(val);
+        const targets = val === "zone2+mc20" ? ["zone2", "mc20"]
+          : val === "main+mc20" ? ["main", "mc20"]
+          : [val];
+        const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
+        fetch("/api/audio/route", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
+          body: JSON.stringify({ source: "net_radio", targets }),
+        }).catch(() => {});
+      }
     });
   }
   document.addEventListener("click", e => {
@@ -1426,7 +1463,7 @@ import { apiGet, apiPost, showToast } from "/static/js/api.js";
 {% endblock %}
 
 {% block scripts %}
-<script type="module" src="/static/js/app.js?v=1798567419"></script>
+<script type="module" src="/static/js/app.js?v=1798573783"></script>
 <script type="module" src="/static/js/modals.js?v=3"></script>
 <script type="module" src="/static/js/navidrome.js?v=1798493955"></script>
 <script type="module" src="/static/js/bar_autofan.js?v=2"></script>

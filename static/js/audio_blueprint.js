@@ -212,16 +212,28 @@ async function applyStagedPatch() {
     const wantsHub = wantsMain || wantsZ2;
 
     if (stagedSource === "navidrome") {
-      if (wantsMc20 && !wantsHub) {
+      let ndTarget = "zone2";
+      if (wantsMain && wantsZ2 && wantsMc20) ndTarget = "all";
+      else if (wantsZ2 && wantsMc20) ndTarget = "zone2+mc20";
+      else if (wantsMc20 && !wantsHub) ndTarget = "mc20";
+      else if (wantsMain && !wantsZ2) ndTarget = "main";
+
+      if (ndTarget === "mc20") {
         await safePost("/api/mc20/unlink", {});
         await safePost("/api/mc20/power", { on: true });
-        await safePost("/api/navidrome/target", { target: "mc20" });
+        await safePost("/api/mc20/input", { input: "server" });
       } else {
-        if (wantsMain) await safePost("/api/yamaha/power", { zone: "main", power: "on" });
-        if (wantsZ2)   await safePost("/api/yamaha/power", { zone: "zone2", power: "on" });
-        await safePost("/api/navidrome/target", { target: "yamaha" });
+        if (wantsMain) {
+          await safePost("/api/yamaha/power", { zone: "main", power: "on" });
+          await safePost("/api/yamaha/input", { zone: "main", input: "server" });
+        }
+        if (wantsZ2) {
+          await safePost("/api/yamaha/power", { zone: "zone2", power: "on" });
+          await safePost("/api/yamaha/input", { zone: "zone2", input: "server" });
+        }
         if (wantsMc20) await safePost("/api/mc20/link", {});
       }
+      await safePost("/api/navidrome/target", { target: ndTarget });
     } else if (stagedSource === "subwave") {
       const zone = wantsZ2 && !wantsMain ? "zone2" : "main";
       await safePost("/api/yamaha/subwave/play", { zone });
@@ -250,6 +262,7 @@ async function applyStagedPatch() {
       }
     }
 
+    await safePost("/api/audio/route", { source: stagedSource, targets: [...stagedTargets] }).catch(() => {});
     stagedSource = null;
     stagedTargets.clear();
   } catch (err) {

@@ -117,6 +117,7 @@ function renderSpotifySection() {
             <option value="zone2" ${selectedSpotifyZone === "zone2" ? "selected" : ""}>Zone 2</option>
             <option value="main" ${selectedSpotifyZone === "main" ? "selected" : ""}>Main Zone</option>
             <option value="both" ${selectedSpotifyZone === "both" ? "selected" : ""}>Both Zones</option>
+            <option value="mc20" ${selectedSpotifyZone === "mc20" ? "selected" : ""}>MC20</option>
           </select>
           <button type="button" class="ha-btn ha-btn-primary" data-ym-action="spotify-liked">♥ Liked Songs</button>
           <button type="button" class="ha-btn ha-btn-ghost" data-ym-action="open-jukebox">🎵 Jukebox</button>
@@ -369,3 +370,53 @@ export function mountYamaha(dashboard) {
   fetchSpotifyStatus();
   if (lastState) render(lastState);
 }
+
+// --- Shared /api/audio/route sync ---
+async function syncYamahaZonesFromRoute() {
+  try {
+    const r = await fetch("/api/audio/route", { credentials: "same-origin", cache: "no-store" });
+    if (!r.ok) return;
+    const d = await r.json();
+    const t = new Set((d.route && d.route.targets) || []);
+    let z = null;
+    if (t.has("mc20") && !t.has("main") && !t.has("zone2")) z = "mc20";
+    else if (t.has("main") && t.has("zone2")) z = "both";
+    else if (t.has("main")) z = "main";
+    else if (t.has("zone2")) z = "zone2";
+    if (!z) return;
+    if (typeof selectedSpotifyZone !== "undefined") {
+      selectedSpotifyZone = z;
+      const sel = document.getElementById("ym-spotify-zone");
+      if (sel && [...sel.options].some(o => o.value === z)) sel.value = z;
+    }
+    if (typeof selectedSubwaveZone !== "undefined") {
+      const sz = (z === "both" || z === "mc20") ? "zone2" : z;
+      selectedSubwaveZone = sz;
+      const sel = document.getElementById("ym-subwave-zone");
+      if (sel && [...sel.options].some(o => o.value === sz)) sel.value = sz;
+    }
+  } catch {}
+}
+syncYamahaZonesFromRoute();
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") syncYamahaZonesFromRoute();
+});
+document.addEventListener("click", (e) => {
+  if (e.target && e.target.closest && e.target.closest("[data-open-modal], [data-modal]")) {
+    syncYamahaZonesFromRoute();
+  }
+});
+document.addEventListener("change", (e) => {
+  if (e.target && (e.target.id === "ym-spotify-zone" || e.target.id === "ym-subwave-zone")) {
+    const v = e.target.value;
+    const targets = v === "both" ? ["main", "zone2"] : [v];
+    const source = e.target.id === "ym-spotify-zone" ? "spotify" : "subwave";
+    const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
+    fetch("/api/audio/route", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
+      body: JSON.stringify({ source, targets }),
+    }).catch(() => {});
+  }
+});

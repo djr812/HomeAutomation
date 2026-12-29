@@ -241,6 +241,7 @@ function renderNowPlaying() {
             <option value="zone2" ${selectedZone === "zone2" ? "selected" : ""}>Zone 2</option>
             <option value="main" ${selectedZone === "main" ? "selected" : ""}>Main Zone</option>
             <option value="both" ${selectedZone === "both" ? "selected" : ""}>Both Zones</option>
+            <option value="mc20" ${selectedZone === "mc20" ? "selected" : ""}>MC20</option>
           </select>
           <button type="button" class="ha-btn ha-btn-primary" data-sp-action="liked">♥ Liked Songs</button>
         </div>
@@ -428,7 +429,7 @@ export function mountSpotify() {
       try {
         const res = await apiPost("/api/spotify/zone", { zone: selectedZone });
         if (res?.switched) {
-          const names = { main: "Main Zone", zone2: "Zone 2", both: "Both Zones" };
+          const names = { main: "Main Zone", zone2: "Zone 2", both: "Both Zones", mc20: "MC20" };
           showToast(`Spotify moved to ${names[selectedZone] || selectedZone}`);
         }
       } catch (err) {
@@ -691,3 +692,45 @@ window.setInterval(tickSpotifyProgress, 1000);
     bootHealthTile();
   }
 })();
+
+// --- Shared /api/audio/route sync ---
+async function syncSpotifyZoneFromRoute() {
+  try {
+    const r = await fetch("/api/audio/route", { credentials: "same-origin", cache: "no-store" });
+    if (!r.ok) return;
+    const d = await r.json();
+    const t = new Set((d.route && d.route.targets) || []);
+    let z = null;
+    if (t.has("mc20") && !t.has("main") && !t.has("zone2")) z = "mc20";
+    else if (t.has("main") && t.has("zone2")) z = "both";
+    else if (t.has("main")) z = "main";
+    else if (t.has("zone2")) z = "zone2";
+    if (z && z !== selectedZone) {
+      selectedZone = z;
+      const sel = document.getElementById("sp-modal-zone");
+      if (sel) sel.value = selectedZone;
+    }
+  } catch {}
+}
+syncSpotifyZoneFromRoute();
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") syncSpotifyZoneFromRoute();
+});
+document.addEventListener("click", (e) => {
+  if (e.target && e.target.closest && e.target.closest("[data-open-modal], [data-modal]")) {
+    syncSpotifyZoneFromRoute();
+  }
+});
+document.addEventListener("change", (e) => {
+  if (e.target && e.target.id === "sp-modal-zone") {
+    const v = e.target.value;
+    const targets = v === "both" ? ["main", "zone2"] : [v];
+    const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
+    fetch("/api/audio/route", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
+      body: JSON.stringify({ source: "spotify", targets }),
+    }).catch(() => {});
+  }
+});

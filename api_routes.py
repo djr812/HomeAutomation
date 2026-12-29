@@ -1934,12 +1934,37 @@ def build_api_router(
             except Exception:
                 pass
 
+    async def _prep_mc20_for_spotify() -> str:
+        """Wake MC20 standalone on spotify input and return its Spotify Connect device_id."""
+        try:
+            await hw.mc20.unlink()
+        except Exception:
+            pass
+        await hw.mc20.set_power(True)
+        await hw.mc20.set_input("spotify")
+        for _ in range(12):
+            devices = await hw.spotify.get_devices()
+            for dev in devices:
+                name = str(dev.get("name") or "").lower()
+                if any(k in name for k in ("mc20", "wx-021", "musiccast 20", "musiccast")) and "rx-v6a" not in name and "v6a" not in name:
+                    if dev.get("id"):
+                        return str(dev["id"])
+            await asyncio.sleep(0.5)
+        raise RuntimeError("MusicCast 20 not visible in Spotify Connect devices yet.")
+
     @router.post("/spotify/zone")
     async def api_spotify_zone(request: Request):
         body = await request.json() if (await request.body()) else {}
         zone = str(body.get("zone") or "").strip().lower()
-        if zone not in ("main", "zone2", "both"):
-            return JSONResponse({"ok": False, "error": "zone must be main, zone2, or both"}, status_code=400)
+        if zone not in ("main", "zone2", "both", "mc20"):
+            return JSONResponse({"ok": False, "error": "zone must be main, zone2, both, or mc20"}, status_code=400)
+        if zone == "mc20":
+            try:
+                await _prep_mc20_for_spotify()
+                mc = await hw.mc20.refresh()
+                return {"ok": True, "switched": True, "zone": "mc20", "mc20": mc}
+            except Exception as exc:
+                return JSONResponse({"ok": False, "error": str(exc)}, status_code=500)
         try:
             snap = hw.yamaha.snapshot()
             zones_state = snap.get("zones", {})
@@ -1987,6 +2012,11 @@ def build_api_router(
         zone = str(body.get("zone") or "zone2")
         shuffle = bool(body.get("shuffle", True))
         try:
+            if zone == "mc20":
+                dev_id = await _prep_mc20_for_spotify()
+                res = await hw.spotify.play_liked_songs(device_id=dev_id, shuffle=shuffle)
+                mc = await hw.mc20.refresh()
+                return {"ok": True, "result": res, "mc20": mc}
             main_snap = await _prep_yamaha_for_spotify(zone)
             await _sync_fosi_for_zone(zone)
             res = await hw.spotify.play_liked_songs(shuffle=shuffle)
@@ -2005,6 +2035,11 @@ def build_api_router(
         if not uri:
             return JSONResponse({"ok": False, "error": "Missing uri"}, status_code=400)
         try:
+            if zone == "mc20":
+                dev_id = await _prep_mc20_for_spotify()
+                res = await hw.spotify.play_uri(uri, device_id=dev_id, shuffle=shuffle)
+                mc = await hw.mc20.refresh()
+                return {"ok": True, "result": res, "mc20": mc}
             main_snap = await _prep_yamaha_for_spotify(zone)
             await _sync_fosi_for_zone(zone)
             res = await hw.spotify.play_uri(uri, shuffle=shuffle)
@@ -2492,6 +2527,45 @@ def build_api_router(
 
 
     # ------------------------------------------------------------------
+    # ------------------------------------------------------------------
+    # Shared Audio Route State (syncs /audio blueprint <-> dashboard modals)
+    # ------------------------------------------------------------------
+    from pathlib import Path as _RoutePath
+    import json as _route_json
+    from datetime import datetime as _route_dt
+    _audio_route_file = _RoutePath("data/audio_route.json")
+
+    def _read_audio_route() -> dict:
+        try:
+            if _audio_route_file.exists():
+                return _route_json.loads(_audio_route_file.read_text(encoding="utf-8"))
+        except Exception:
+            pass
+        return {"source": None, "targets": [], "updated_at": None}
+
+    @router.get("/audio/route")
+    async def api_audio_route_get():
+        return {"ok": True, "route": _read_audio_route()}
+
+    @router.post("/audio/route")
+    async def api_audio_route_set(request: Request):
+        user = _require_auth(request)
+        if not user:
+            return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
+        body = await request.json()
+        source = str(body.get("source") or "").strip() or None
+        raw_targets = body.get("targets") or []
+        valid = {"main", "zone2", "mc20"}
+        targets = [t for t in raw_targets if t in valid]
+        route = {
+            "source": source,
+            "targets": targets,
+            "updated_at": _route_dt.now().isoformat(timespec="seconds"),
+        }
+        _audio_route_file.parent.mkdir(parents=True, exist_ok=True)
+        _audio_route_file.write_text(_route_json.dumps(route, indent=2), encoding="utf-8")
+        return {"ok": True, "route": route}
+
     # Bar Area Auto-Fan (WeeWX Feels-Like)
     # ------------------------------------------------------------------
     @router.get("/fans/autofan")
