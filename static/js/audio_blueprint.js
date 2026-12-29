@@ -34,6 +34,44 @@ const mixerEl = document.getElementById("bp-mixer");
 const routingOverlayEl = document.getElementById("bp-routing-overlay");
 const routingMsgEl = document.getElementById("bp-routing-msg");
 
+const jpBackdropEl = document.getElementById("bp-jukebox-prompt");
+const jpTitleEl = document.getElementById("bp-jp-title");
+const jpSubEl = document.getElementById("bp-jp-sub");
+const jpStayBtn = document.getElementById("bp-jp-stay");
+const jpOpenBtn = document.getElementById("bp-jp-open");
+let jpTargetModal = null;
+
+function showJukeboxPrompt(sourceId) {
+  if (!jpBackdropEl) return;
+  if (sourceId === "spotify") {
+    jpTargetModal = "modal-spotify";
+    if (jpTitleEl) jpTitleEl.textContent = "Open Spotify Jukebox?";
+    if (jpSubEl) jpSubEl.textContent = "Route applied. Jump to the Spotify Jukebox to pick music and start playback?";
+    if (jpOpenBtn) jpOpenBtn.textContent = "Open Spotify Jukebox";
+  } else if (sourceId === "navidrome") {
+    jpTargetModal = "modal-navidrome";
+    if (jpTitleEl) jpTitleEl.textContent = "Open Navidrome Jukebox?";
+    if (jpSubEl) jpSubEl.textContent = "Route applied. Jump to the Navidrome Jukebox to pick music and start playback?";
+    if (jpOpenBtn) jpOpenBtn.textContent = "Open Navidrome Jukebox";
+  } else {
+    return;
+  }
+  jpBackdropEl.hidden = false;
+}
+
+if (jpStayBtn && jpBackdropEl) {
+  jpStayBtn.addEventListener("click", () => { jpBackdropEl.hidden = true; });
+  jpBackdropEl.addEventListener("click", (e) => {
+    if (e.target === jpBackdropEl) jpBackdropEl.hidden = true;
+  });
+}
+if (jpOpenBtn) {
+  jpOpenBtn.addEventListener("click", () => {
+    if (jpTargetModal) window.location.href = `/?open=${encodeURIComponent(jpTargetModal)}`;
+  });
+}
+
+
 let lastModel = null;
 let stagedSource = null;
 const stagedTargets = new Set();
@@ -219,6 +257,8 @@ async function applyStagedPatch() {
     routingOverlayEl.hidden = false;
   }
 
+  const routedSource = stagedSource;
+  let patchSucceeded = false;
   try {
     const wantsMain = stagedTargets.has("main");
     const wantsZ2 = stagedTargets.has("zone2");
@@ -282,6 +322,7 @@ async function applyStagedPatch() {
 
     lastSavedRoute = { source: stagedSource, targets: [...stagedTargets] };
     await safePost("/api/audio/route", { source: stagedSource, targets: [...stagedTargets] }).catch(() => {});
+    patchSucceeded = true;
     stagedSource = null;
     stagedTargets.clear();
   } catch (err) {
@@ -295,6 +336,7 @@ async function applyStagedPatch() {
     applyingPatch = false;
     patchGoBtn.textContent = "Go";
     if (routingOverlayEl) routingOverlayEl.hidden = true;
+    if (patchSucceeded && (routedSource === "spotify" || routedSource === "navidrome")) showJukeboxPrompt(routedSource);
     updatePatchBar();
   }
 }

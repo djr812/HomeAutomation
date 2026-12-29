@@ -59,3 +59,24 @@ syncBadge("plugs-summary-badge", "tile-plugs-status");
 syncBadge("plugs-power-badge", "tile-plugs-power");
 syncBadge("aircon-summary-badge", "tile-aircon-status");
 syncBadge("yamaha-summary-badge", "tile-yamaha-status");
+
+// Auto-open a modal when navigated with /?open=modal-spotify or /?open=modal-navidrome
+(() => {
+  const params = new URLSearchParams(window.location.search);
+  const target = params.get("open");
+  if (!target || !document.getElementById(target)) return;
+  const run = () => {
+    window.setTimeout(() => {
+      if (typeof openModal === "function") openModal(target);
+      params.delete("open");
+      const qs = params.toString();
+      const cleanUrl = window.location.pathname + (qs ? `?${qs}` : "") + window.location.hash;
+      window.history.replaceState({}, "", cleanUrl);
+    }, 150);
+  };
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", run, { once: true });
+  } else {
+    run();
+  }
+})();
