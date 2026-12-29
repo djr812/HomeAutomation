@@ -154,7 +154,7 @@
 .bp-wire-direct {
   stroke: #34d399;
   stroke-width: 3.2;
-  stroke-dasharray: 8 8;
+  stroke-dasharray: 9 9;
   animation: bpFlow 1.2s linear infinite;
   filter: url(#bp-glow);
 }
@@ -167,7 +167,7 @@
 .bp-wire-staged {
   stroke: #a78bfa;
   stroke-width: 4;
-  stroke-dasharray: 7 7;
+  stroke-dasharray: 6 6;
   animation: bpFlow 0.7s linear infinite;
   filter: url(#bp-glow);
 }

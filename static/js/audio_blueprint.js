@@ -339,7 +339,31 @@ function renderAlerts(model) {
   pillEl.className = "bp-pill bp-pill-warn";
 }
 
+let lastSvgKey = "";
+
 function renderSvg(model) {
+  const svgKey = JSON.stringify({
+    sSrc: stagedSource,
+    sTgt: [...stagedTargets].sort(),
+    aSrc: [...model.activeSources].sort(),
+    aHub: [...model.activeSrcToHub].sort(),
+    aMc:  [...model.activeDirectMc20].sort(),
+    mainOn: model.mainOn,
+    z2On: model.z2On,
+    mcOn: model.mcOn,
+    mcLinked: model.mcLinked,
+    yamOnline: model.yamOnline,
+    mcOnline: model.mcOnline,
+    fosiOn: model.fosiOn,
+    mainIn: model.main?.input || "",
+    z2In: model.z2?.input || "",
+    mcIn: model.mc20?.input || "",
+    navPb: model.nav?.playback || "",
+    spotTrack: model.spot?.track || "",
+  });
+  if (svgKey === lastSvgKey) return;
+  lastSvgKey = svgKey;
+
   pathsEl.innerHTML = "";
   nodesEl.innerHTML = "";
 
