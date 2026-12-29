@@ -12,9 +12,9 @@ const SOURCES = [
 const HUB = { id: "rxv6a", label: "Yamaha RX-V6A", x: 470, y: 215, w: 260, h: 210 };
 
 const ENDPOINTS = [
-  { id: "main",  label: "RX-V6A Main",        sub: "5.1.2 Atmos", y: 145 },
-  { id: "zone2", label: "Zone 2 · Fosi HT4S", sub: "Outdoor Bar", y: 320 },
-  { id: "mc20",  label: "MusicCast 20",       sub: "10.1.1.115",  y: 495 },
+  { id: "main",  label: "Media Room (Main)",        sub: "5.1.2 Atmos", y: 145 },
+  { id: "zone2", label: "Bar (Zone 2)", sub: "Outdoor Bar", y: 320 },
+  { id: "mc20",  label: "Office (MC20)",       sub: "10.1.1.115",  y: 495 },
 ];
 
 const SRC_X = 40, SRC_W = 240, SRC_H = 68;
@@ -521,21 +521,21 @@ function renderMixer(model) {
   if (slidingZone) return; // Don't clobber slider while user is dragging
   const zones = [
     {
-      id: "main", name: "RX-V6A Main", on: model.mainOn, muted: Boolean(model.main.mute),
+      id: "main", name: "Media Room (Main)", on: model.mainOn, muted: Boolean(model.main.mute),
       vol: Number(model.main.volume ?? 0), max: Number(model.main.max_volume ?? 161),
       powerFn: () => safePost("/api/yamaha/power", { zone: "main", power: model.mainOn ? "standby" : "on" }),
       muteFn:  () => safePost("/api/yamaha/mute",  { zone: "main", muted: !model.main.mute }),
       volFn:   (v) => safePost("/api/yamaha/volume", { zone: "main", level: v }),
     },
     {
-      id: "zone2", name: "Zone 2 · Fosi HT4S", on: model.z2On, muted: Boolean(model.z2.mute),
+      id: "zone2", name: "Bar (Zone 2)", on: model.z2On, muted: Boolean(model.z2.mute),
       vol: Number(model.z2.volume ?? 0), max: Number(model.z2.max_volume ?? 161),
       powerFn: () => safePost("/api/yamaha/power", { zone: "zone2", power: model.z2On ? "standby" : "on" }),
       muteFn:  () => safePost("/api/yamaha/mute",  { zone: "zone2", muted: !model.z2.mute }),
       volFn:   (v) => safePost("/api/yamaha/volume", { zone: "zone2", level: v }),
     },
     {
-      id: "mc20", name: "MusicCast 20", on: model.mcOn, muted: Boolean(model.mc20.mute),
+      id: "mc20", name: "Office (MC20)", on: model.mcOn, muted: Boolean(model.mc20.mute),
       vol: Number(model.mc20.volume ?? 0), max: Number(model.mc20.max_volume ?? 60),
       powerFn: () => safePost("/api/mc20/power", { on: !model.mcOn }),
       muteFn:  () => safePost("/api/mc20/mute",  { muted: !model.mc20.mute }),
