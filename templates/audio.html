@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}Audio Blueprint · {{ app_name or "HA" }}{% endblock %}
+{% block main_class %}audio-bp-shell{% endblock %}
+
+{% block content %}
+<link rel="stylesheet" href="/static/audio_blueprint.css?v=1798571784">
+
+<section class="bp-toolbar">
+  <div class="bp-toolbar-left">
+    <a class="btn btn-sm" href="/">← Dashboard</a>
+    <h1 class="bp-title">Audio Signal Blueprint</h1>
+    <span id="bp-live-pill" class="bp-pill bp-pill-muted">Connecting…</span>
+  </div>
+  <div class="bp-toolbar-right">
+    <span id="bp-updated" class="muted small">Updated: —</span>
+    <button id="bp-refresh-btn" class="btn btn-sm" type="button">Refresh</button>
+  </div>
+</section>
+
+<section id="bp-alerts" class="bp-alerts" hidden></section>
+
+<section id="bp-patch-bar" class="bp-patch-bar" hidden>
+  <div class="bp-patch-summary">
+    <span class="bp-patch-tag">ROUTE</span>
+    <span id="bp-patch-text">Select a source and one or more endpoints…</span>
+  </div>
+  <div class="bp-patch-actions">
+    <button id="bp-patch-cancel" class="btn btn-sm" type="button">Cancel</button>
+    <button id="bp-patch-go" class="btn btn-sm bp-btn-go" type="button" disabled>Go</button>
+  </div>
+</section>
+
+<section class="bp-stage">
+  <svg id="bp-svg" class="bp-svg" viewBox="0 0 1200 640" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Live Audio Routing Blueprint">
+    <defs>
+      <pattern id="bp-grid" width="30" height="30" patternUnits="userSpaceOnUse">
+        <path d="M 30 0 L 0 0 0 30" fill="none" stroke="rgba(148,163,184,0.08)" stroke-width="1"/>
+      </pattern>
+      <filter id="bp-glow" x="-20%" y="-20%" width="140%" height="140%">
+        <feGaussianBlur stdDeviation="3.5" result="blur"/>
+        <feMerge>
+          <feMergeNode in="blur"/>
+          <feMergeNode in="SourceGraphic"/>
+        </feMerge>
+      </filter>
+    </defs>
+
+    <rect x="0" y="0" width="1200" height="640" fill="url(#bp-grid)" rx="16"/>
+
+    <text x="160" y="34" class="bp-col-label" text-anchor="middle">SOURCES (TAP TO PATCH)</text>
+    <text x="600" y="34" class="bp-col-label" text-anchor="middle">ROUTING HUB</text>
+    <text x="1020" y="34" class="bp-col-label" text-anchor="middle">ENDPOINTS (TAP TO TARGET)</text>
+
+    <g id="bp-paths"></g>
+    <g id="bp-nodes"></g>
+  </svg>
+</section>
+
+<section id="bp-mixer" class="bp-mixer" aria-label="Zone Volume and Mute Mixer">
+  <!-- Populated by audio_blueprint.js -->
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script type="module" src="/static/js/audio_blueprint.js?v=1798571784"></script>
+{% endblock %}

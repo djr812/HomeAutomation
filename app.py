@@ -309,6 +309,20 @@ def create_app(
             },
         )
 
+    @app.get("/audio", response_class=HTMLResponse)
+    async def audio_blueprint(request: Request):
+        user = current_user(request)
+        if not user:
+            return RedirectResponse(url="/login?next=/audio", status_code=303)
+        return render(
+            request,
+            "audio.html",
+            {
+                "user": user,
+                "client_ip": client_ip(request),
+            },
+        )
+
     @app.get("/login", response_class=HTMLResponse)
     async def login_get(request: Request, next: str = "/", msg: str = ""):
         dest = safe_next_url(next)
