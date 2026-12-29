@@ -31,6 +31,8 @@ const patchTextEl = document.getElementById("bp-patch-text");
 const patchGoBtn = document.getElementById("bp-patch-go");
 const patchCancelBtn = document.getElementById("bp-patch-cancel");
 const mixerEl = document.getElementById("bp-mixer");
+const routingOverlayEl = document.getElementById("bp-routing-overlay");
+const routingMsgEl = document.getElementById("bp-routing-msg");
 
 let lastModel = null;
 let stagedSource = null;
@@ -203,7 +205,12 @@ async function applyStagedPatch() {
 
   applyingPatch = true;
   patchGoBtn.disabled = true;
-  patchGoBtn.textContent = "Applying…";
+  patchGoBtn.textContent = "Routing…";
+  if (routingOverlayEl) {
+    const tgtNames = ENDPOINTS.filter(e => stagedTargets.has(e.id)).map(e => e.label);
+    if (routingMsgEl) routingMsgEl.textContent = `Routing ${srcObj.label} → ${tgtNames.join(" + ")}…`;
+    routingOverlayEl.hidden = false;
+  }
 
   try {
     const wantsMain = stagedTargets.has("main");
@@ -268,10 +275,15 @@ async function applyStagedPatch() {
   } catch (err) {
     alert(`Patch failed: ${err.message}`);
   } finally {
+    await Promise.allSettled([
+      safePost("/api/yamaha/refresh", {}),
+      safePost("/api/mc20/refresh", {}),
+    ]);
+    await pollAll();
     applyingPatch = false;
     patchGoBtn.textContent = "Go";
+    if (routingOverlayEl) routingOverlayEl.hidden = true;
     updatePatchBar();
-    await pollAll();
   }
 }
 

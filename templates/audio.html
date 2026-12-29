@@ -3,7 +3,7 @@
 {% block main_class %}audio-bp-shell{% endblock %}
 
 {% block content %}
-<link rel="stylesheet" href="/static/audio_blueprint.css?v=1798572776">
+<link rel="stylesheet" href="/static/audio_blueprint.css?v=1798574264">
 
 <section class="bp-toolbar">
   <div class="bp-toolbar-left">
@@ -31,6 +31,12 @@
 </section>
 
 <section class="bp-stage">
+  <div id="bp-routing-overlay" class="bp-routing-overlay" hidden aria-live="polite">
+    <div class="bp-routing-card">
+      <span class="bp-spinner" aria-hidden="true"></span>
+      <span id="bp-routing-msg">Routing…</span>
+    </div>
+  </div>
   <svg id="bp-svg" class="bp-svg" viewBox="0 0 1200 640" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Live Audio Routing Blueprint">
     <defs>
       <pattern id="bp-grid" width="30" height="30" patternUnits="userSpaceOnUse">
@@ -62,5 +68,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script type="module" src="/static/js/audio_blueprint.js?v=1798573982"></script>
+<script type="module" src="/static/js/audio_blueprint.js?v=1798574264"></script>
 {% endblock %}
