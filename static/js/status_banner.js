@@ -321,5 +321,15 @@ export function mountStatusBanner(dashboard) {
   window.setInterval(pollNetworkMonitor, 60000);
   window.setInterval(pollBroadlinkState, 15000);
   window.setInterval(pollMc20State, 15000);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      pollMc20State();
+      pollBroadlinkState();
+    }
+  });
+  window.addEventListener("online", () => {
+    pollMc20State();
+    pollBroadlinkState();
+  });
   window.setTimeout(scheduleRender, 1500);
 }

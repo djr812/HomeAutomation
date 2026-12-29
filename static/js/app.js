@@ -1,4 +1,4 @@
-import { mountStatusBanner } from "./status_banner.js?v=1798495586";
+import { mountStatusBanner } from "./status_banner.js?v=1798567419";
 // Dashboard state store, live /ws stream manager, and card module host.
 
 import {
@@ -729,8 +729,10 @@ function init() {
 
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible" && shouldReconnect) {
+      fetchStateHttp();
+      fetchStateHttp();
       if (ws && ws.readyState === WebSocket.OPEN) {
-        requestSync();
+        requestSync(true);
       } else {
         scheduleReconnect({ immediate: true, resetBackoff: true });
       }
@@ -739,6 +741,7 @@ function init() {
 
   window.addEventListener("online", () => {
     if (shouldReconnect) {
+      fetchStateHttp();
       scheduleReconnect({ immediate: true, resetBackoff: true });
     }
   });

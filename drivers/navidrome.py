@@ -103,7 +103,7 @@ class NavidromeDriver:
         """Return a Subsonic stream URL transcoded to MP3 for reliable Yamaha/MC20 UPnP playback."""
         if time_offset > 0:
             return self._build_url("stream.view", {"id": song_id, "format": "mp3", "maxBitRate": "320", "timeOffset": str(int(time_offset))})
-        return self._build_url("stream.view", {"id": song_id, "format": "raw"})
+        return self._build_url("stream.view", {"id": song_id, "format": "flac_rg"})
 
     def cover_art_bytes_sync(self, art_id: str, size: int = 400) -> bytes:
         url = self._build_url("getCoverArt.view", {"id": art_id, "size": size})
