@@ -575,7 +575,7 @@ async function pollAll() {
     safeGet("/api/yamaha"),
     safeGet("/api/mc20"),
     safeGet("/api/navidrome/state"),
-    safeGet("/api/spotify/status"),
+    Promise.resolve({}), // Never poll Spotify Web API from /audio
     safeGet("/api/broadlink/state"),
   ]);
   lastModel = deriveModel({ yamaha, mc20, navidrome, spotify, broadlink });

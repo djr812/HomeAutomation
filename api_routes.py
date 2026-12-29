@@ -1952,19 +1952,20 @@ def build_api_router(
     async def _prep_mc20_for_spotify() -> str:
         """Wake MC20 standalone on spotify input and return its Spotify Connect device_id."""
         try:
-            await hw.mc20.unlink()
+            await hw.mc20.unlink_from_rxv6a()
         except Exception:
             pass
         await hw.mc20.set_power(True)
         await hw.mc20.set_input("spotify")
-        for _ in range(12):
+        for attempt in range(3):
+            if attempt > 0:
+                await asyncio.sleep(2.0)
             devices = await hw.spotify.get_devices()
             for dev in devices:
                 name = str(dev.get("name") or "").lower()
-                if any(k in name for k in ("mc20", "wx-021", "musiccast 20", "musiccast")) and "rx-v6a" not in name and "v6a" not in name:
+                if any(k in name for k in ("office", "mc20", "wx-021", "musiccast 20", "musiccast")) and "rx-v6a" not in name and "v6a" not in name:
                     if dev.get("id"):
                         return str(dev["id"])
-            await asyncio.sleep(0.5)
         raise RuntimeError("MusicCast 20 not visible in Spotify Connect devices yet.")
 
     @router.post("/spotify/zone")
