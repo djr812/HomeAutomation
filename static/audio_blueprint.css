@@ -446,3 +446,18 @@
   .bp-stage { flex: 0 0 auto; overflow: visible; }
   .bp-svg { height: auto; max-height: none; }
 }
+
+/* --- Reliable Touchscreen Taps on SVG Nodes --- */
+.bp-node-clickable {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.bp-node-clickable text,
+.bp-node-clickable circle {
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.bp-node-rect {
+  pointer-events: all;
+}
