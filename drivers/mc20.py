@@ -158,3 +158,49 @@ class MC20Driver:
 
         await asyncio.to_thread(_do_unlink)
         return await self.refresh()
+
+    async def play_subwave(self, stream_url: str) -> Dict[str, Any]:
+        """Unlink MC20, power on, switch to 'server', and push SUB/WAVE via UPnP AVTransport."""
+        from async_upnp_client.aiohttp import AiohttpRequester
+        from async_upnp_client.client_factory import UpnpFactory
+        from drivers.yamaha import _build_subwave_didl
+
+        try:
+            await self.unlink_from_rxv6a()
+        except Exception:
+            pass
+        await self.set_power(True)
+        await self.set_input("server")
+
+        host = getattr(self, "host", None) or getattr(self, "_host", None) or "10.1.1.115"
+        desc_url = f"http://{host}:49154/MediaRenderer/desc.xml"
+        requester = AiohttpRequester(timeout=10)
+        factory = UpnpFactory(requester)
+        device = await factory.async_create_device(desc_url)
+        avt = device.service("urn:schemas-upnp-org:service:AVTransport:1")
+        didl = _build_subwave_didl(stream_url)
+        await avt.async_call_action(
+            "SetAVTransportURI",
+            InstanceID=0,
+            CurrentURI=stream_url,
+            CurrentURIMetaData=didl,
+        )
+        await avt.async_call_action("Play", InstanceID=0, Speed="1")
+        return await self.refresh() if hasattr(self, "refresh") else self.snapshot()
+
+    async def stop_subwave(self) -> Dict[str, Any]:
+        """Stop UPnP AVTransport playback on the MC20."""
+        from async_upnp_client.aiohttp import AiohttpRequester
+        from async_upnp_client.client_factory import UpnpFactory
+
+        host = getattr(self, "host", None) or getattr(self, "_host", None) or "10.1.1.115"
+        desc_url = f"http://{host}:49154/MediaRenderer/desc.xml"
+        try:
+            requester = AiohttpRequester(timeout=5)
+            factory = UpnpFactory(requester)
+            device = await factory.async_create_device(desc_url)
+            avt = device.service("urn:schemas-upnp-org:service:AVTransport:1")
+            await avt.async_call_action("Stop", InstanceID=0)
+        except Exception:
+            pass
+        return await self.refresh() if hasattr(self, "refresh") else self.snapshot()

@@ -185,6 +185,7 @@ function render(slice) {
             <option value="both" ${selectedSubwaveZone === "both" ? "selected" : ""}>Both Zones</option>
             <option value="main" ${selectedSubwaveZone === "main" ? "selected" : ""}>Main Zone</option>
             <option value="zone2" ${selectedSubwaveZone === "zone2" ? "selected" : ""}>Zone 2</option>
+                      <option value="mc20" ${selectedSubwaveZone === "mc20" ? "selected" : ""}>MC20</option>
           </select>
           <button type="button" class="ha-btn ha-btn-primary" data-ym-action="subwave-play">▶ Play</button>
           <button type="button" class="ha-btn ha-btn-ghost" data-ym-action="subwave-stop">■ Stop</button>
@@ -390,7 +391,7 @@ async function syncYamahaZonesFromRoute() {
       if (sel && [...sel.options].some(o => o.value === z)) sel.value = z;
     }
     if (typeof selectedSubwaveZone !== "undefined") {
-      const sz = (z === "both" || z === "mc20") ? "zone2" : z;
+      const sz = z === "both" ? "zone2" : z;
       selectedSubwaveZone = sz;
       const sel = document.getElementById("ym-subwave-zone");
       if (sel && [...sel.options].some(o => o.value === sz)) sel.value = sz;

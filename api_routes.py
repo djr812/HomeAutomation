@@ -1730,6 +1730,10 @@ def build_api_router(
         try:
             data = await _read_json(request, allowed={"zone"}, allow_empty=True)
             zone = _opt_str(data, "zone") or "both"
+            if zone.strip().lower() == "mc20":
+                mc_state = await hw.mc20.play_subwave(hw.yamaha.subwave_stream_url)
+                _audit(user, request, "mc20.subwave.play", target="mc20")
+                return {"ok": True, "mc20": mc_state}
             state = await hw.yamaha.play_subwave(zone=zone)
             if zone.strip().lower() in ("zone2", "both"):
                 await _ensure_fosi_on()
@@ -1747,15 +1751,26 @@ def build_api_router(
             return err
         assert user is not None
         try:
+            data = await _read_json(request, allowed={"zone"}, allow_empty=True)
+            zone = (_opt_str(data, "zone") or "all").strip().lower()
+            if zone == "mc20":
+                mc_state = await hw.mc20.stop_subwave()
+                _audit(user, request, "mc20.subwave.stop", target="mc20")
+                return {"ok": True, "mc20": mc_state}
             state = await hw.yamaha.stop_subwave()
-            if getattr(hw, "broadlink", None) and hw.broadlink.enabled:
+            if zone == "all":
                 try:
-                    await asyncio.to_thread(hw.broadlink.ensure_power, "fosi_amp", False)
+                    await hw.mc20.stop_subwave()
                 except Exception:
                     pass
+                if getattr(hw, "broadlink", None) and hw.broadlink.enabled:
+                    try:
+                        await asyncio.to_thread(hw.broadlink.ensure_power, "fosi_amp", False)
+                    except Exception:
+                        pass
         except Exception as exc:
             return _err(f"SUB/WAVE stop failed: {exc}", 502)
-        _audit(user, request, "yamaha.subwave.stop", target="yamaha")
+        _audit(user, request, "yamaha.subwave.stop", target=zone)
         return {"ok": True, "yamaha": state}
 
 
