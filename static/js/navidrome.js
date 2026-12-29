@@ -70,14 +70,9 @@ function modalIsOpen() {
 function renderTargets(activeTarget) {
   const wrap = el("nd-targets");
   if (!wrap) return;
-  wrap.innerHTML = TARGETS.map(
-    (t) =>
-      `<button type="button" class="ha-btn ${
-        t.id === activeTarget ? "ha-btn-primary" : "ha-btn-ghost"
-      }" data-nd-target="${t.id}" style="padding:6px 10px; font-size:0.82rem;">${esc(
-        t.label
-      )}</button>`
-  ).join("");
+  const activeObj = (state.targets || []).find(t => t.id === state.target);
+  const activeLabel = activeObj ? activeObj.label : (state.target || "Zone 2");
+  wrap.innerHTML = `<a href="/audio" class="ha-btn ha-btn-ghost" style="text-decoration:none; font-size:0.85rem;" title="Change audio routing">Output: ${esc(activeLabel)} · Change</a>`;
 }
 
 function renderState(nd) {

@@ -113,12 +113,7 @@ function renderSpotifySection() {
         </div>
         <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
           ${linked ? `
-          <select id="ym-spotify-zone" class="ha-btn ha-btn-ghost" aria-label="Spotify target zone">
-            <option value="zone2" ${selectedSpotifyZone === "zone2" ? "selected" : ""}>Zone 2</option>
-            <option value="main" ${selectedSpotifyZone === "main" ? "selected" : ""}>Main Zone</option>
-            <option value="both" ${selectedSpotifyZone === "both" ? "selected" : ""}>Both Zones</option>
-            <option value="mc20" ${selectedSpotifyZone === "mc20" ? "selected" : ""}>MC20</option>
-          </select>
+          <a id="ym-spotify-zone" href="/audio" class="ha-btn ha-btn-ghost" style="text-decoration:none; font-size:0.85rem;" title="Change audio routing">Output: ${({ main: "Main Zone", zone2: "Zone 2", both: "Both Zones", mc20: "MC20" })[selectedSpotifyZone] || selectedSpotifyZone} · Change</a>
           <button type="button" class="ha-btn ha-btn-primary" data-ym-action="spotify-liked">♥ Liked Songs</button>
           <button type="button" class="ha-btn ha-btn-ghost" data-ym-action="open-jukebox">🎵 Jukebox</button>
           <button type="button" class="ha-btn ha-btn-ghost" data-ym-action="spotify-ctl" data-sp-cmd="previous" aria-label="Previous">⏮</button>
@@ -181,12 +176,7 @@ function render(slice) {
           <div style="font-weight:600; margin-top:4px; line-height:1.35;">${trackText}</div>
         </div>
         <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-          <select id="ym-subwave-zone" class="ha-btn ha-btn-ghost" aria-label="Target zone">
-            <option value="both" ${selectedSubwaveZone === "both" ? "selected" : ""}>Both Zones</option>
-            <option value="main" ${selectedSubwaveZone === "main" ? "selected" : ""}>Main Zone</option>
-            <option value="zone2" ${selectedSubwaveZone === "zone2" ? "selected" : ""}>Zone 2</option>
-                      <option value="mc20" ${selectedSubwaveZone === "mc20" ? "selected" : ""}>MC20</option>
-          </select>
+          <a id="ym-subwave-zone" href="/audio" class="ha-btn ha-btn-ghost" style="text-decoration:none; font-size:0.85rem;" title="Change audio routing">Output: ${({ main: "Main Zone", zone2: "Zone 2", both: "Both Zones", mc20: "MC20" })[selectedSubwaveZone] || selectedSubwaveZone} · Change</a>
           <button type="button" class="ha-btn ha-btn-primary" data-ym-action="subwave-play">▶ Play</button>
           <button type="button" class="ha-btn ha-btn-ghost" data-ym-action="subwave-stop">■ Stop</button>
         </div>

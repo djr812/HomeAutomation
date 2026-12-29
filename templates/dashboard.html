@@ -788,11 +788,7 @@ import { apiGet, apiPost, showToast } from "/static/js/api.js";
       <div style="margin-bottom:12px;">
         <div class="muted small" style="margin-bottom:6px;">Target Output</div>
         <div id="radio-targets" style="display:flex;flex-wrap:wrap;gap:6px;">
-          <button type="button" class="ha-btn ha-btn-primary" data-radio-target="zone2">Zone 2</button>
-          <button type="button" class="ha-btn ha-btn-ghost" data-radio-target="zone2+mc20">Zone 2 + MC20</button>
-          <button type="button" class="ha-btn ha-btn-ghost" data-radio-target="main">Main</button>
-          <button type="button" class="ha-btn ha-btn-ghost" data-radio-target="main+mc20">Main + MC20</button>
-          <button type="button" class="ha-btn ha-btn-ghost" data-radio-target="mc20">MC20</button>
+          <a id="radio-target-pill" href="/audio" class="ha-btn ha-btn-ghost" style="text-decoration:none; font-size:0.85rem;" title="Change audio routing">Output: Zone 2 · Change</a>
         </div>
       </div>
       <div id="radio-np-card" style="display:flex;align-items:center;gap:10px;margin-bottom:12px;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);">
@@ -856,6 +852,11 @@ import { apiGet, apiPost, showToast } from "/static/js/api.js";
   function setTarget(t) {
     radioTarget = t;
     if (!targetsWrap) return;
+    const pill = document.getElementById("radio-target-pill");
+    if (pill) {
+      const labels = { zone2: "Zone 2", "zone2+mc20": "Zone 2 + MC20", main: "Main Zone", "main+mc20": "Main + MC20", mc20: "MC20" };
+      pill.textContent = `Output: ${labels[t] || t} · Change`;
+    }
     targetsWrap.querySelectorAll("[data-radio-target]").forEach(btn => {
       const active = btn.getAttribute("data-radio-target") === t;
       btn.classList.toggle("ha-btn-primary", active);
@@ -1463,9 +1464,9 @@ import { apiGet, apiPost, showToast } from "/static/js/api.js";
 {% endblock %}
 
 {% block scripts %}
-<script type="module" src="/static/js/app.js?v=1798575357"></script>
+<script type="module" src="/static/js/app.js?v=1798576397"></script>
 <script type="module" src="/static/js/modals.js?v=3"></script>
-<script type="module" src="/static/js/navidrome.js?v=1798493955"></script>
+<script type="module" src="/static/js/navidrome.js?v=1798576397"></script>
 <script type="module" src="/static/js/bar_autofan.js?v=2"></script>
 <script type="module" src="/static/js/media_autoclimate.js?v=1"></script>
 <script type="module" src="/static/js/bartv_dtv.js?v=1798061124"></script>

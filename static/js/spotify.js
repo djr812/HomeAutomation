@@ -237,12 +237,7 @@ function renderNowPlaying() {
           <button type="button" class="ha-btn ha-btn-ghost" data-sp-action="next" aria-label="Next">⏭</button>
           <button type="button" class="ha-btn ${shuffle ? "ha-btn-primary" : "ha-btn-ghost"}" data-sp-action="shuffle" data-sp-val="${shuffle ? "0" : "1"}">🔀 Shuffle: ${shuffle ? "On" : "Off"}</button>
           <span style="flex:1;"></span>
-          <select id="sp-modal-zone" class="ha-btn ha-btn-ghost" aria-label="Spotify zone">
-            <option value="zone2" ${selectedZone === "zone2" ? "selected" : ""}>Zone 2</option>
-            <option value="main" ${selectedZone === "main" ? "selected" : ""}>Main Zone</option>
-            <option value="both" ${selectedZone === "both" ? "selected" : ""}>Both Zones</option>
-            <option value="mc20" ${selectedZone === "mc20" ? "selected" : ""}>MC20</option>
-          </select>
+          <a id="sp-modal-zone" href="/audio" class="ha-btn ha-btn-ghost" style="text-decoration:none; font-size:0.85rem;" title="Change audio routing">Output: ${({ main: "Main Zone", zone2: "Zone 2", both: "Both Zones", mc20: "MC20" })[selectedZone] || selectedZone} · Change</a>
           <button type="button" class="ha-btn ha-btn-primary" data-sp-action="liked">♥ Liked Songs</button>
         </div>
       </div>
