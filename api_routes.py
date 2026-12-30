@@ -2439,6 +2439,23 @@ def build_api_router(
     async def api_servery_light_state():
         return {"ok": True, "on": _read_servery_state()}
 
+    @router.post("/servery-light/state")
+    async def api_servery_light_state_set(request: Request):
+        user, err = _require_write(request)
+        if err is not None:
+            return err
+        assert user is not None
+        try:
+            data = await _read_json(request, allowed={"on"})
+            on = bool(data.get("on"))
+            _write_servery_state(on)
+        except ValueError as exc:
+            return _err(str(exc), 400)
+        except Exception as exc:
+            return _err(f"Bar Servery Light resync failed: {exc}", 502)
+        _audit(user, request, "servery_light.resync", target="undercounter_led", detail="on" if on else "off")
+        return {"ok": True, "on": on}
+
     @router.post("/servery-light/power")
     async def api_servery_light_power(request: Request):
         user, err = _require_write(request)

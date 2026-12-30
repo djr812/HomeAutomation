@@ -422,6 +422,9 @@ import { apiPost, showToast } from "/static/js/api.js";
         <button type="button" class="ha-btn ha-btn-primary" data-servery-power="on">Turn On</button>
         <button type="button" class="ha-btn ha-btn-ghost" data-servery-power="off">Turn Off</button>
       </div>
+      <div>
+        <button type="button" id="btn-servery-resync" class="ha-btn" style="width:100%;" title="Flip tracked state without sending IR">🔄 Tracked: … (Flip)</button>
+      </div>
     </div>
   </article>
 </div>
@@ -432,14 +435,21 @@ import { apiGet, apiPost, showToast } from "/static/js/api.js";
   const modal = document.getElementById("modal-servery-light");
   if (!modal) return;
 
+  let currentOn = false;
+  const resyncBtn = document.getElementById("btn-servery-resync");
+
   const setStatus = (on) => {
-    const text = on ? "On" : "Off";
+    currentOn = Boolean(on);
+    const text = currentOn ? "On" : "Off";
     for (const id of ["tile-servery-light-status", "servery-light-modal-status"]) {
       const el = document.getElementById(id);
       if (!el) continue;
       el.textContent = text;
-      el.classList.toggle("ha-pill-accent", on);
-      el.classList.toggle("ha-pill-muted", !on);
+      el.classList.toggle("ha-pill-accent", currentOn);
+      el.classList.toggle("ha-pill-muted", !currentOn);
+    }
+    if (resyncBtn) {
+      resyncBtn.textContent = `🔄 Tracked: ${currentOn ? "ON" : "OFF"} (Flip)`;
     }
   };
 
@@ -451,6 +461,26 @@ import { apiGet, apiPost, showToast } from "/static/js/api.js";
   };
 
   modal.addEventListener("click", async (e) => {
+    const syncBtn = e.target.closest("#btn-servery-resync");
+    if (syncBtn) {
+      const nextOn = !currentOn;
+      syncBtn.disabled = true;
+      try {
+        const res = await apiPost("/api/servery-light/state", { on: nextOn });
+        if (res?.ok) {
+          setStatus(nextOn);
+          showToast(`Bar Servery Light tracked state: ${nextOn ? "On" : "Off"} (no IR)`);
+        } else {
+          showToast(res?.error || "Bar Servery Light resync failed");
+        }
+      } catch (err) {
+        showToast(`Bar Servery Light resync error: ${err?.message || err}`);
+      } finally {
+        syncBtn.disabled = false;
+      }
+      return;
+    }
+
     const btn = e.target.closest("[data-servery-power]");
     if (!btn) return;
     const on = btn.getAttribute("data-servery-power") === "on";
