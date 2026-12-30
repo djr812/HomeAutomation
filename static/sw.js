@@ -2,12 +2,12 @@
 // Never caches HTML documents, authenticated routes, /api/*, /ws, or /sw.js itself.
 
 const CACHE_PREFIX = "ha-static-";
-const CACHE_NAME = "ha-static-v1798583307";
+const CACHE_NAME = "ha-static-v1798583309";
 
 const PRECACHE_URLS = [
-  "/static/style.css?v=12",
+  "/static/style.css?v=13",
   "/static/js/api.js?v=1",
-  "/static/js/app.js?v=1798567422",
+  "/static/js/app.js?v=1798567424",
   "/static/js/scenes_lightning.js?v=2",
   "/static/js/bar_lights.js?v=1",
   "/static/js/aircon.js?v=1",

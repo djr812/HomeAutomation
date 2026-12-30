@@ -103,13 +103,20 @@ function renderState(nd) {
   renderTargets(nd.target || "zone2");
 
   const art = el("nd-art");
+  const artPh = el("nd-art-placeholder");
   if (art) {
     if (cur && cur.coverArt) {
+      art.onerror = () => {
+        art.hidden = true;
+        if (artPh) artPh.hidden = false;
+      };
       art.src = `/api/navidrome/art?id=${encodeURIComponent(cur.coverArt)}&size=400`;
-      art.style.opacity = "1";
+      art.hidden = false;
+      if (artPh) artPh.hidden = true;
     } else {
       art.removeAttribute("src");
-      art.style.opacity = "0.25";
+      art.hidden = true;
+      if (artPh) artPh.hidden = false;
     }
   }
 

@@ -740,7 +740,6 @@ import { apiGet, apiPost, showToast } from "/static/js/api.js";
         <h2 id="heading-navidrome">Navidrome Jukebox</h2>
       </div>
       <div class="dash-card-actions">
-        <div id="nd-spec" class="nd-spec" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></div>
         <span id="nd-status-badge" class="ha-pill ha-pill-muted">Stopped</span>
         <button type="button" class="ha-btn ha-btn-ghost ha-modal-close-btn" data-modal-close aria-label="Close">✕</button>
       </div>
@@ -749,10 +748,18 @@ import { apiGet, apiPost, showToast } from "/static/js/api.js";
       <!-- Now Playing + Transport -->
       <section class="jb-card">
         <div style="display:flex; gap:14px; align-items:center;">
-          <img id="nd-art" alt="Album artwork" style="width:88px; height:88px; border-radius:10px; object-fit:cover; background:rgba(255,255,255,0.06); flex-shrink:0; opacity:0.25;" />
+          <div style="width:88px; height:88px; border-radius:10px; background:rgba(255,255,255,0.06); flex-shrink:0; overflow:hidden; display:flex; align-items:center; justify-content:center;">
+            <img id="nd-art" alt="Album artwork" hidden style="width:100%; height:100%; object-fit:cover; display:block;" />
+            <div id="nd-art-placeholder" aria-hidden="true" style="font-size:2rem; opacity:0.85;">🎵</div>
+          </div>
           <div style="min-width:0; flex:1;">
-            <div id="nd-title" style="font-size:1.05rem; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Nothing playing</div>
-            <div id="nd-artist" class="muted small" style="margin-top:4px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Pick a playlist or search for a song below</div>
+            <div style="display:flex; justify-content:space-between; align-items:flex-end; gap:12px;">
+              <div style="min-width:0; flex:1;">
+                <div id="nd-title" style="font-size:1.05rem; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Nothing playing</div>
+                <div id="nd-artist" class="muted small" style="margin-top:4px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Pick a playlist or search for a song below</div>
+              </div>
+              <div id="nd-spec" class="jb-spec" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+            </div>
             <div style="display:flex; align-items:center; gap:8px; margin-top:10px;">
               <span id="nd-time-cur" class="muted small" style="width:36px; font-variant-numeric:tabular-nums;">0:00</span>
               <input id="nd-seek" class="jb-seek" type="range" min="0" max="100" value="0" disabled />
@@ -1492,7 +1499,7 @@ import { apiGet, apiPost, showToast } from "/static/js/api.js";
 {% endblock %}
 
 {% block scripts %}
-<script type="module" src="/static/js/app.js?v=1798576400"></script>
+<script type="module" src="/static/js/app.js?v=1798576402"></script>
 <script type="module" src="/static/js/modals.js?v=1798580884"></script>
 <script type="module" src="/static/js/navidrome.js?v=1798576397"></script>
 <script type="module" src="/static/js/bar_autofan.js?v=2"></script>

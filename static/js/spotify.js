@@ -215,11 +215,14 @@ function renderNowPlaying() {
         : `<div style="width:128px; height:128px; border-radius:12px; background:rgba(255,255,255,0.06); display:flex; align-items:center; justify-content:center; font-size:2.4rem; flex-shrink:0;">🎵</div>`}
 
       <div style="min-width:220px; flex:1; display:flex; flex-direction:column; gap:8px;">
-        <div>
-          <div style="font-size:0.75rem; opacity:0.7; text-transform:uppercase; letter-spacing:0.05em;">${esc(devName)}</div>
-          <div style="font-size:1.25rem; font-weight:700; line-height:1.2;">${track?.name ? esc(track.name) : "Nothing playing"}</div>
-          <div style="font-size:0.95rem; opacity:0.85;">${track?.artist ? esc(track.artist) : "Tap Liked Songs to start"}</div>
-          ${track?.album ? `<div style="font-size:0.8rem; opacity:0.65;">${esc(track.album)}</div>` : ""}
+        <div style="display:flex; justify-content:space-between; align-items:flex-end; gap:12px;">
+          <div style="min-width:0; flex:1;">
+            <div style="font-size:0.75rem; opacity:0.7; text-transform:uppercase; letter-spacing:0.05em;">${esc(devName)}</div>
+            <div style="font-size:1.25rem; font-weight:700; line-height:1.2;">${track?.name ? esc(track.name) : "Nothing playing"}</div>
+            <div style="font-size:0.95rem; opacity:0.85;">${track?.artist ? esc(track.artist) : "Tap Liked Songs to start"}</div>
+            ${track?.album ? `<div style="font-size:0.8rem; opacity:0.65;">${esc(track.album)}</div>` : ""}
+          </div>
+          <div id="sp-spec" class="jb-spec ${playing ? "is-playing" : ""}" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
         </div>
 
         <div style="display:flex; align-items:center; gap:8px;">
