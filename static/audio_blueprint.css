@@ -522,3 +522,44 @@
   border: 1px solid #34d399;
   color: #022c22;
 }
+
+/* Large touch-friendly volume +/- buttons */
+.bp-mix-vol-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.bp-vol-btn {
+  flex: 1;
+  min-height: 36px;
+  border-radius: 8px;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  background: rgba(15, 23, 42, 0.9);
+  color: #e2e8f0;
+  font-size: 1.3rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.bp-vol-btn:active {
+  background: rgba(56, 189, 248, 0.25);
+  border-color: #38bdf8;
+}
+.bp-vol-btn:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+.bp-mix-vol-row .bp-mix-vol {
+  min-width: 38px;
+  text-align: center;
+  font-size: 0.95rem;
+}
+
+/* Per-source active wire colours */
+.bp-wire.bp-src-navidrome { stroke: #38bdf8; }
+.bp-wire.bp-src-spotify   { stroke: #22c55e; }
+.bp-wire.bp-src-subwave   { stroke: #f472b6; }
+.bp-wire.bp-src-net_radio { stroke: #2dd4bf; }
+.bp-wire.bp-src-firetv    { stroke: #fb7185; }
+.bp-wire.bp-src-bartv     { stroke: #facc15; }

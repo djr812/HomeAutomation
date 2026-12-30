@@ -1412,7 +1412,7 @@ def build_api_router(
 
             if zone == "zone2" and getattr(hw, "broadlink", None) and hw.broadlink.enabled:
                 try:
-                    await asyncio.to_thread(hw.broadlink.ensure_power, "fosi_amp", True)
+                    await asyncio.to_thread(hw.broadlink.ensure_power_and_input, "fosi_amp", "line", 2.5)
                 except Exception:
                     pass
 
@@ -1592,7 +1592,7 @@ def build_api_router(
     async def _ensure_fosi_on() -> None:
         if getattr(hw, "broadlink", None) and hw.broadlink.enabled:
             try:
-                await asyncio.to_thread(hw.broadlink.ensure_power, "fosi_amp", True)
+                await asyncio.to_thread(hw.broadlink.ensure_power_and_input, "fosi_amp", "line", 2.5)
             except Exception:
                 pass
 
@@ -1799,7 +1799,7 @@ def build_api_router(
             await hw.yamaha.set_input(zkey, "spotify")
         if "zone2" in zones and hw.broadlink.enabled:
             try:
-                await asyncio.to_thread(hw.broadlink.ensure_power, "fosi_amp", True)
+                await asyncio.to_thread(hw.broadlink.ensure_power_and_input, "fosi_amp", "line", 2.5)
             except Exception:
                 pass
         await asyncio.sleep(1.0)

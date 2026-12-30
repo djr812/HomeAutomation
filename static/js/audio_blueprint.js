@@ -135,23 +135,24 @@ function classifyYamahaInput(inp, navState) {
     return "navidrome";
   }
   if (v.includes("net_radio") || v.includes("radio")) return "net_radio";
-  if (v.includes("hdmi1") || v.includes("hdmi2") || v.includes("fire")) return "firetv";
+  if (v.startsWith("hdmi") || v.includes("fire")) return "firetv";
   if (v.includes("audio") || v.includes("tv") || v.includes("av")) return "bartv";
   return null;
 }
 
 function deriveModel(raw) {
   const yam = (raw.yamaha && raw.yamaha.yamaha) || {};
-  const main = yam.main || {};
-  const z2 = yam.zone2 || {};
+  const yamZones = yam.zones || {};
+  const main = yamZones.main || yam.main || {};
+  const z2 = yamZones.zone2 || yam.zone2 || {};
   const mc20 = (raw.mc20 && raw.mc20.mc20) || {};
   const nav = raw.navidrome || {};
   const spot = (raw.spotify && raw.spotify.spotify) || {};
   const bl = (raw.broadlink && raw.broadlink.assumed_state) || {};
   const fosiOn = Boolean(bl.fosi_amp && (bl.fosi_amp.power === true || bl.fosi_amp.power === "on"));
 
-  const mainOn = main.power === "on" || main.power === true;
-  const z2On = z2.power === "on" || z2.power === true;
+  const mainOn = Boolean(main.on) || main.power === "on" || main.power === true;
+  const z2On = Boolean(z2.on) || z2.power === "on" || z2.power === true;
   const mcOn = mc20.power === "on" || mc20.power === true;
   const mcLinked = Boolean(mc20.linked || mc20.input === "mc_link");
   const yamOnline = yam.online !== false && Object.keys(yam).length > 0;
@@ -201,8 +202,15 @@ function deriveModel(raw) {
   if (z2On && z2.mute)     alerts.push({ level: "warn", text: "RX-V6A Zone 2 is muted." });
   if (mcOn && mc20.mute)   alerts.push({ level: "warn", text: "MusicCast 20 is muted." });
 
+  const mcLinkedSrc = mcLinked
+    ? (lastSavedRoute?.targets?.includes("mc20") && lastSavedRoute?.source
+        ? lastSavedRoute.source
+        : (z2Src || mainSrc))
+    : null;
+
   return {
     yamOnline, main, z2, mainOn, z2On, fosiOn,
+    mainSrc, z2Src, mcLinkedSrc,
     mc20, mcOn, mcOnline, mcLinked,
     nav, spot,
     activeSources, activeSrcToHub, activeDirectMc20,
@@ -282,14 +290,14 @@ async function applyStagedPatch() {
           await safePost("/api/yamaha/subwave/stop", { zone: "yamaha" });
         }
         if (wantsMain) {
-          await safePost("/api/yamaha/power", { zone: "main", power: "on" });
+          await safePost("/api/yamaha/power", { zone: "main", on: true });
           await safePost("/api/yamaha/input", { zone: "main", input: "server" });
         }
         if (wantsZ2) {
-          await safePost("/api/yamaha/power", { zone: "zone2", power: "on" });
+          await safePost("/api/yamaha/power", { zone: "zone2", on: true });
           await safePost("/api/yamaha/input", { zone: "zone2", input: "server" });
         }
-        if (wantsMc20) await safePost("/api/mc20/link", {});
+        if (wantsMc20) await safePost("/api/mc20/link", { zone: (wantsZ2 && !wantsMain) ? "zone2" : "main" });
       }
       await safePost("/api/navidrome/target", { target: ndTarget });
     } else if (stagedSource === "subwave") {
@@ -298,20 +306,20 @@ async function applyStagedPatch() {
       } else {
         const zone = (wantsMain && wantsZ2) ? "both" : (wantsZ2 ? "zone2" : "main");
         await safePost("/api/yamaha/subwave/play", { zone });
-        if (wantsMc20) await safePost("/api/mc20/link", {});
+        if (wantsMc20) await safePost("/api/mc20/link", { zone: (wantsZ2 && !wantsMain) ? "zone2" : "main" });
       }
     } else {
       if (wantsMain && srcObj.yamInput) {
-        await safePost("/api/yamaha/power", { zone: "main", power: "on" });
+        await safePost("/api/yamaha/power", { zone: "main", on: true });
         await safePost("/api/yamaha/input", { zone: "main", input: srcObj.yamInput });
       }
       if (wantsZ2 && srcObj.yamInput) {
-        await safePost("/api/yamaha/power", { zone: "zone2", power: "on" });
+        await safePost("/api/yamaha/power", { zone: "zone2", on: true });
         await safePost("/api/yamaha/input", { zone: "zone2", input: srcObj.yamInput });
       }
       if (wantsMc20) {
         if (wantsHub || !srcObj.mcInput) {
-          await safePost("/api/mc20/link", {});
+          await safePost("/api/mc20/link", { zone: (wantsZ2 && !wantsMain) ? "zone2" : "main" });
         } else {
           await safePost("/api/mc20/unlink", {});
           await safePost("/api/mc20/power", { on: true });
@@ -416,7 +424,7 @@ function renderSvg(model) {
     const d = curvePath(SRC_X + SRC_W, s.y, HUB.x, HUB.y + HUB.h / 2);
     pathsEl.appendChild(el("path", {
       d,
-      class: isStagedToHub ? "bp-wire bp-wire-staged" : (active ? "bp-wire bp-wire-active" : "bp-wire"),
+      class: isStagedToHub ? "bp-wire bp-wire-staged" : (active ? `bp-wire bp-wire-active bp-src-${s.id}` : "bp-wire"),
     }));
 
     const isStagedDirectMc = stagedSource === s.id && stagedTargets.has("mc20") && !stagedTargets.has("main") && !stagedTargets.has("zone2");
@@ -424,25 +432,27 @@ function renderSvg(model) {
       const bypass = `M ${SRC_X + SRC_W} ${s.y} C 580 615, 720 615, ${END_X} 495`;
       pathsEl.appendChild(el("path", {
         d: bypass,
-        class: isStagedDirectMc ? "bp-wire bp-wire-staged" : "bp-wire bp-wire-direct",
+        class: isStagedDirectMc ? "bp-wire bp-wire-staged" : `bp-wire bp-wire-direct bp-src-${s.id}`,
       }));
     }
   }
 
   // 2. Hub -> Endpoint wires
   const epWires = [
-    { id: "main",  y: 145, active: model.mainOn, problem: model.mainOn && model.main.mute },
-    { id: "zone2", y: 320, active: model.z2On,   problem: (model.z2On && !model.fosiOn) || (model.z2On && model.z2.mute) },
-    { id: "mc20",  y: 495, active: model.mcOn && model.mcLinked, problem: model.mcLinked && !model.mcOnline },
+    { id: "main",  y: 145, active: model.mainOn, src: model.mainSrc, problem: model.mainOn && model.main.mute },
+    { id: "zone2", y: 320, active: model.z2On,   src: model.z2Src,   problem: (model.z2On && !model.fosiOn) || (model.z2On && model.z2.mute) },
+    { id: "mc20",  y: 495, active: model.mcOn && model.mcLinked, src: model.mcLinkedSrc, problem: model.mcLinked && !model.mcOnline },
   ];
   for (const w of epWires) {
     const isStaged = Boolean(stagedSource) && stagedTargets.has(w.id) &&
       !(w.id === "mc20" && !stagedTargets.has("main") && !stagedTargets.has("zone2"));
-    const d = curvePath(HUB.x + HUB.w, HUB.y + HUB.h / 2, END_X, w.y);
+    const hy = HUB.y + HUB.h / 2;
+    const ey = Math.abs(w.y - hy) < 1 ? w.y + 0.5 : w.y;
+    const d = curvePath(HUB.x + HUB.w, hy, END_X, ey);
     let cls = "bp-wire";
     if (isStaged) cls = "bp-wire bp-wire-staged";
     else if (w.problem) cls = "bp-wire bp-wire-problem";
-    else if (w.active) cls = "bp-wire bp-wire-active";
+    else if (w.active) cls = w.src ? `bp-wire bp-wire-active bp-src-${w.src}` : "bp-wire bp-wire-active";
     pathsEl.appendChild(el("path", { d, class: cls }));
   }
 
@@ -522,21 +532,21 @@ function renderMixer(model) {
   const zones = [
     {
       id: "main", name: "Media Room (Main)", on: model.mainOn, muted: Boolean(model.main.mute),
-      vol: Number(model.main.volume ?? 0), max: Number(model.main.max_volume ?? 161),
-      powerFn: () => safePost("/api/yamaha/power", { zone: "main", power: model.mainOn ? "standby" : "on" }),
+      vol: Number(model.main.volume ?? 0), max: Number(model.main.max_volume ?? 161), step: 4,
+      powerFn: () => safePost("/api/yamaha/power", { zone: "main", on: !model.mainOn }),
       muteFn:  () => safePost("/api/yamaha/mute",  { zone: "main", muted: !model.main.mute }),
       volFn:   (v) => safePost("/api/yamaha/volume", { zone: "main", level: v }),
     },
     {
       id: "zone2", name: "Bar (Zone 2)", on: model.z2On, muted: Boolean(model.z2.mute),
-      vol: Number(model.z2.volume ?? 0), max: Number(model.z2.max_volume ?? 161),
-      powerFn: () => safePost("/api/yamaha/power", { zone: "zone2", power: model.z2On ? "standby" : "on" }),
+      vol: Number(model.z2.volume ?? 0), max: Number(model.z2.max_volume ?? 161), step: 4,
+      powerFn: () => safePost("/api/yamaha/power", { zone: "zone2", on: !model.z2On }),
       muteFn:  () => safePost("/api/yamaha/mute",  { zone: "zone2", muted: !model.z2.mute }),
       volFn:   (v) => safePost("/api/yamaha/volume", { zone: "zone2", level: v }),
     },
     {
       id: "mc20", name: "Office (MC20)", on: model.mcOn, muted: Boolean(model.mc20.mute),
-      vol: Number(model.mc20.volume ?? 0), max: Number(model.mc20.max_volume ?? 60),
+      vol: Number(model.mc20.volume ?? 0), max: Number(model.mc20.max_volume ?? 60), step: 2,
       powerFn: () => safePost("/api/mc20/power", { on: !model.mcOn }),
       muteFn:  () => safePost("/api/mc20/mute",  { muted: !model.mc20.mute }),
       volFn:   (v) => safePost("/api/mc20/volume", { level: v }),
@@ -579,27 +589,43 @@ function renderMixer(model) {
     head.append(name, btns);
 
     const row = document.createElement("div");
-    row.className = "bp-mix-slider-row";
-    const slider = document.createElement("input");
-    slider.type = "range";
-    slider.className = "bp-mix-slider";
-    slider.min = "0";
-    slider.max = String(z.max);
-    slider.value = String(z.vol);
+    row.className = "bp-mix-vol-row";
+
+    const downBtn = document.createElement("button");
+    downBtn.type = "button";
+    downBtn.className = "bp-vol-btn";
+    downBtn.setAttribute("aria-label", `${z.name} volume down`);
+    downBtn.textContent = "−";
 
     const volLabel = document.createElement("span");
     volLabel.className = "bp-mix-vol";
     volLabel.textContent = String(z.vol);
 
-    slider.addEventListener("pointerdown", () => { slidingZone = z.id; });
-    slider.addEventListener("pointercancel", () => { slidingZone = null; });
-    slider.addEventListener("input", () => { volLabel.textContent = slider.value; });
-    slider.addEventListener("change", async () => {
-      slidingZone = null;
-      try { await z.volFn(Number(slider.value)); await pollAll(); } catch (e) { alert(e.message); }
-    });
+    const upBtn = document.createElement("button");
+    upBtn.type = "button";
+    upBtn.className = "bp-vol-btn";
+    upBtn.setAttribute("aria-label", `${z.name} volume up`);
+    upBtn.textContent = "+";
 
-    row.append(slider, volLabel);
+    const stepVol = async (delta) => {
+      const next = Math.max(0, Math.min(z.max, Number(volLabel.textContent) + delta));
+      volLabel.textContent = String(next);
+      downBtn.disabled = true;
+      upBtn.disabled = true;
+      try {
+        await z.volFn(next);
+        await pollAll();
+      } catch (e) {
+        alert(e.message);
+        downBtn.disabled = false;
+        upBtn.disabled = false;
+      }
+    };
+
+    downBtn.addEventListener("click", () => stepVol(-z.step));
+    upBtn.addEventListener("click", () => stepVol(z.step));
+
+    row.append(downBtn, volLabel, upBtn);
     card.append(head, row);
     mixerEl.append(card);
   }

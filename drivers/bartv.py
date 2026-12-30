@@ -30,6 +30,22 @@ class BarTVDriver:
         self._lock = asyncio.Lock()
         self._last_error: str | None = None
 
+    def _schedule_fosi_optical(self) -> None:
+        if not self._broadlink or not getattr(self._broadlink, "enabled", False):
+            return
+        async def _run() -> None:
+            try:
+                res = await asyncio.to_thread(
+                    self._broadlink.ensure_power_and_input, "fosi_amp", "optical", 2.5
+                )
+                logger.info("BarTV ON -> Fosi Optical sync: %s", res)
+            except Exception as exc:
+                logger.warning("BarTV ON -> Fosi Optical sync failed: %r", exc)
+        try:
+            asyncio.get_running_loop().create_task(_run(), name="bartv-fosi-optical")
+        except RuntimeError:
+            pass
+
     async def _send_ir_fallback(self, command: str) -> dict[str, Any]:
         if not self._broadlink or not getattr(self._broadlink, "enabled", False):
             raise RuntimeError("Broadlink IR fallback unavailable")
@@ -118,6 +134,8 @@ class BarTVDriver:
                         r.send_key_command("POWER")
                         await asyncio.sleep(1.5 if on else 0.8)
                     self._last_error = None
+                    if on:
+                        self._schedule_fosi_optical()
                     return self._state_dict(r)
                 except Exception as exc:
                     last_exc = exc
@@ -130,6 +148,8 @@ class BarTVDriver:
                 await self._send_ir_fallback("power")
                 await asyncio.sleep(0.5)
                 self._last_error = None
+                if on:
+                    self._schedule_fosi_optical()
                 return {"ip": self.ip, "online": True, "is_on": bool(on), "via": "broadlink_ir"}
             assert last_exc is not None
             raise last_exc

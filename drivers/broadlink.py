@@ -39,6 +39,7 @@ class BroadlinkDriver:
         self._codes: dict[str, Any] = {}
         self._last_command: dict[str, Any] | None = None
         self._last_error: str | None = None
+        self._last_tx_ts: float = 0.0
         self._state_path = Path(__file__).resolve().parent.parent / "data" / "broadlink_state.json"
         self._assumed_state: dict[str, dict[str, Any]] = {}
         self._load_assumed_state()
@@ -122,8 +123,12 @@ class BroadlinkDriver:
             for attempt in range(2):
                 try:
                     dev = self._ensure_connected(force=(attempt > 0))
+                    gap = 0.30 - (time.monotonic() - self._last_tx_ts)
+                    if gap > 0:
+                        time.sleep(gap)
                     for i in range(repeat):
                         dev.send_data(packet)
+                        self._last_tx_ts = time.monotonic()
                         if i < repeat - 1:
                             time.sleep(0.15)
                     self._last_error = None
@@ -179,6 +184,9 @@ class BroadlinkDriver:
         elif command == "on":
             entry["power"] = True
             self._save_assumed_state()
+        elif command.startswith("input_"):
+            entry["input"] = command.split("_", 1)[1]
+            self._save_assumed_state()
         elif command == "off":
             entry["power"] = False
             self._save_assumed_state()
@@ -215,3 +223,43 @@ class BroadlinkDriver:
         if "power" in cmds:
             return self.send_command(device, "power")
         return {"ok": False, "error": f"No power command for {device}"}
+
+    def get_assumed_input(self, device: str) -> str | None:
+        val = self._assumed_state.get(device, {}).get("input")
+        return str(val).lower() if val else None
+
+    def set_assumed_input(self, device: str, inp: str) -> dict[str, Any]:
+        """Manually resync assumed input state WITHOUT sending IR/RF."""
+        entry = self._assumed_state.setdefault(device, {})
+        entry["input"] = str(inp).strip().lower()
+        self._save_assumed_state()
+        return {"ok": True, "device": device, "input": entry["input"]}
+
+    def ensure_input(self, device: str, target_input: str) -> dict[str, Any]:
+        """Ensure device matches target_input (e.g. 'optical' or 'line'); skips if already set."""
+        if not self.enabled:
+            return {"ok": False, "skipped": True, "reason": "disabled"}
+        target = str(target_input).strip().lower()
+        current = self.get_assumed_input(device)
+        if current == target:
+            return {"ok": True, "skipped": True, "device": device, "input": current}
+        cmd = f"input_{target}"
+        cmds = self._codes.get(device, {}).get("commands", {})
+        if cmd in cmds:
+            return self.send_command(device, cmd)
+        return {"ok": False, "error": f"No input command '{cmd}' for {device}"}
+
+    def ensure_power_and_input(
+        self,
+        device: str,
+        target_input: str,
+        wake_delay: float = 2.5,
+    ) -> dict[str, Any]:
+        """Power device on if needed (waiting wake_delay if it woke from off), then set input."""
+        pwr = self.ensure_power(device, True)
+        if not pwr.get("ok"):
+            return pwr
+        if not pwr.get("skipped") and wake_delay > 0:
+            time.sleep(wake_delay)
+        inp = self.ensure_input(device, target_input)
+        return {"ok": bool(inp.get("ok")), "power": pwr, "input": inp}
