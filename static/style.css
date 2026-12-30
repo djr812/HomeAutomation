@@ -3046,3 +3046,118 @@ body.ha-modal-open {
     gap: 10px;
   }
 }
+
+/* === Unified Jukebox Modals (Spotify & Navidrome) === */
+.jb-theme-spotify {
+  --accent: #1db954;
+  --accent-hover: #1ed760;
+  --jb-accent-rgb: 29, 185, 84;
+}
+
+.jb-theme-navidrome {
+  --accent: #4c8dff;
+  --accent-hover: #6ba1ff;
+  --jb-accent-rgb: 76, 141, 255;
+}
+
+.jb-modal .ha-modal-panel {
+  background:
+    linear-gradient(
+      165deg,
+      rgba(var(--jb-accent-rgb), 0.22) 0%,
+      rgba(var(--jb-accent-rgb), 0.11) 50%,
+      rgba(var(--jb-accent-rgb), 0.06) 100%
+    ),
+    var(--card-bg, #0d131c);
+  border: 1px solid rgba(var(--jb-accent-rgb), 0.28);
+  border-top: 3px solid var(--accent);
+}
+
+.jb-modal .ha-modal-head {
+  background: linear-gradient(90deg, rgba(var(--jb-accent-rgb), 0.18), transparent 70%);
+  border-bottom: 1px solid rgba(var(--jb-accent-rgb), 0.18);
+}
+
+.jb-theme-spotify .ha-modal-panel {
+  background:
+    linear-gradient(
+      165deg,
+      rgba(var(--jb-accent-rgb), 0.14) 0%,
+      rgba(var(--jb-accent-rgb), 0.07) 50%,
+      rgba(var(--jb-accent-rgb), 0.03) 100%
+    ),
+    var(--card-bg, #0d131c);
+  border-color: rgba(var(--jb-accent-rgb), 0.22);
+}
+
+.jb-theme-spotify .ha-modal-head {
+  background: linear-gradient(90deg, rgba(var(--jb-accent-rgb), 0.12), transparent 70%);
+  border-bottom-color: rgba(var(--jb-accent-rgb), 0.14);
+}
+
+.jb-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.jb-card {
+  border: 1px solid rgba(var(--jb-accent-rgb), 0.24);
+  background: rgba(6, 10, 16, 0.42);
+  border-radius: 12px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.jb-section-title {
+  font-size: 0.78rem;
+  font-weight: 600;
+  opacity: 0.78;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.jb-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 14px;
+}
+
+.jb-input {
+  width: 100%;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.18));
+  background: rgba(0, 0, 0, 0.25);
+  color: inherit;
+  font-size: 0.92rem;
+}
+
+.jb-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(var(--jb-accent-rgb), 0.25);
+}
+
+.jb-transport {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.jb-seek {
+  flex: 1;
+  accent-color: var(--accent);
+}
+
+.jb-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 220px;
+  overflow-y: auto;
+}

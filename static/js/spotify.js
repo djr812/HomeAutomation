@@ -365,36 +365,37 @@ export function mountSpotify() {
   if (!body) return;
 
   body.innerHTML = `
-    <div style="display:flex; flex-direction:column; gap:14px;">
-      <section id="sp-now-playing" style="border:1px solid var(--border, rgba(255,255,255,0.12)); border-radius:12px; padding:14px;"></section>
+    <div class="jb-stack">
+      <section id="sp-now-playing" class="jb-card"></section>
 
-      <section id="sp-up-next" style="border:1px solid var(--border, rgba(255,255,255,0.12)); border-radius:12px; padding:12px; display:flex; flex-direction:column; gap:8px;"></section>
+      <section id="sp-up-next" class="jb-card"></section>
 
-      <section style="border:1px solid var(--border, rgba(255,255,255,0.12)); border-radius:12px; padding:14px; display:flex; flex-direction:column; gap:10px;">
-        <div style="font-size:0.78rem; opacity:0.75; text-transform:uppercase; letter-spacing:0.04em;">Saved &amp; Shared Playlists</div>
-        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-          <select id="sp-saved-playlist" class="ha-btn ha-btn-ghost" aria-label="Saved Playlists" style="flex:1; min-width:180px; text-align:left;"></select>
-          <button type="button" id="sp-play-saved-playlist" class="ha-btn ha-btn-primary">▶ Play</button>
-          <button type="button" id="sp-refresh-playlists" class="ha-btn ha-btn-ghost" title="Reload playlists" aria-label="Reload playlists">↻</button>
-        </div>
-      </section>
-
-      <section style="border:1px solid var(--border, rgba(255,255,255,0.12)); border-radius:12px; padding:14px; display:flex; flex-direction:column; gap:10px;">
-        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
-          <div style="font-size:0.78rem; opacity:0.75; text-transform:uppercase; letter-spacing:0.04em;">Jukebox — Search</div>
-          <div style="display:flex; gap:6px;">
-            <button type="button" class="ha-btn ha-btn-primary" data-sp-search-mode="track">Tracks</button>
-            <button type="button" class="ha-btn ha-btn-ghost" data-sp-search-mode="playlist">Playlists</button>
+      <div class="jb-grid-2">
+        <section class="jb-card">
+          <div class="jb-section-title">Saved &amp; Shared Playlists</div>
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <select id="sp-saved-playlist" class="ha-btn ha-btn-ghost" aria-label="Saved Playlists" style="flex:1; min-width:160px; text-align:left;"></select>
+            <button type="button" id="sp-play-saved-playlist" class="ha-btn ha-btn-primary">▶ Play</button>
+            <button type="button" id="sp-refresh-playlists" class="ha-btn ha-btn-ghost" title="Reload playlists" aria-label="Reload playlists">↻</button>
           </div>
-        </div>
-        <form id="sp-search-form" style="display:flex; gap:8px;">
-          <input id="sp-search-input" type="search" placeholder="Search song or artist…" autocomplete="off"
-                 style="flex:1; padding:8px 12px; border-radius:8px; border:1px solid var(--border, rgba(255,255,255,0.18)); background:rgba(0,0,0,0.25); color:inherit; font-size:0.95rem;" />
-          <button type="submit" class="ha-btn ha-btn-primary">Search</button>
-          <button type="button" id="sp-search-clear" class="ha-btn ha-btn-ghost">Clear</button>
-        </form>
-        <div id="sp-search-results" style="display:flex; flex-direction:column; gap:6px; max-height:240px; overflow-y:auto;"></div>
-      </section>
+        </section>
+
+        <section class="jb-card">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+            <div class="jb-section-title">Jukebox — Search</div>
+            <div style="display:flex; gap:6px;">
+              <button type="button" class="ha-btn ha-btn-primary" data-sp-search-mode="track">Tracks</button>
+              <button type="button" class="ha-btn ha-btn-ghost" data-sp-search-mode="playlist">Playlists</button>
+            </div>
+          </div>
+          <form id="sp-search-form" style="display:flex; gap:8px;">
+            <input id="sp-search-input" class="jb-input" type="search" placeholder="Search song or artist…" autocomplete="off" style="flex:1;" />
+            <button type="submit" class="ha-btn ha-btn-primary">Search</button>
+            <button type="button" id="sp-search-clear" class="ha-btn ha-btn-ghost">Clear</button>
+          </form>
+          <div id="sp-search-results" class="jb-list"></div>
+        </section>
+      </div>
     </div>
   `;
 

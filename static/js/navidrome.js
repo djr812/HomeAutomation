@@ -175,22 +175,28 @@ function updateSeekBar() {
 }
 
 function renderPlaylists(items) {
-  const wrap = el("nd-playlists");
-  if (!wrap) return;
+  const sel = el("nd-playlists");
+  const playBtn = el("nd-play-playlist");
+  if (!sel) return;
+  const prevVal = sel.value;
   if (!items.length) {
-    wrap.innerHTML = `<div class="muted small" style="padding:6px 0;">No playlists found</div>`;
+    sel.innerHTML = `<option value="">No playlists found</option>`;
+    if (playBtn) {
+      playBtn.dataset.ndPlaylist = "";
+      playBtn.disabled = true;
+    }
     return;
   }
-  wrap.innerHTML = items
-    .map(
-      (p) => `
-      <button type="button" class="ha-btn ha-btn-ghost" data-nd-playlist="${esc(p.id)}"
-        style="display:flex; justify-content:space-between; align-items:center; width:100%; text-align:left; padding:8px 10px; gap:8px;">
-        <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"><strong>${esc(p.name)}</strong></span>
-        <span class="muted small" style="flex-shrink:0;">${p.songCount} tracks</span>
-      </button>`
-    )
+  sel.innerHTML = items
+    .map((p) => `<option value="${esc(p.id)}">${esc(p.name)} (${p.songCount} tracks)</option>`)
     .join("");
+  if (prevVal && items.some((p) => String(p.id) === String(prevVal))) {
+    sel.value = prevVal;
+  }
+  if (playBtn) {
+    playBtn.dataset.ndPlaylist = sel.value;
+    playBtn.disabled = !sel.value;
+  }
 }
 
 function renderSearchResults(songs) {
@@ -361,9 +367,22 @@ function bindEvents() {
     });
   }
 
-  el("nd-playlist-filter")?.addEventListener("input", (e) => {
-    clearTimeout(plFilterDebounce);
-    plFilterDebounce = setTimeout(() => fetchPlaylists(e.target.value || ""), 200);
+  el("nd-playlists")?.addEventListener("change", (e) => {
+    const playBtn = el("nd-play-playlist");
+    if (playBtn) {
+      playBtn.dataset.ndPlaylist = e.target.value || "";
+      playBtn.disabled = !e.target.value;
+    }
+  });
+
+  el("nd-refresh-playlists")?.addEventListener("click", async () => {
+    const btn = el("nd-refresh-playlists");
+    if (btn) btn.disabled = true;
+    try {
+      await fetchPlaylists("");
+    } finally {
+      if (btn) btn.disabled = false;
+    }
   });
 
   el("nd-song-search")?.addEventListener("input", (e) => {
