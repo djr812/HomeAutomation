@@ -58,3 +58,4 @@ data/ring_token.json
 ambient_config.json
 undercounter_led_ir.json
 data/servery_light_state.json
+data/seasonal_plugs_state.json

@@ -13,7 +13,7 @@ import {
 import { mountScenesAndLightning } from "./scenes_lightning.js?v=1798064776";
 import { mountBarLights } from "./bar_lights.js?v=1";
 import { mountAircon } from "./aircon.js?v=1";
-import { mountPlugs } from "./plugs.js?v=1";
+import { mountPlugs } from "./plugs.js?v=1798662931";
 import { mountPoolTableLights } from "./pool_table_lights.js?v=3";
 import { mountYamaha } from "./yamaha.js?v=1798576397";
 import { mountSpotify } from "./spotify.js?v=1798656341";
@@ -252,15 +252,16 @@ function renderHeaderBadges() {
 
     const total = Number(plugs.total_count ?? (plugs.plugs || []).length);
     const online = Number(plugs.online_count ?? 0);
+    const offlineAlerts = Number(plugs.offline_alert_count ?? (total - online));
     const onCount = (plugs.plugs || []).filter((p) => p.on).length;
     if (plugs.enabled === false) {
       setPill("plugs-summary-badge", "Disabled", "ha-pill-muted");
     } else if (total === 0) {
       setPill("plugs-summary-badge", "No active plugs", "ha-pill-muted");
-    } else if (online === 0) {
+    } else if (online === 0 && offlineAlerts > 0) {
       setPill("plugs-summary-badge", "Offline", "ha-pill-offline");
-    } else if (online < total) {
-      setPill("plugs-summary-badge", `${onCount}/${total} on \u00b7 ${total - online} offline`, "ha-pill-warn");
+    } else if (offlineAlerts > 0) {
+      setPill("plugs-summary-badge", `${onCount}/${total} on \u00b7 ${offlineAlerts} offline`, "ha-pill-warn");
     } else if (plugs.any_on) {
       setPill("plugs-summary-badge", `${onCount} / ${total} on`, "ha-pill-ok");
     } else {

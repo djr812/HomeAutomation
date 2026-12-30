@@ -582,6 +582,13 @@ def build_api_router(
             return JSONResponse(body, status_code=502)
         return body
 
+    @router.post("/plugs/seasonal")
+    async def api_plugs_seasonal(request: Request):
+        body = await request.json()
+        in_use = bool(body.get("in_use", False))
+        state = await asyncio.to_thread(hw.plugs.set_seasonal_in_use, in_use)
+        return {"ok": True, "seasonal_in_use": state["seasonal_in_use"], "plugs": state}
+
     @router.post("/plugs/groups/{group}/power")
     async def api_plug_group_power(request: Request, group: str):
         user, err = _require_write(request)

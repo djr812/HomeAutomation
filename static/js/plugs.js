@@ -1,6 +1,7 @@
 // Smart Plugs card: dynamic tiles, group actions, All Off, lock guard, countdown (DP 9), and relay recovery (DP 38).
 
 import {
+  apiPost,
   createEl,
   showToast,
 } from "./api.js?v=1";
@@ -680,8 +681,12 @@ export function mountPlugs(dashboard) {
     const isOn = Boolean(plug.on);
     const canWrite = online && !locked;
 
+    const seasonalInUse = Boolean(latestSlice && latestSlice.seasonal_in_use);
+    const quietSeasonal = Boolean(plug.seasonal) && !online && !seasonalInUse;
+
     entry.tile.classList.toggle("is-on", online && isOn);
-    entry.tile.classList.toggle("is-offline", !online);
+    entry.tile.classList.toggle("is-offline", !online && !quietSeasonal);
+    entry.tile.classList.toggle("is-seasonal-stored", quietSeasonal);
     entry.tile.classList.toggle("is-locked", locked);
     entry.tile.setAttribute("aria-label", displayName);
 
@@ -697,10 +702,12 @@ export function mountPlugs(dashboard) {
     entry.subEl.hidden = subParts.length === 0;
 
     entry.lockPill.hidden = !locked;
-    entry.offlinePill.hidden = online;
+    entry.offlinePill.hidden = online || quietSeasonal;
     entry.refreshBtn.setAttribute("aria-label", `Refresh ${displayName}`);
 
-    if (!online && plug.last_error) {
+    if (quietSeasonal) {
+      entry.errorEl.hidden = true;
+    } else if (!online && plug.last_error) {
       entry.errorEl.textContent = `Offline: ${plug.last_error}`;
       entry.errorEl.hidden = false;
     } else if (plug.last_error) {
@@ -726,11 +733,13 @@ export function mountPlugs(dashboard) {
     entry.powerState.textContent = isOn ? "On" : "Off";
     entry.powerSub.textContent = locked
       ? "Locked in config"
-      : !online
-        ? "Offline"
-        : isOn
-          ? "Tap to turn off"
-          : "Tap to turn on";
+      : quietSeasonal
+        ? "Seasonal (stored)"
+        : !online
+          ? "Offline"
+          : isOn
+            ? "Tap to turn off"
+            : "Tap to turn on";
 
     const hasMeter = plug.metering !== false;
     entry.metricsRow.hidden = !hasMeter;
@@ -788,13 +797,39 @@ export function mountPlugs(dashboard) {
     });
 
     ui.groupsWrap = createEl("div", { className: "plugs-groups" });
+    ui.seasonalCheckbox = createEl("input", {
+      type: "checkbox",
+      className: "plugs-seasonal-checkbox",
+    });
+    ui.seasonalCheckbox.addEventListener("change", async () => {
+      const nextVal = ui.seasonalCheckbox.checked;
+      ui.seasonalCheckbox.disabled = true;
+      try {
+        const res = await apiPost("/api/plugs/seasonal", { in_use: nextVal });
+        if (res && res.plugs) {
+          render(res.plugs);
+        }
+        showToast(nextVal ? "Seasonal plugs marked In Use" : "Seasonal plugs set to Stored (quiet)");
+      } catch (err) {
+        ui.seasonalCheckbox.checked = !nextVal;
+        showToast(err && err.message ? err.message : "Failed to update seasonal setting", "error");
+      } finally {
+        ui.seasonalCheckbox.disabled = false;
+      }
+    });
+    ui.seasonalToggle = createEl(
+      "label",
+      { className: "plugs-seasonal-toggle", hidden: true },
+      ui.seasonalCheckbox,
+      createEl("span", { text: "Seasonal Plugs In Use" })
+    );
     ui.allOffBtn = createEl("button", {
       type: "button",
       className: "ha-btn plugs-all-off-btn",
       text: "All Plugs Off",
       onClick: handleAllOff,
     });
-    ui.toolbar = createEl("div", { className: "plugs-toolbar" }, ui.groupsWrap, ui.allOffBtn);
+    ui.toolbar = createEl("div", { className: "plugs-toolbar" }, ui.groupsWrap, ui.seasonalToggle, ui.allOffBtn);
     ui.grid = createEl("div", { className: "plugs-grid" });
     ui.footer = createEl("p", { className: "muted small plugs-footer" });
 
@@ -840,6 +875,10 @@ export function mountPlugs(dashboard) {
 
     ui.emptyNote.hidden = true;
     ui.wrap.hidden = false;
+
+    const hasSeasonal = latestPlugs.some((p) => Boolean(p.seasonal));
+    ui.seasonalToggle.hidden = !hasSeasonal;
+    ui.seasonalCheckbox.checked = Boolean(slice.seasonal_in_use);
 
     syncToolbar();
     ensurePlugCards();

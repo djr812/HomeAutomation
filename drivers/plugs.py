@@ -219,6 +219,44 @@ class PlugsDriver:
         except OSError:
             self._drop_device_locked(slot)
 
+    def _seasonal_state_path(self):
+        from pathlib import Path as _Path
+        return _Path("data/seasonal_plugs_state.json")
+
+    def _is_seasonal_in_use(self) -> bool:
+        val = getattr(self, "_seasonal_in_use", None)
+        if val is None:
+            import json as _json
+            val = False
+            try:
+                sp = self._seasonal_state_path()
+                if sp.exists():
+                    val = bool(_json.loads(sp.read_text(encoding="utf-8")).get("in_use", False))
+            except Exception:
+                val = False
+            self._seasonal_in_use = val
+        return bool(val)
+
+    def set_seasonal_in_use(self, in_use: bool) -> dict[str, Any]:
+        """Toggle whether seasonal plugs are currently deployed and should trigger offline warnings."""
+        import json as _json
+        flag = bool(in_use)
+        with self._meta_lock:
+            self._seasonal_in_use = flag
+            for slot in self._slots:
+                if "seasonal" in slot.groups and not slot.online:
+                    slot.next_retry_mono = 0.0
+                    slot.last_error = None if not flag else slot.last_error
+        try:
+            sp = self._seasonal_state_path()
+            sp.parent.mkdir(parents=True, exist_ok=True)
+            sp.write_text(_json.dumps({"in_use": flag}, indent=2), encoding="utf-8")
+        except Exception:
+            logger.exception("Failed to persist seasonal_plugs_state.json")
+        logger.info("Seasonal plugs 'In Use' set to %s.", flag)
+        self._publish()
+        return self.get_state()
+
     def _mark_offline_locked(
         self,
         slot: _PlugSlot,
@@ -228,18 +266,24 @@ class PlugsDriver:
     ) -> bool:
         now = time.monotonic()
         total_fails = 0
+        is_seasonal = "seasonal" in slot.groups
+        quiet_seasonal = is_seasonal and not self._is_seasonal_in_use()
+        display_error = "Seasonal (stored)" if quiet_seasonal else error_text
         with self._meta_lock:
             slot.fail_count += 1
-            delay = min(60.0, 5.0 * (2 ** min(slot.fail_count - 1, 4)))
+            if quiet_seasonal:
+                delay = min(1800.0, 30.0 * (2 ** min(slot.fail_count - 1, 6)))
+            else:
+                delay = min(60.0, 5.0 * (2 ** min(slot.fail_count - 1, 4)))
             slot.next_retry_mono = now + delay
             if allow_buffer and slot.online and slot.fail_count < self.offline_after_failures:
                 buffered_count = slot.fail_count
                 changed = False
             else:
                 buffered_count = 0
-                changed = slot.online or slot.last_error != error_text
+                changed = slot.online or slot.last_error != display_error
                 slot.online = False
-                slot.last_error = error_text
+                slot.last_error = display_error
                 total_fails = slot.fail_count
         if buffered_count:
             logger.warning(
@@ -251,13 +295,20 @@ class PlugsDriver:
                 error_text,
             )
         elif changed:
-            logger.warning(
-                "Smart plug '%s' marked OFFLINE after %d failure(s) (next retry in %.0fs): %s",
-                slot.slug,
-                total_fails,
-                delay,
-                error_text,
-            )
+            if quiet_seasonal:
+                logger.info(
+                    "Seasonal plug '%s' is unplugged/offline (next quiet check in %.0fs).",
+                    slot.slug,
+                    delay,
+                )
+            else:
+                logger.warning(
+                    "Smart plug '%s' marked OFFLINE after %d failure(s) (next retry in %.0fs): %s",
+                    slot.slug,
+                    total_fails,
+                    delay,
+                    error_text,
+                )
         return changed
 
     def _mark_online_locked(self, slot: _PlugSlot, new_dps: dict[str, Any]) -> bool:
@@ -290,6 +341,23 @@ class PlugsDriver:
                 )
         return changed
 
+    @staticmethod
+    def _format_tapo_error(exc: Exception) -> str:
+        raw = str(exc)
+        low = raw.lower()
+        if "hostunreachable" in low or "no route to host" in low:
+            return "Host unreachable (unplugged or off Wi-Fi)"
+        if "timedout" in low or "timed out" in low or "timeout" in low:
+            return "Connection timed out"
+        if "connectionrefused" in low or "connection refused" in low:
+            return "Connection refused"
+        if "connectionreset" in low or "connection reset" in low:
+            return "Connection reset"
+        if "invalidcredentials" in low or "403" in low or "401" in low:
+            return "Authentication failed (check Tapo credentials)"
+        text = f"{type(exc).__name__}: {raw}"
+        return text if len(text) <= 120 else text[:117] + "..."
+
     def _poll_tapo_locked(self, slot: _PlugSlot) -> bool:
         if TapoApiClient is None:
             return self._mark_offline_locked(slot, "tapo package not installed")
@@ -308,7 +376,7 @@ class PlugsDriver:
             slot.rssi = info.get("rssi")
             return self._mark_online_locked(slot, {slot.switch_dp: bool(info.get("device_on", False))})
         except Exception as exc:
-            return self._mark_offline_locked(slot, f"{type(exc).__name__}: {exc}", allow_buffer=True)
+            return self._mark_offline_locked(slot, self._format_tapo_error(exc), allow_buffer=True)
 
     def _send_tapo_locked(self, slot: _PlugSlot, payload: dict[str, Any]) -> tuple[str | None, bool]:
         if TapoApiClient is None:
@@ -335,7 +403,7 @@ class PlugsDriver:
             asyncio.run(_switch())
             return None, self._mark_online_locked(slot, {slot.switch_dp: turning_on})
         except Exception as exc:
-            err = f"{type(exc).__name__}: {exc}"
+            err = self._format_tapo_error(exc)
             return err, self._mark_offline_locked(slot, err, allow_buffer=True)
 
     def _shelly_rpc(self, ip: str, path: str) -> dict[str, Any]:
@@ -609,6 +677,7 @@ class PlugsDriver:
             "on": bool(dps.get(slot.switch_dp, False)),
             "locked": slot.locked,
             "groups": list(slot.groups),
+            "seasonal": "seasonal" in slot.groups,
             "metering": slot.metering,
             "mock": slot.mock,
             "provider": slot.provider,
@@ -631,10 +700,16 @@ class PlugsDriver:
         plugs = [self._format_plug(slot) for slot in self._slots]
         watts = [p["power_w"] for p in plugs if p["online"] and p["power_w"] is not None]
         groups = sorted({g for p in plugs for g in p["groups"]})
+        seasonal_in_use = self._is_seasonal_in_use()
+        offline_alert_count = sum(
+            1 for p in plugs if not p["online"] and (seasonal_in_use or not p["seasonal"])
+        )
         return {
             "enabled": bool(self._slots),
             "online_count": sum(1 for p in plugs if p["online"]),
             "total_count": len(plugs),
+            "offline_alert_count": offline_alert_count,
+            "seasonal_in_use": seasonal_in_use,
             "spare_count": self.spare_count,
             "any_on": any(p["online"] and p["on"] for p in plugs),
             "total_power_w": round(sum(watts), 1),

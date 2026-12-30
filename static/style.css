@@ -3315,3 +3315,31 @@ body.ha-modal-open {
 .launcher-tile[data-modal-open="modal-amps"]   { --tile-rgb: 249, 115, 22; }
 .launcher-tile[data-modal-open="modal-music"]  { --tile-rgb: 236, 72, 153; }
 .launcher-tile[data-modal-open="modal-firetv"] { --tile-rgb: 99, 102, 241; }
+
+
+/* Seasonal plugs stored/in-use controls */
+.plugs-seasonal-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-muted, #9aa4b2);
+  font-size: 0.85rem;
+  cursor: pointer;
+  user-select: none;
+}
+.plugs-seasonal-toggle input[type="checkbox"] {
+  accent-color: #22d3ee;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  cursor: pointer;
+}
+.is-seasonal-stored {
+  opacity: 0.65;
+  border-style: dashed;
+  border-color: rgba(255, 255, 255, 0.16);
+}
