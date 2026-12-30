@@ -2344,7 +2344,7 @@ def build_api_router(
             import yt_dlp
             opts = {"quiet": True, "no_warnings": True, "extract_flat": True, "skip_download": True}
             with yt_dlp.YoutubeDL(opts) as ydl:
-                info = ydl.extract_info(f"ytsearch6:{q}", download=False) or {}
+                info = ydl.extract_info(f"ytsearch12:{q}", download=False) or {}
             out = []
             for e in info.get("entries") or []:
                 vid = e.get("id")

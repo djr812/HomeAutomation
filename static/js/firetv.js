@@ -166,13 +166,22 @@ export function mountFireTV() {
             <button type="button" class="ha-btn ha-btn-primary" data-ftv-ambient="1">✨ Launch Ambient</button>
             <button type="button" class="ha-btn ha-btn-ghost" id="ambient-picker-toggle">🔍 Search / Change</button>
           </div>
-          <div id="ambient-picker-panel" style="display:none; flex-direction:column; gap:8px; padding-top:8px; border-top:1px solid var(--border, rgba(255,255,255,0.1));">
-            <div style="display:flex; gap:6px;">
-              <input id="ambient-search-input" type="text" placeholder="Search YouTube or paste URL…" style="flex:1; min-width:0; padding:7px 10px; border-radius:8px; border:1px solid var(--border, rgba(255,255,255,0.18)); background:rgba(0,0,0,0.25); color:inherit; font-size:0.85rem;" />
+          <div id="ambient-picker-panel" style="display:none; flex-direction:column; gap:10px; padding-top:8px; border-top:1px solid var(--border, rgba(255,255,255,0.1));">
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <input id="ambient-search-input" type="text" placeholder="Search YouTube or paste URL…" style="flex:1; min-width:160px; padding:7px 10px; border-radius:8px; border:1px solid var(--border, rgba(255,255,255,0.18)); background:rgba(0,0,0,0.25); color:inherit; font-size:0.85rem;" />
               <button type="button" class="ha-btn ha-btn-primary" id="ambient-search-btn">Search</button>
+              <button type="button" class="ha-btn ha-btn-ghost" id="ambient-search-clear" title="Clear search">Clear</button>
+            </div>
+            <div id="ambient-quick-chips" style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button type="button" class="ha-btn ha-btn-ghost" style="padding:4px 9px; font-size:0.75rem;" data-ambient-chip="4k kaleidoscope visuals">🌀 Kaleidoscope 4K</button>
+              <button type="button" class="ha-btn ha-btn-ghost" style="padding:4px 9px; font-size:0.75rem;" data-ambient-chip="4k crackling fireplace ambient">🔥 Fireplace 4K</button>
+              <button type="button" class="ha-btn ha-btn-ghost" style="padding:4px 9px; font-size:0.75rem;" data-ambient-chip="4k coral reef aquarium ambient">🌊 Ocean Reef 4K</button>
+              <button type="button" class="ha-btn ha-btn-ghost" style="padding:4px 9px; font-size:0.75rem;" data-ambient-chip="4k space nebula ambient visuals">🌌 Space 4K</button>
+              <button type="button" class="ha-btn ha-btn-ghost" style="padding:4px 9px; font-size:0.75rem;" data-ambient-chip="4k cyberpunk rain neon city ambient">🌧️ Rain &amp; Neon</button>
+              <button type="button" class="ha-btn ha-btn-ghost" style="padding:4px 9px; font-size:0.75rem;" data-ambient-chip="4k abstract liquid visuals ambient">🎨 Liquid Visuals</button>
             </div>
             <div id="ambient-presets-list" style="display:flex; gap:6px; flex-wrap:wrap;"></div>
-            <div id="ambient-search-results" style="display:flex; flex-direction:column; gap:6px; max-height:240px; overflow-y:auto;"></div>
+            <div id="ambient-search-results" style="display:flex; flex-direction:column; gap:8px; max-height:340px; overflow-y:auto;"></div>
           </div>
         </section>
 
@@ -242,6 +251,7 @@ export function mountFireTV() {
     async function runAmbientSearch() {
       const inp = fsBody.querySelector("#ambient-search-input");
       const out = fsBody.querySelector("#ambient-search-results");
+      const btn = fsBody.querySelector("#ambient-search-btn");
       if (!inp || !out) return;
       const q = inp.value.trim();
       if (!q) return;
@@ -250,27 +260,41 @@ export function mountFireTV() {
         inp.value = "";
         return;
       }
-      out.innerHTML = `<div style="font-size:0.8rem; opacity:0.75;">Searching YouTube…</div>`;
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = "Searching…";
+      }
+      out.innerHTML = `<div style="font-size:0.8rem; opacity:0.75; padding:4px 2px;">Searching YouTube for “${escHtml(q)}”…</div>`;
       try {
         const res = await apiGet(`/api/firetv/ambient/search?q=${encodeURIComponent(q)}`);
         const items = res?.results || [];
         if (!items.length) {
-          out.innerHTML = `<div style="font-size:0.8rem; opacity:0.75;">No results found.</div>`;
+          out.innerHTML = `<div style="font-size:0.8rem; opacity:0.75; padding:4px 2px;">No YouTube results found for “${escHtml(q)}”.</div>`;
           return;
         }
         out.innerHTML = items.map((it) => `
-          <div style="display:flex; gap:8px; align-items:center; padding:6px; border-radius:8px; background:rgba(255,255,255,0.05);">
-            <img src="${escHtml(it.thumbnail)}" alt="" style="width:64px; height:36px; object-fit:cover; border-radius:4px; flex-shrink:0;" />
-            <div style="flex:1; min-width:0;">
-              <div style="font-size:0.8rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escHtml(it.title)}</div>
-              <div style="font-size:0.7rem; opacity:0.65;">${escHtml(it.channel)}${it.duration ? ` · ${escHtml(it.duration)}` : ""}</div>
+          <div style="display:flex; align-items:center; gap:10px; padding:7px; border-radius:10px; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.08);">
+            <div style="position:relative; flex-shrink:0; width:96px; height:54px; border-radius:6px; overflow:hidden; background:rgba(0,0,0,0.4);">
+              <img src="${escHtml(it.thumbnail)}" alt="" loading="lazy" style="width:100%; height:100%; object-fit:cover; display:block;" />
+              ${it.duration ? `<span style="position:absolute; right:4px; bottom:4px; background:rgba(0,0,0,0.82); color:#fff; font-size:0.65rem; font-weight:600; padding:1px 4px; border-radius:4px; line-height:1.2;">${escHtml(it.duration)}</span>` : ""}
             </div>
-            <button type="button" class="ha-btn ha-btn-primary" style="padding:4px 8px; font-size:0.75rem;" data-ambient-play="${escHtml(it.url)}" data-ambient-title="${escHtml(it.title)}">Play</button>
-            <button type="button" class="ha-btn ha-btn-ghost" style="padding:4px 8px; font-size:0.75rem;" data-ambient-set="${escHtml(it.url)}" data-ambient-title="${escHtml(it.title)}">Set</button>
+            <div style="flex:1; min-width:0; display:flex; flex-direction:column; gap:3px;">
+              <div style="font-size:0.82rem; font-weight:600; line-height:1.25; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;" title="${escHtml(it.title)}">${escHtml(it.title)}</div>
+              <div style="font-size:0.72rem; opacity:0.7; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escHtml(it.channel || "YouTube")}</div>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:4px; flex-shrink:0;">
+              <button type="button" class="ha-btn ha-btn-primary" style="padding:4px 10px; font-size:0.75rem;" data-ambient-play="${escHtml(it.url)}" data-ambient-title="${escHtml(it.title)}">▶ Play</button>
+              <button type="button" class="ha-btn ha-btn-ghost" style="padding:4px 10px; font-size:0.75rem;" data-ambient-set="${escHtml(it.url)}" data-ambient-title="${escHtml(it.title)}">Set</button>
+            </div>
           </div>
         `).join("");
-      } catch (err) {
-        out.innerHTML = `<div style="font-size:0.8rem; color:#f87171;">Search failed.</div>`;
+      } catch (_) {
+        out.innerHTML = `<div style="font-size:0.8rem; color:#f87171; padding:4px 2px;">Search failed.</div>`;
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = "Search";
+        }
       }
     }
 
@@ -303,6 +327,23 @@ export function mountFireTV() {
         return;
       }
       if (e.target.closest("#ambient-search-btn")) {
+        await runAmbientSearch();
+        return;
+      }
+      if (e.target.closest("#ambient-search-clear")) {
+        const inp = fsBody.querySelector("#ambient-search-input");
+        const out = fsBody.querySelector("#ambient-search-results");
+        if (inp) {
+          inp.value = "";
+          inp.focus();
+        }
+        if (out) out.innerHTML = "";
+        return;
+      }
+      const chip = e.target.closest("[data-ambient-chip]");
+      if (chip) {
+        const inp = fsBody.querySelector("#ambient-search-input");
+        if (inp) inp.value = chip.getAttribute("data-ambient-chip") || "";
         await runAmbientSearch();
         return;
       }
