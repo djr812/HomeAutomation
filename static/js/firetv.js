@@ -406,6 +406,31 @@ export function mountFireTV() {
             <button type="button" class="ha-btn ha-btn-ghost" style="padding:4px 9px; font-size:0.75rem;" data-yt-chip="stand up comedy clips">😂 Comedy</button>
           </div>
           <div id="yt-search-results" style="display:flex; flex-direction:column; gap:8px; max-height:340px; overflow-y:auto;"></div>
+          <div style="display:flex; flex-direction:column; gap:6px; padding-top:8px; border-top:1px solid rgba(255,255,255,0.1);">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+              <div style="font-size:0.72rem; opacity:0.7; text-transform:uppercase; letter-spacing:0.04em;">Pinned Videos</div>
+              <button type="button" class="ha-btn ha-btn-ghost" id="yt-pin-toggle" style="padding:3px 9px; font-size:0.74rem;">📌 Pin Link</button>
+            </div>
+            <div id="yt-pins-list" style="display:flex; gap:6px; flex-wrap:wrap;"></div>
+          </div>
+          <div id="yt-pin-panel" style="display:none; flex-direction:column; gap:8px; padding-top:8px; border-top:1px solid rgba(255,255,255,0.1);">
+            <div style="font-size:0.72rem; opacity:0.7; text-transform:uppercase; letter-spacing:0.04em;">Pin a YouTube Link</div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <input id="yt-pin-url" type="url" placeholder="Paste YouTube URL (https://…)" style="flex:2; min-width:180px; padding:7px 10px; border-radius:8px; border:1px solid rgba(255,255,255,0.22); background:rgba(0,0,0,0.28); color:inherit; font-size:0.85rem;" />
+              <input id="yt-pin-title" type="text" placeholder="Short label (optional)" style="flex:1; min-width:130px; padding:7px 10px; border-radius:8px; border:1px solid rgba(255,255,255,0.22); background:rgba(0,0,0,0.28); color:inherit; font-size:0.85rem;" />
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button type="button" class="ha-btn ha-yt-search-btn" id="yt-pin-save">📌 Pin</button>
+              <button type="button" class="ha-btn ha-btn-ghost" id="yt-pin-save-play">▶ Pin &amp; Play</button>
+            </div>
+          </div>
+          <div id="yt-recent-wrap" style="display:none; flex-direction:column; gap:6px; padding-top:8px; border-top:1px solid rgba(255,255,255,0.1);">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+              <div style="font-size:0.72rem; opacity:0.7; text-transform:uppercase; letter-spacing:0.04em;">Recently Played</div>
+              <button type="button" class="ha-btn ha-btn-ghost" id="yt-recent-clear" style="padding:2px 8px; font-size:0.72rem;">Clear</button>
+            </div>
+            <div id="yt-recent-list" style="display:flex; gap:6px; flex-wrap:wrap;"></div>
+          </div>
         </section>
 
         <section class="ha-ambient-card">
@@ -484,14 +509,100 @@ export function mountFireTV() {
 
     const escHtml = (s) => String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
+    let latestYtCfg = { pins: [], recent: [] };
+
+    function isYtPinned(url) {
+      return (latestYtCfg.pins || []).some((p) => p.url === url);
+    }
+
+    function syncYtPinButtons() {
+      fsBody.querySelectorAll("[data-yt-pin]").forEach((btn) => {
+        const url = btn.getAttribute("data-yt-pin");
+        const pinned = isYtPinned(url);
+        btn.textContent = pinned ? "✓ Pinned" : "📌 Pin";
+        btn.classList.toggle("ha-yt-search-btn", pinned);
+        btn.classList.toggle("ha-btn-ghost", !pinned);
+      });
+    }
+
+    function renderYtConfig(cfg) {
+      latestYtCfg = cfg || { pins: [], recent: [] };
+      const pinsBox = fsBody.querySelector("#yt-pins-list");
+      if (pinsBox) {
+        const pins = latestYtCfg.pins || [];
+        if (!pins.length) {
+          pinsBox.innerHTML = `<span style="font-size:0.78rem; opacity:0.65;">No pinned videos yet — search above or tap Pin Link to save favourites.</span>`;
+        } else {
+          pinsBox.innerHTML = pins.map((p) => `
+            <span style="display:inline-flex; align-items:center; gap:5px; background:rgba(255,255,255,0.09); border:1px solid rgba(255,255,255,0.14); border-radius:999px; padding:4px 10px; font-size:0.78rem;">
+              <button type="button" data-yt-play="${escHtml(p.url)}" data-yt-title="${escHtml(p.title)}" title="Play ${escHtml(p.title)}" style="background:none; border:none; color:inherit; cursor:pointer; padding:0; max-width:200px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">▶ ${escHtml(p.title)}</button>
+              <button type="button" data-yt-del="${escHtml(p.url)}" title="Unpin" aria-label="Unpin ${escHtml(p.title)}" style="background:none; border:none; color:inherit; opacity:0.65; cursor:pointer; padding:0 2px; font-size:0.85rem;">×</button>
+            </span>
+          `).join("");
+        }
+      }
+      const recentWrap = fsBody.querySelector("#yt-recent-wrap");
+      const recentBox = fsBody.querySelector("#yt-recent-list");
+      const recent = latestYtCfg.recent || [];
+      if (recentWrap && recentBox) {
+        if (!recent.length) {
+          recentWrap.style.display = "none";
+          recentBox.innerHTML = "";
+        } else {
+          recentWrap.style.display = "flex";
+          recentBox.innerHTML = recent.map((r) => `
+            <button type="button" data-yt-play="${escHtml(r.url)}" data-yt-title="${escHtml(r.title)}" title="Replay ${escHtml(r.title)}" style="display:inline-flex; align-items:center; gap:4px; background:rgba(0,0,0,0.28); border:1px solid rgba(255,255,255,0.12); color:inherit; border-radius:999px; padding:3px 10px; font-size:0.75rem; cursor:pointer; max-width:210px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">⏱ ${escHtml(r.title)}</button>
+          `).join("");
+        }
+      }
+      syncYtPinButtons();
+    }
+
+    async function loadYtConfig() {
+      try {
+        const res = await apiGet("/api/firetv/youtube/config");
+        if (res?.ok) renderYtConfig(res);
+      } catch (_) {}
+    }
+
     async function playYouTubeUrl(url, title) {
       const label = title || url;
       const res = await apiPost("/api/firetv/youtube/play", { url, title: label });
       if (res?.ok) {
+        if (res.config) renderYtConfig(res.config);
         showToast(`Playing in SmartTube: ${label}`);
       } else {
         showToast(res?.error || "SmartTube playback failed");
       }
+    }
+
+    async function pinYouTubeUrl(url, title, launchNow = false) {
+      const label = title || url;
+      const res = await apiPost("/api/firetv/youtube/config", { url, title: label, pin: true });
+      if (res?.ok) {
+        renderYtConfig(res);
+        if (launchNow) {
+          await playYouTubeUrl(url, label);
+        } else {
+          showToast(`Pinned: ${label}`);
+        }
+      }
+    }
+
+    async function submitYtPinLink(launchNow) {
+      const urlInp = fsBody.querySelector("#yt-pin-url");
+      const titleInp = fsBody.querySelector("#yt-pin-title");
+      if (!urlInp) return;
+      const url = urlInp.value.trim();
+      if (!/^https?:\/\//i.test(url)) {
+        showToast("Please paste a valid http(s) YouTube URL.");
+        urlInp.focus();
+        return;
+      }
+      const title = (titleInp?.value || "").trim() || url;
+      await pinYouTubeUrl(url, title, launchNow);
+      urlInp.value = "";
+      if (titleInp) titleInp.value = "";
     }
 
     async function runYouTubeSearch() {
@@ -518,21 +629,25 @@ export function mountFireTV() {
           out.innerHTML = `<div style="font-size:0.8rem; opacity:0.8; padding:4px 2px;">No YouTube results found for “${escHtml(q)}”.</div>`;
           return;
         }
-        out.innerHTML = items.map((it) => `
-          <div style="display:flex; align-items:center; gap:10px; padding:7px; border-radius:10px; background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.1);">
-            <div style="position:relative; flex-shrink:0; width:96px; height:54px; border-radius:6px; overflow:hidden; background:rgba(0,0,0,0.45);">
-              <img src="${escHtml(it.thumbnail)}" alt="" loading="lazy" style="width:100%; height:100%; object-fit:cover; display:block;" />
-              ${it.duration ? `<span style="position:absolute; right:4px; bottom:4px; background:rgba(0,0,0,0.85); color:#fff; font-size:0.65rem; font-weight:600; padding:1px 4px; border-radius:4px; line-height:1.2;">${escHtml(it.duration)}</span>` : ""}
+        out.innerHTML = items.map((it) => {
+          const pinned = isYtPinned(it.url);
+          return `
+            <div style="display:flex; align-items:center; gap:10px; padding:7px; border-radius:10px; background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.1);">
+              <div style="position:relative; flex-shrink:0; width:96px; height:54px; border-radius:6px; overflow:hidden; background:rgba(0,0,0,0.45);">
+                <img src="${escHtml(it.thumbnail)}" alt="" loading="lazy" style="width:100%; height:100%; object-fit:cover; display:block;" />
+                ${it.duration ? `<span style="position:absolute; right:4px; bottom:4px; background:rgba(0,0,0,0.85); color:#fff; font-size:0.65rem; font-weight:600; padding:1px 4px; border-radius:4px; line-height:1.2;">${escHtml(it.duration)}</span>` : ""}
+              </div>
+              <div style="flex:1; min-width:0; display:flex; flex-direction:column; gap:3px;">
+                <div style="font-size:0.82rem; font-weight:600; line-height:1.25; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;" title="${escHtml(it.title)}">${escHtml(it.title)}</div>
+                <div style="font-size:0.72rem; opacity:0.72; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escHtml(it.channel || "YouTube")}</div>
+              </div>
+              <div style="display:flex; flex-direction:column; gap:4px; flex-shrink:0;">
+                <button type="button" class="ha-btn ha-yt-search-btn" style="padding:4px 10px; font-size:0.75rem;" data-yt-play="${escHtml(it.url)}" data-yt-title="${escHtml(it.title)}">▶ Play</button>
+                <button type="button" class="ha-btn ${pinned ? "ha-yt-search-btn" : "ha-btn-ghost"}" style="padding:4px 10px; font-size:0.75rem;" data-yt-pin="${escHtml(it.url)}" data-yt-title="${escHtml(it.title)}">${pinned ? "✓ Pinned" : "📌 Pin"}</button>
+              </div>
             </div>
-            <div style="flex:1; min-width:0; display:flex; flex-direction:column; gap:3px;">
-              <div style="font-size:0.82rem; font-weight:600; line-height:1.25; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;" title="${escHtml(it.title)}">${escHtml(it.title)}</div>
-              <div style="font-size:0.72rem; opacity:0.72; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escHtml(it.channel || "YouTube")}</div>
-            </div>
-            <div style="display:flex; flex-direction:column; gap:4px; flex-shrink:0;">
-              <button type="button" class="ha-btn ha-yt-search-btn" style="padding:5px 11px; font-size:0.76rem;" data-yt-play="${escHtml(it.url)}" data-yt-title="${escHtml(it.title)}">▶ Play</button>
-            </div>
-          </div>
-        `).join("");
+          `;
+        }).join("");
       } catch (_) {
         out.innerHTML = `<div style="font-size:0.8rem; color:#fca5a5; padding:4px 2px;">YouTube search failed.</div>`;
       } finally {
@@ -543,7 +658,7 @@ export function mountFireTV() {
       }
     }
 
-        let latestAmbientCfg = { url: "", title: "", presets: [] };
+    let latestAmbientCfg = { url: "", title: "", presets: [] };
 
     function isAmbientPinned(url) {
       return (latestAmbientCfg.presets || []).some((p) => p.url === url);
@@ -687,6 +802,9 @@ export function mountFireTV() {
       if (e.key === "Enter" && e.target.id === "yt-search-input") {
         e.preventDefault();
         runYouTubeSearch();
+      } else if (e.key === "Enter" && (e.target.id === "yt-pin-url" || e.target.id === "yt-pin-title")) {
+        e.preventDefault();
+        submitYtPinLink(false);
       } else if (e.key === "Enter" && e.target.id === "ambient-search-input") {
         e.preventDefault();
         runAmbientSearch();
@@ -695,6 +813,7 @@ export function mountFireTV() {
         submitPinLink(false);
       }
     });
+    loadYtConfig();
     loadAmbientConfig();
 
     fsBody.addEventListener("click", async (e) => {
@@ -730,6 +849,56 @@ export function mountFireTV() {
         const url = ytPlay.getAttribute("data-yt-play");
         const title = ytPlay.getAttribute("data-yt-title") || url;
         await playYouTubeUrl(url, title);
+        return;
+      }
+      if (e.target.closest("#yt-pin-toggle")) {
+        const panel = fsBody.querySelector("#yt-pin-panel");
+        if (panel) {
+          const open = panel.style.display === "none";
+          panel.style.display = open ? "flex" : "none";
+          if (open) fsBody.querySelector("#yt-pin-url")?.focus();
+        }
+        return;
+      }
+      if (e.target.closest("#yt-pin-save")) {
+        await submitYtPinLink(false);
+        return;
+      }
+      if (e.target.closest("#yt-pin-save-play")) {
+        await submitYtPinLink(true);
+        return;
+      }
+      const ytPin = e.target.closest("[data-yt-pin]");
+      if (ytPin) {
+        const url = ytPin.getAttribute("data-yt-pin");
+        const title = ytPin.getAttribute("data-yt-title") || url;
+        if (isYtPinned(url)) {
+          const res = await apiPost("/api/firetv/youtube/config", { remove_pin_url: url });
+          if (res?.ok) {
+            renderYtConfig(res);
+            showToast(`Unpinned: ${title}`);
+          }
+        } else {
+          await pinYouTubeUrl(url, title, false);
+        }
+        return;
+      }
+      const ytDel = e.target.closest("[data-yt-del]");
+      if (ytDel) {
+        const url = ytDel.getAttribute("data-yt-del");
+        const res = await apiPost("/api/firetv/youtube/config", { remove_pin_url: url });
+        if (res?.ok) {
+          renderYtConfig(res);
+          showToast("Unpinned video");
+        }
+        return;
+      }
+      if (e.target.closest("#yt-recent-clear")) {
+        const res = await apiPost("/api/firetv/youtube/config", { clear_recent: true });
+        if (res?.ok) {
+          renderYtConfig(res);
+          showToast("Cleared recent videos");
+        }
         return;
       }
       if (e.target.closest("[data-ftv-ambient]")) {
