@@ -563,3 +563,37 @@
 .bp-wire.bp-src-net_radio { stroke: #2dd4bf; }
 .bp-wire.bp-src-firetv    { stroke: #fb7185; }
 .bp-wire.bp-src-bartv     { stroke: #facc15; }
+
+/* === Centered Dashboard Toolbar Button === */
+.bp-toolbar {
+  display: grid !important;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.bp-toolbar-left {
+  justify-self: start;
+}
+
+.bp-toolbar-center {
+  justify-self: center;
+}
+
+.bp-toolbar-right {
+  justify-self: end;
+}
+
+@media (max-width: 720px) {
+  .bp-toolbar {
+    display: flex !important;
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+  .bp-toolbar-center {
+    order: 3;
+    width: 100%;
+    display: flex;
+    justify-content: center;
+  }
+}

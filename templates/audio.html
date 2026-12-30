@@ -5,13 +5,15 @@
 {% block main_class %}audio-bp-shell{% endblock %}
 
 {% block content %}
-<link rel="stylesheet" href="/static/audio_blueprint.css?v=1798583300">
+<link rel="stylesheet" href="/static/audio_blueprint.css?v=1798658915">
 
 <section class="bp-toolbar">
   <div class="bp-toolbar-left">
-    <a class="btn btn-sm" href="/">← Dashboard</a>
     <h1 class="bp-title">Audio Router</h1>
     <span id="bp-live-pill" class="bp-pill bp-pill-muted">Connecting…</span>
+  </div>
+  <div class="bp-toolbar-center">
+    <a id="btn-back-dashboard" class="ha-btn dash-audio-router-btn" href="/">Dashboard</a>
   </div>
   <div class="bp-toolbar-right">
     <span id="bp-updated" class="muted small">Updated: —</span>
