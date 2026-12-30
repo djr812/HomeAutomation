@@ -350,17 +350,19 @@ export function mountFireTV() {
     const tvIn = e.target.closest("[data-tv-input]");
     if (tvIn) {
       const mode = tvIn.getAttribute("data-tv-input");
+      if (mode === "firestick") {
+        switchModal("modal-firetv", "modal-firestick");
+        sendAction("/api/firetv/wake", {}, "Waking Firestick…").catch(() => {});
+        return;
+      }
       const labels = {
         home: "Turning Bar TV On (Home Screen)…",
-        firestick: "Switching Bar TV to Firestick…",
         dtv: "Switching Bar TV to DTV…",
       };
       await sendAction("/api/bartv/input", { mode }, labels[mode] || "Switching Bar TV…");
       if (mode === "dtv") {
         switchModal("modal-firetv", "modal-bartv-dtv");
         window.dispatchEvent(new CustomEvent("ha:open-dtv"));
-      } else if (mode === "firestick") {
-        switchModal("modal-firetv", "modal-firestick");
       }
       return;
     }

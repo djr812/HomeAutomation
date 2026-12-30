@@ -2750,17 +2750,16 @@ def build_api_router(
             mode = str(data.get("mode", "")).strip().lower()
             if mode not in {"home", "firestick", "dtv"}:
                 return _err(f"Unsupported mode: {mode}", 400)
+            if mode == "firestick":
+                fs_state = await hw.firetv.wake()
+                _audit(user, request, "firetv.wake", target="bar_firetv")
+                return {"ok": True, "mode": mode, "bartv": None, "firetv": fs_state}
+
             tv_state = await hw.bartv.set_power(True)
             fs_state = None
             woke_via_ir = isinstance(tv_state, dict) and tv_state.get("via") == "broadlink_ir"
 
             if woke_via_ir:
-                if mode == "firestick":
-                    try:
-                        fs_state = await hw.firetv.send_key("home")
-                    except Exception:
-                        fs_state = None
-
                 async def _deferred_input(target_mode: str) -> None:
                     import logging
                     _log = logging.getLogger("ha.api_routes")
@@ -2771,14 +2770,6 @@ def build_api_router(
                                 await hw.bartv.send_key("HOME")
                             elif target_mode == "dtv":
                                 await hw.bartv.launch_dtv()
-                            elif target_mode == "firestick":
-                                await hw.bartv.source()
-                                await asyncio.sleep(1.0)
-                                await hw.bartv.send_key("DPAD_DOWN")
-                                await asyncio.sleep(0.4)
-                                await hw.bartv.send_key("DPAD_DOWN")
-                                await asyncio.sleep(0.4)
-                                await hw.bartv.send_key("DPAD_CENTER")
                             _log.info("BarTV deferred '%s' succeeded on attempt %d after IR wake", target_mode, attempt)
                             return
                         except Exception as exc:
@@ -2802,16 +2793,6 @@ def build_api_router(
                     except Exception:
                         pass
                 asyncio.create_task(_reassert_home())
-            elif mode == "firestick":
-                # Always run Broadlink IR Source -> 2x Down -> OK so DTV/manual inputs switch to Firestick
-                await hw.bartv.source()
-                await asyncio.sleep(1.0)
-                await hw.bartv.send_key("DPAD_DOWN")
-                await asyncio.sleep(0.4)
-                await hw.bartv.send_key("DPAD_DOWN")
-                await asyncio.sleep(0.4)
-                await hw.bartv.send_key("DPAD_CENTER")
-                fs_state = await hw.firetv.send_key("home")
             elif mode == "dtv":
                 await asyncio.sleep(0.5)
                 await hw.bartv.launch_dtv()
