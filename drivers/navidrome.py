@@ -182,11 +182,24 @@ class NavidromeDriver:
         if not self.yamaha:
             raise RuntimeError("Yamaha driver unavailable")
 
+        # Snapshot Main Zone if it was NOT requested, so we can restore it after UPnP Play
+        main_snap = None
+        if target in ("zone2", "zone2+mc20"):
+            try:
+                main_before = await self.yamaha._yxc_get("main/getStatus")
+                main_snap = {
+                    "power": (main_before or {}).get("power", "standby"),
+                    "input": (main_before or {}).get("input", ""),
+                }
+            except Exception:
+                main_snap = None
+
         # Power on requested RX-V6A zone(s)
         if target in ("main", "all"):
             await self.yamaha.set_power("main", True)
         if target in ("zone2", "zone2+mc20", "all"):
             await self.yamaha.set_power("zone2", True)
+            await self.yamaha.set_input("zone2", "server")
 
         # Link or unlink MC20 as requested
         if self.mc20:
@@ -200,6 +213,20 @@ class NavidromeDriver:
         avt = await self._upnp_avtransport(self.yamaha.host, getattr(self.yamaha, "upnp_port", 49154))
         await avt.async_call_action("SetAVTransportURI", InstanceID=0, CurrentURI=url, CurrentURIMetaData=meta)
         await avt.async_call_action("Play", InstanceID=0, Speed="1")
+
+        # Restore Main Zone if the RX-V6A auto-switched it to 'server' during UPnP Play
+        if main_snap is not None:
+            await asyncio.sleep(1.0)
+            try:
+                prev_power = main_snap.get("power", "standby")
+                prev_input = main_snap.get("input", "")
+                if prev_power == "on" and prev_input and prev_input != "server":
+                    await self.yamaha.set_input("main", prev_input)
+                elif prev_power != "on":
+                    await self.yamaha.set_power("main", False)
+                await self.yamaha.set_input("zone2", "server")
+            except Exception:
+                pass
 
     async def _send_upnp_action(self, action: str, **kwargs) -> None:
         host = self.mc20.host if (self._target == "mc20" and self.mc20) else (self.yamaha.host if self.yamaha else "")
