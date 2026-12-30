@@ -176,3 +176,15 @@ class FireTVDriver:
         )
         await asyncio.sleep(0.5)
         return await self.get_status()
+
+    async def launch_youtube(self, url: str) -> dict[str, Any]:
+        await self._shell("input", "keyevent", "KEYCODE_WAKEUP")
+        await asyncio.sleep(0.3)
+        await self._shell(
+            "am", "start",
+            "-a", "android.intent.action.VIEW",
+            "-d", url,
+            APPS["smarttube"],
+        )
+        await asyncio.sleep(0.5)
+        return await self.get_status()

@@ -271,6 +271,94 @@ export function mountFireTV() {
           .ha-ambient-btn:active {
             transform: scale(0.98);
           }
+          .ha-yt-card {
+            border: 1px solid rgba(255, 45, 45, 0.38);
+            border-radius: 12px;
+            padding: 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 11px;
+            background: linear-gradient(135deg, rgba(255, 0, 0, 0.18) 0%, rgba(204, 0, 0, 0.07) 55%, rgba(24, 8, 8, 0.26) 100%);
+            box-shadow: inset 0 1px 0 rgba(255, 130, 130, 0.22), 0 4px 16px rgba(0, 0, 0, 0.18);
+          }
+          .ha-yt-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+          }
+          .ha-yt-kicker {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            font-size: 0.78rem;
+            font-weight: 700;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            color: #ff6b6b;
+          }
+          .ha-yt-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 999px;
+            background: #ff0000;
+            box-shadow: 0 0 8px rgba(255, 0, 0, 0.85);
+          }
+          .ha-yt-sub {
+            font-size: 0.74rem;
+            opacity: 0.78;
+          }
+          .ha-yt-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            width: 100%;
+            min-height: 50px;
+            padding: 9px 15px;
+            border-radius: 10px;
+            border: 1px solid rgba(255, 255, 255, 0.24);
+            background: linear-gradient(180deg, #ff2626 0%, #cc0000 100%);
+            color: #ffffff;
+            font-weight: 800;
+            font-size: 0.92rem;
+            cursor: pointer;
+            box-shadow: 0 4px 14px rgba(220, 0, 0, 0.32);
+            transition: transform 0.12s ease, filter 0.12s ease, box-shadow 0.12s ease;
+          }
+          .ha-yt-btn:hover {
+            filter: brightness(1.07);
+            box-shadow: 0 6px 18px rgba(255, 0, 0, 0.42);
+          }
+          .ha-yt-btn:active {
+            transform: scale(0.985);
+          }
+          .ha-yt-brand {
+            display: inline-flex;
+            align-items: center;
+            gap: 9px;
+          }
+          .ha-yt-cta {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 10px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.18);
+            color: #ffffff;
+            font-size: 0.76rem;
+            font-weight: 700;
+            letter-spacing: 0.02em;
+          }
+          .ha-yt-search-btn {
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            background: linear-gradient(180deg, #ff2626 0%, #cc0000 100%);
+            color: #ffffff;
+            font-weight: 700;
+          }
+          .ha-yt-search-btn:hover {
+            filter: brightness(1.08);
+          }
         </style>
         <section class="ha-kayo-card">
           <div class="ha-kayo-head">
@@ -287,6 +375,37 @@ export function mountFireTV() {
             </span>
             <span class="ha-kayo-cta">▶ Launch</span>
           </button>
+        </section>
+
+        <section class="ha-yt-card">
+          <div class="ha-yt-head">
+            <div class="ha-yt-kicker"><span class="ha-yt-dot"></span>YouTube</div>
+            <div class="ha-yt-sub">Ad-Free via SmartTube</div>
+          </div>
+          <button type="button" class="ha-yt-btn" data-ftv-app="smarttube" aria-label="Launch SmartTube">
+            <span class="ha-yt-brand">
+              <svg width="34" height="24" viewBox="0 0 34 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                <rect x="0.5" y="0.5" width="33" height="23" rx="6" fill="#FFFFFF"/>
+                <polygon points="14,7.5 23,12 14,16.5" fill="#FF0000"/>
+              </svg>
+              <span style="font-size:1.08rem; font-weight:900; letter-spacing:-0.02em; color:#ffffff;">YouTube</span>
+            </span>
+            <span class="ha-yt-cta">▶ Open SmartTube</span>
+          </button>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <input id="yt-search-input" type="text" placeholder="Search YouTube or paste video URL…" style="flex:1; min-width:160px; padding:7px 10px; border-radius:8px; border:1px solid rgba(255,255,255,0.22); background:rgba(0,0,0,0.28); color:inherit; font-size:0.85rem;" />
+            <button type="button" class="ha-btn ha-yt-search-btn" id="yt-search-btn">Search</button>
+            <button type="button" class="ha-btn ha-btn-ghost" id="yt-search-clear" title="Clear search">Clear</button>
+          </div>
+          <div id="yt-quick-chips" style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button type="button" class="ha-btn ha-btn-ghost" style="padding:4px 9px; font-size:0.75rem;" data-yt-chip="official music videos">🎵 Music Videos</button>
+            <button type="button" class="ha-btn ha-btn-ghost" style="padding:4px 9px; font-size:0.75rem;" data-yt-chip="live world news">📰 Live News</button>
+            <button type="button" class="ha-btn ha-btn-ghost" style="padding:4px 9px; font-size:0.75rem;" data-yt-chip="sports highlights">🏆 Sports</button>
+            <button type="button" class="ha-btn ha-btn-ghost" style="padding:4px 9px; font-size:0.75rem;" data-yt-chip="full live rock concert">🎸 Concerts</button>
+            <button type="button" class="ha-btn ha-btn-ghost" style="padding:4px 9px; font-size:0.75rem;" data-yt-chip="4k hdr 60fps demo">📺 4K Demos</button>
+            <button type="button" class="ha-btn ha-btn-ghost" style="padding:4px 9px; font-size:0.75rem;" data-yt-chip="stand up comedy clips">😂 Comedy</button>
+          </div>
+          <div id="yt-search-results" style="display:flex; flex-direction:column; gap:8px; max-height:340px; overflow-y:auto;"></div>
         </section>
 
         <section class="ha-ambient-card">
@@ -365,7 +484,66 @@ export function mountFireTV() {
 
     const escHtml = (s) => String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-    let latestAmbientCfg = { url: "", title: "", presets: [] };
+    async function playYouTubeUrl(url, title) {
+      const label = title || url;
+      const res = await apiPost("/api/firetv/youtube/play", { url, title: label });
+      if (res?.ok) {
+        showToast(`Playing in SmartTube: ${label}`);
+      } else {
+        showToast(res?.error || "SmartTube playback failed");
+      }
+    }
+
+    async function runYouTubeSearch() {
+      const inp = fsBody.querySelector("#yt-search-input");
+      const out = fsBody.querySelector("#yt-search-results");
+      const btn = fsBody.querySelector("#yt-search-btn");
+      if (!inp || !out) return;
+      const q = inp.value.trim();
+      if (!q) return;
+      if (/^https?:\/\//i.test(q)) {
+        await playYouTubeUrl(q, q);
+        inp.value = "";
+        return;
+      }
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = "Searching…";
+      }
+      out.innerHTML = `<div style="font-size:0.8rem; opacity:0.8; padding:4px 2px;">Searching YouTube for “${escHtml(q)}”…</div>`;
+      try {
+        const res = await apiGet(`/api/firetv/youtube/search?q=${encodeURIComponent(q)}`);
+        const items = res?.results || [];
+        if (!items.length) {
+          out.innerHTML = `<div style="font-size:0.8rem; opacity:0.8; padding:4px 2px;">No YouTube results found for “${escHtml(q)}”.</div>`;
+          return;
+        }
+        out.innerHTML = items.map((it) => `
+          <div style="display:flex; align-items:center; gap:10px; padding:7px; border-radius:10px; background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.1);">
+            <div style="position:relative; flex-shrink:0; width:96px; height:54px; border-radius:6px; overflow:hidden; background:rgba(0,0,0,0.45);">
+              <img src="${escHtml(it.thumbnail)}" alt="" loading="lazy" style="width:100%; height:100%; object-fit:cover; display:block;" />
+              ${it.duration ? `<span style="position:absolute; right:4px; bottom:4px; background:rgba(0,0,0,0.85); color:#fff; font-size:0.65rem; font-weight:600; padding:1px 4px; border-radius:4px; line-height:1.2;">${escHtml(it.duration)}</span>` : ""}
+            </div>
+            <div style="flex:1; min-width:0; display:flex; flex-direction:column; gap:3px;">
+              <div style="font-size:0.82rem; font-weight:600; line-height:1.25; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;" title="${escHtml(it.title)}">${escHtml(it.title)}</div>
+              <div style="font-size:0.72rem; opacity:0.72; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escHtml(it.channel || "YouTube")}</div>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:4px; flex-shrink:0;">
+              <button type="button" class="ha-btn ha-yt-search-btn" style="padding:5px 11px; font-size:0.76rem;" data-yt-play="${escHtml(it.url)}" data-yt-title="${escHtml(it.title)}">▶ Play</button>
+            </div>
+          </div>
+        `).join("");
+      } catch (_) {
+        out.innerHTML = `<div style="font-size:0.8rem; color:#fca5a5; padding:4px 2px;">YouTube search failed.</div>`;
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = "Search";
+        }
+      }
+    }
+
+        let latestAmbientCfg = { url: "", title: "", presets: [] };
 
     function isAmbientPinned(url) {
       return (latestAmbientCfg.presets || []).some((p) => p.url === url);
@@ -506,7 +684,10 @@ export function mountFireTV() {
     }
 
     fsBody.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && e.target.id === "ambient-search-input") {
+      if (e.key === "Enter" && e.target.id === "yt-search-input") {
+        e.preventDefault();
+        runYouTubeSearch();
+      } else if (e.key === "Enter" && e.target.id === "ambient-search-input") {
         e.preventDefault();
         runAmbientSearch();
       } else if (e.key === "Enter" && (e.target.id === "ambient-pin-url" || e.target.id === "ambient-pin-title")) {
@@ -521,6 +702,34 @@ export function mountFireTV() {
       if (appBtn) {
         const app = appBtn.getAttribute("data-ftv-app");
         await sendAction("/api/firetv/launch", { app }, `Launching ${app === "kayo" ? "Kayo Sports" : "SmartTube"}…`);
+        return;
+      }
+      if (e.target.closest("#yt-search-btn")) {
+        await runYouTubeSearch();
+        return;
+      }
+      if (e.target.closest("#yt-search-clear")) {
+        const inp = fsBody.querySelector("#yt-search-input");
+        const out = fsBody.querySelector("#yt-search-results");
+        if (inp) {
+          inp.value = "";
+          inp.focus();
+        }
+        if (out) out.innerHTML = "";
+        return;
+      }
+      const ytChip = e.target.closest("[data-yt-chip]");
+      if (ytChip) {
+        const inp = fsBody.querySelector("#yt-search-input");
+        if (inp) inp.value = ytChip.getAttribute("data-yt-chip") || "";
+        await runYouTubeSearch();
+        return;
+      }
+      const ytPlay = e.target.closest("[data-yt-play]");
+      if (ytPlay) {
+        const url = ytPlay.getAttribute("data-yt-play");
+        const title = ytPlay.getAttribute("data-yt-title") || url;
+        await playYouTubeUrl(url, title);
         return;
       }
       if (e.target.closest("[data-ftv-ambient]")) {

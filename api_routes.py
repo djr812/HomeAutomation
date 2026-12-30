@@ -2389,6 +2389,129 @@ def build_api_router(
         _audit(user, request, "firetv.ambient", target="bar_firetv")
         return {"ok": True, "firetv": state}
 
+    def _youtube_state_path():
+        from pathlib import Path
+        return Path(__file__).resolve().parent / "data" / "youtube_state.json"
+
+    def _load_youtube_cfg() -> dict:
+        import json
+        p_yt = _youtube_state_path()
+        if p_yt.exists():
+            try:
+                raw = json.loads(p_yt.read_text(encoding="utf-8"))
+                return {
+                    "pins": list(raw.get("pins") or []),
+                    "recent": list(raw.get("recent") or []),
+                }
+            except Exception:
+                pass
+        return {"pins": [], "recent": []}
+
+    def _save_youtube_cfg(cfg: dict) -> None:
+        import json
+        p_yt = _youtube_state_path()
+        p_yt.parent.mkdir(parents=True, exist_ok=True)
+        p_yt.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
+
+    @router.get("/firetv/youtube/config")
+    async def api_firetv_youtube_config_get():
+        return {"ok": True, **_load_youtube_cfg()}
+
+    @router.post("/firetv/youtube/config")
+    async def api_firetv_youtube_config_set(request: Request):
+        user, err = _require_write(request)
+        if err is not None:
+            return err
+        assert user is not None
+        try:
+            data = await _read_json(
+                request,
+                allowed={"url", "title", "pin", "remove_pin_url", "clear_recent"},
+            )
+            cfg = _load_youtube_cfg()
+            remove_url = _opt_str(data, "remove_pin_url")
+            if remove_url:
+                cfg["pins"] = [x for x in cfg.get("pins", []) if x.get("url") != remove_url]
+            if data.get("clear_recent"):
+                cfg["recent"] = []
+            url = _opt_str(data, "url")
+            title = _opt_str(data, "title") or url
+            if url and data.get("pin", True):
+                pins = [x for x in cfg.get("pins", []) if x.get("url") != url]
+                pins.insert(0, {"title": title, "url": url})
+                cfg["pins"] = pins[:24]
+            _save_youtube_cfg(cfg)
+        except ValueError as exc:
+            return _err(str(exc), 400)
+        except Exception as exc:
+            return _err(f"Failed to save YouTube config: {exc}", 500)
+        _audit(user, request, "firetv.youtube.config", target="bar_firetv")
+        return {"ok": True, **cfg}
+
+    @router.get("/firetv/youtube/search")
+    async def api_firetv_youtube_search(q: str = ""):
+        import asyncio
+        q = q.strip()
+        if not q:
+            return {"ok": True, "results": []}
+
+        def _search():
+            import yt_dlp
+            opts = {"quiet": True, "no_warnings": True, "extract_flat": True, "skip_download": True}
+            with yt_dlp.YoutubeDL(opts) as ydl:
+                info = ydl.extract_info(f"ytsearch12:{q}", download=False) or {}
+            out = []
+            for e in info.get("entries") or []:
+                vid = e.get("id")
+                if not vid:
+                    continue
+                dur = e.get("duration")
+                dur_str = ""
+                if isinstance(dur, (int, float)) and dur > 0:
+                    m, s = divmod(int(dur), 60)
+                    h, m = divmod(m, 60)
+                    dur_str = f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
+                out.append({
+                    "id": vid,
+                    "title": e.get("title") or vid,
+                    "url": f"https://www.youtube.com/watch?v={vid}",
+                    "channel": e.get("channel") or e.get("uploader") or "",
+                    "duration": dur_str,
+                    "thumbnail": f"https://i.ytimg.com/vi/{vid}/mqdefault.jpg",
+                })
+            return out
+
+        try:
+            results = await asyncio.to_thread(_search)
+            return {"ok": True, "results": results}
+        except Exception as exc:
+            return _err(f"YouTube search failed: {exc}", 502)
+
+    @router.post("/firetv/youtube/play")
+    async def api_firetv_youtube_play(request: Request):
+        user, err = _require_write(request)
+        if err is not None:
+            return err
+        assert user is not None
+        try:
+            data = await _read_json(request, allowed={"url", "title"}, allow_empty=False)
+            url = _opt_str(data, "url")
+            if not url or not (url.startswith("http://") or url.startswith("https://")):
+                raise ValueError("A valid http(s) YouTube URL is required.")
+            title = _opt_str(data, "title") or url
+            state = await hw.firetv.launch_youtube(url)
+            cfg = _load_youtube_cfg()
+            recent = [x for x in cfg.get("recent", []) if x.get("url") != url]
+            recent.insert(0, {"title": title, "url": url})
+            cfg["recent"] = recent[:10]
+            _save_youtube_cfg(cfg)
+        except ValueError as exc:
+            return _err(str(exc), 400)
+        except Exception as exc:
+            return _err(f"SmartTube playback failed: {exc}", 502)
+        _audit(user, request, "firetv.youtube.play", target="bar_firetv")
+        return {"ok": True, "firetv": state, "config": cfg}
+
     def _servery_state_path():
         from pathlib import Path
         return Path(__file__).resolve().parent / "data" / "servery_light_state.json"
