@@ -174,7 +174,10 @@ export function mountStatusBanner(dashboard) {
     const yamahaOn = isZoneOn(zones.main) || isZoneOn(zones.zone2);
     entries.push({ label: "Yamaha AVR", text: yamahaOn ? "On" : "Off", active: yamahaOn, modal: "modal-amps", icon: "🔊" });
     const fosiOn = Boolean(latestBroadlink?.fosi_amp?.power);
-    entries.push({ label: "Fosi Amp", text: fosiOn ? "On" : "Off", active: fosiOn, modal: "modal-amps", icon: "🔊" });
+    const fosiIn = String(latestBroadlink?.fosi_amp?.input || "").toLowerCase();
+    const fosiInLabel = fosiIn === "optical" ? "Optical" : (fosiIn === "line" ? "Line" : "");
+    const fosiText = fosiOn ? (fosiInLabel ? `On (${fosiInLabel})` : "On") : "Off";
+    entries.push({ label: "Fosi Amp", text: fosiText, active: fosiOn, modal: "modal-amps", icon: "🔊" });
 
     // Always show Main Zone and Zone 2 (even when Off)
     const subwavePlaying = Boolean(latestYamaha?.subwave?.playing);

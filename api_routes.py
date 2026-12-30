@@ -2587,9 +2587,16 @@ def build_api_router(
     async def api_broadlink_state(request: Request):
         body = await request.json()
         device = str(body.get("device") or "").strip()
-        if not device or "power" not in body:
-            return JSONResponse({"ok": False, "error": "Missing device or power"}, status_code=400)
-        res = await asyncio.to_thread(hw.broadlink.set_assumed_power, device, bool(body["power"]))
+        has_power = "power" in body
+        has_input = "input" in body
+        if not device or (not has_power and not has_input):
+            return JSONResponse({"ok": False, "error": "Missing device, power, or input"}, status_code=400)
+        res = {"ok": True}
+        if has_power:
+            res = await asyncio.to_thread(hw.broadlink.set_assumed_power, device, bool(body["power"]))
+        if has_input:
+            inp = str(body["input"] or "").strip().lower()
+            res = await asyncio.to_thread(hw.broadlink.set_assumed_input, device, inp)
         return {**res, "broadlink": hw.broadlink.get_state()}
 
 

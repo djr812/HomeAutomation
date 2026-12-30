@@ -41,15 +41,29 @@ export function mountBroadlink() {
 
   if (fosiBody) {
     fosiBody.innerHTML = `
-      <div class="bl-feedback" style="margin-bottom:12px; font-size:0.85rem; opacity:0.85;">
+      <div class="bl-feedback" style="margin-bottom:10px; font-size:0.85rem; opacity:0.85;">
         Ready — tap any button to transmit IR.
       </div>
+      <div id="fosi-state-badge" style="margin-bottom:12px; padding:8px 12px; border-radius:10px; background:rgba(255,255,255,0.06); font-size:0.88rem; display:inline-block;">
+        Power: … · Input: …
+      </div>
       <section class="bl-group">
-        <div style="display:flex; flex-wrap:wrap; gap:10px;">
+        <div style="font-size:0.82rem; opacity:0.75; margin-bottom:6px;">Power &amp; Volume (IR)</div>
+        <div style="display:flex; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
           <button type="button" class="ha-btn" data-bl-dev="fosi_amp" data-bl-cmd="power" data-bl-label="Fosi Power">⏻ Power</button>
           <button type="button" class="ha-btn" data-bl-dev="fosi_amp" data-bl-cmd="volume_down" data-bl-label="Fosi Vol −">🔉 Vol −</button>
           <button type="button" class="ha-btn" data-bl-dev="fosi_amp" data-bl-cmd="volume_up" data-bl-label="Fosi Vol +">🔊 Vol +</button>
           <button type="button" class="ha-btn" data-bl-resync="fosi_amp" data-bl-label="Fosi Amp">🔄 Sync: …</button>
+        </div>
+        <div style="font-size:0.82rem; opacity:0.75; margin-bottom:6px;">Input Select (IR)</div>
+        <div style="display:flex; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+          <button type="button" class="ha-btn" data-bl-dev="fosi_amp" data-bl-cmd="input_optical" data-bl-label="Fosi Optical (Bar TV)">📺 Optical (Bar TV)</button>
+          <button type="button" class="ha-btn" data-bl-dev="fosi_amp" data-bl-cmd="input_line" data-bl-label="Fosi Line (Zone 2)">🎵 Line (Zone 2)</button>
+        </div>
+        <div style="font-size:0.82rem; opacity:0.75; margin-bottom:6px;">Resync Tracked Input (No IR Sent)</div>
+        <div style="display:flex; flex-wrap:wrap; gap:10px;">
+          <button type="button" class="ha-btn" data-bl-resync-input="fosi_amp" data-bl-input="optical" data-bl-label="Fosi Input">🔄 Mark Optical</button>
+          <button type="button" class="ha-btn" data-bl-resync-input="fosi_amp" data-bl-input="line" data-bl-label="Fosi Input">🔄 Mark Line</button>
         </div>
       </section>
     `;
@@ -134,6 +148,7 @@ export function mountBroadlink() {
   }
 
   let blPower = {};
+  let blInput = {};
 
   function applyBroadlinkState(payload) {
     const root = payload?.broadlink || payload || {};
@@ -141,7 +156,10 @@ export function mountBroadlink() {
     if (bag && typeof bag === "object") {
       for (const [k, v] of Object.entries(bag)) {
         if (typeof v === "boolean") blPower[k] = v;
-        else if (v && typeof v === "object" && typeof v.power === "boolean") blPower[k] = v.power;
+        else if (v && typeof v === "object") {
+          if (typeof v.power === "boolean") blPower[k] = v.power;
+          if (typeof v.input === "string") blInput[k] = v.input.toLowerCase();
+        }
       }
     }
     document.querySelectorAll("button[data-bl-resync]").forEach((b) => {
@@ -149,6 +167,20 @@ export function mountBroadlink() {
       const on = Boolean(blPower[dev]);
       b.textContent = `🔄 Tracked: ${on ? "ON" : "OFF"} (Flip)`;
       b.title = "Flip tracked state without sending IR/RF";
+    });
+    const fosiBadge = document.getElementById("fosi-state-badge");
+    if (fosiBadge) {
+      const pwr = blPower.fosi_amp ? "ON" : "OFF";
+      const inp = blInput.fosi_amp === "optical" ? "Optical (Bar TV)" : (blInput.fosi_amp === "line" ? "Line (Zone 2)" : "Unknown");
+      fosiBadge.textContent = `Tracked State — Power: ${pwr} · Input: ${inp}`;
+    }
+    document.querySelectorAll("button[data-bl-resync-input]").forEach((b) => {
+      const dev = b.dataset.blResyncInput;
+      const target = b.dataset.blInput;
+      const active = blInput[dev] === target;
+      b.classList.toggle("ha-btn-primary", active);
+      const pretty = target === "optical" ? "Optical" : "Line";
+      b.textContent = active ? `✓ Tracked: ${pretty}` : `🔄 Mark ${pretty}`;
     });
   }
 
@@ -180,6 +212,37 @@ export function mountBroadlink() {
       if (fansPill) fansPill.textContent = "Offline";
       if (ampPill) ampPill.textContent = "Offline";
     });
+
+  // 1-tap Input ReSync handler (updates tracked input without transmitting IR)
+  document.addEventListener("click", async (ev) => {
+    const btn = ev.target.closest("button[data-bl-resync-input]");
+    if (!btn || btn.disabled) return;
+    const modalBody = btn.closest(".ha-modal-body");
+    const feedback = modalBody ? modalBody.querySelector(".bl-feedback") : null;
+    const dev = btn.dataset.blResyncInput;
+    const inp = btn.dataset.blInput;
+    const label = btn.dataset.blLabel || dev;
+    btn.disabled = true;
+    if (feedback) feedback.textContent = `Resyncing ${label} → ${inp} (no IR)…`;
+    try {
+      const r = await fetch("/api/broadlink/state", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ device: dev, input: inp }),
+      });
+      const data = await r.json();
+      if (data?.ok) {
+        applyBroadlinkState(data);
+        if (feedback) feedback.textContent = `Tracked ${label} set to ${inp} (no IR sent).`;
+      } else if (feedback) {
+        feedback.textContent = data?.error || "Input resync failed.";
+      }
+    } catch (err) {
+      if (feedback) feedback.textContent = `Input resync error: ${err}`;
+    } finally {
+      btn.disabled = false;
+    }
+  });
 
   // 1-tap ReSync handler (flips tracked state without transmitting IR/RF)
   document.addEventListener("click", async (ev) => {
