@@ -233,56 +233,86 @@ class HardwareManager:
             logger.debug("Media TV ping error for %s: %s", ip, exc)
             return False
 
+    async def _check_tcp_port(self, ip: str, port: int, timeout: float = 1.5) -> bool:
+        try:
+            reader, writer = await asyncio.wait_for(
+                asyncio.open_connection(ip, port),
+                timeout=timeout,
+            )
+            writer.close()
+            try:
+                await writer.wait_closed()
+            except Exception:
+                pass
+            return True
+        except Exception:
+            return False
+
     async def _watch_media_tv(self) -> None:
         ip = os.getenv("MEDIA_TV_IP", "10.1.1.179").strip()
         if not ip:
             return
+        port = int(os.getenv("MEDIA_TV_PORT", "8001"))
         poll_sec = 5.0
+        hit_threshold = 3
         miss_threshold = 2
         tv_on: bool | None = None
+        hits = 0
         misses = 0
-        logger.info("Media TV watcher started for %s (poll=%.0fs, debounce=%d misses)", ip, poll_sec, miss_threshold)
+        logger.info(
+            "Media TV watcher started for %s:%d (poll=%.0fs, on_debounce=%d hits, off_debounce=%d misses)",
+            ip,
+            port,
+            poll_sec,
+            hit_threshold,
+            miss_threshold,
+        )
         try:
             while self._started:
-                alive = await self._ping_host(ip)
+                alive = (await self._ping_host(ip)) and (await self._check_tcp_port(ip, port))
                 if tv_on is None:
                     # Seed initial state on startup without triggering
                     tv_on = alive
+                    hits = 0
                     misses = 0
-                    logger.info("Media TV initial state (%s): %s", ip, "ON" if tv_on else "OFF")
+                    logger.info("Media TV initial state (%s:%d): %s", ip, port, "ON" if tv_on else "OFF")
                 elif alive:
                     misses = 0
                     if not tv_on:
-                        tv_on = True
-                        logger.info("Media TV (%s) transitioned OFF -> ON", ip)
-                        try:
-                            snap = self.yamaha.get_state() if hasattr(self.yamaha, "get_state") else {}
-                            main = (snap.get("zones") or {}).get("main") or {}
-                            power = str(main.get("power") or "").strip().lower()
-                            main_on = bool(main.get("on")) or power == "on"
-                            if not main_on:
-                                logger.info("RX-V6A Main Zone is OFF; powering on for Media TV")
-                                await self.yamaha.set_power("main", True)
-                                if self._on_event:
-                                    try:
-                                        self._on_event(
-                                            "media_tv_auto_wake",
-                                            "yamaha:main",
-                                            f"Media TV ({ip}) OFF -> ON; powered on RX-V6A Main Zone",
-                                        )
-                                    except Exception as log_exc:
-                                        logger.debug("Failed to log media_tv_auto_wake event: %s", log_exc)
-                            else:
-                                logger.info("RX-V6A Main Zone already ON; no action needed")
-                        except Exception as exc:
-                            logger.warning("Media TV watcher failed to power on RX-V6A: %s", exc)
+                        hits += 1
+                        if hits >= hit_threshold:
+                            tv_on = True
+                            hits = 0
+                            logger.info("Media TV (%s:%d) transitioned OFF -> ON", ip, port)
+                            try:
+                                snap = self.yamaha.get_state() if hasattr(self.yamaha, "get_state") else {}
+                                main = (snap.get("zones") or {}).get("main") or {}
+                                power = str(main.get("power") or "").strip().lower()
+                                main_on = bool(main.get("on")) or power == "on"
+                                if not main_on:
+                                    logger.info("RX-V6A Main Zone is OFF; powering on for Media TV")
+                                    await self.yamaha.set_power("main", True)
+                                    if self._on_event:
+                                        try:
+                                            self._on_event(
+                                                "media_tv_auto_wake",
+                                                "yamaha:main",
+                                                f"Media TV ({ip}:{port}) OFF -> ON; powered on RX-V6A Main Zone",
+                                            )
+                                        except Exception as log_exc:
+                                            logger.debug("Failed to log media_tv_auto_wake event: %s", log_exc)
+                                else:
+                                    logger.info("RX-V6A Main Zone already ON; no action needed")
+                            except Exception as exc:
+                                logger.warning("Media TV watcher failed to power on RX-V6A: %s", exc)
                 else:
+                    hits = 0
                     if tv_on:
                         misses += 1
                         if misses >= miss_threshold:
                             tv_on = False
                             misses = 0
-                            logger.info("Media TV (%s) transitioned ON -> OFF", ip)
+                            logger.info("Media TV (%s:%d) transitioned ON -> OFF", ip, port)
                 await asyncio.sleep(poll_sec)
         except asyncio.CancelledError:
             logger.info("Media TV watcher stopped.")
