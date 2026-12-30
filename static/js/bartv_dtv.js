@@ -9,6 +9,23 @@ async function apiJson(url, method = "GET", body = null) {
 const escHtml = (s) =>
   String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
+const FAVS_STORAGE_KEY = "ha_dtv_favs_v1";
+
+function loadFavs() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(FAVS_STORAGE_KEY) || "[]");
+    return new Set(Array.isArray(raw) ? raw.map(String) : []);
+  } catch (_) {
+    return new Set();
+  }
+}
+
+function saveFavs(favSet) {
+  try {
+    localStorage.setItem(FAVS_STORAGE_KEY, JSON.stringify([...favSet]));
+  } catch (_) {}
+}
+
 let dtvStatusEl = null;
 function setDtvStatus(msg) {
   if (dtvStatusEl) dtvStatusEl.textContent = msg;
@@ -16,6 +33,9 @@ function setDtvStatus(msg) {
 
 let guideOpen = false;
 let activeChannel = null;
+let activeFilter = "all";
+let lastGuide = null;
+let favChannels = loadFavs();
 
 function getNetworkTheme(ch, name) {
   const num = String(ch || "").trim();
@@ -103,9 +123,9 @@ function calcProgressPct(timeStr) {
 
 function syncActiveChannelCard(container) {
   if (!container) return;
-  container.querySelectorAll("[data-dtv-ch]").forEach((btn) => {
-    const isActive = activeChannel && btn.getAttribute("data-dtv-ch") === String(activeChannel);
-    btn.classList.toggle("ha-dtv-card-active", Boolean(isActive));
+  container.querySelectorAll("[data-dtv-ch]").forEach((card) => {
+    const isActive = activeChannel && card.getAttribute("data-dtv-ch") === String(activeChannel);
+    card.classList.toggle("ha-dtv-card-active", Boolean(isActive));
   });
 }
 
@@ -145,23 +165,61 @@ async function tuneChannel(ch, name, container) {
   }
 }
 
-function renderDtvModal(container, guide) {
-  const channels = guide?.ok ? (guide.channels || []) : [];
-  const updated = guide?.updated_at ? `Guide updated ${guide.updated_at}` : (guide?.error || "Guide unavailable");
+function renderDtvGrid(container, channels) {
+  const grid = container.querySelector("#dtv-channels-grid");
+  const filterBar = container.querySelector("#dtv-filter-bar");
+  if (!grid) return;
 
-  const tilesHtml = channels.map((c) => {
+  if (filterBar) {
+    const favCount = channels.filter((c) => favChannels.has(String(c.channel))).length;
+    const favChip = filterBar.querySelector('[data-dtv-filter="favs"]');
+    if (favChip) favChip.textContent = favCount ? `★ Favourites (${favCount})` : "★ Favourites";
+    filterBar.querySelectorAll("[data-dtv-filter]").forEach((btn) => {
+      btn.classList.toggle("ha-dtv-chip-active", btn.getAttribute("data-dtv-filter") === activeFilter);
+    });
+  }
+
+  let filtered = channels.filter((c) => {
+    const chStr = String(c.channel);
+    const theme = getNetworkTheme(c.channel, c.name);
+    if (activeFilter === "favs") return favChannels.has(chStr);
+    if (activeFilter === "hd") return /\bHD\b/i.test(String(c.name || ""));
+    if (activeFilter !== "all") return theme.key === activeFilter;
+    return true;
+  });
+
+  if (activeFilter === "all") {
+    filtered = [...filtered].sort((a, b) => {
+      const aFav = favChannels.has(String(a.channel)) ? 0 : 1;
+      const bFav = favChannels.has(String(b.channel)) ? 0 : 1;
+      return aFav - bFav;
+    });
+  }
+
+  if (!filtered.length) {
+    grid.innerHTML =
+      activeFilter === "favs"
+        ? `<p class="muted small" style="grid-column:1/-1; margin:0.4rem 0;">No favourite channels pinned yet — tap ☆ on any channel card to pin it here.</p>`
+        : `<p class="muted small" style="grid-column:1/-1; margin:0.4rem 0;">No channels match this filter.</p>`;
+    return;
+  }
+
+  grid.innerHTML = filtered.map((c) => {
+    const chStr = String(c.channel);
     const theme = getNetworkTheme(c.channel, c.name);
     const pct = calcProgressPct(c.time);
     const isHd = /\bHD\b/i.test(String(c.name || ""));
-    const isActive = activeChannel && String(c.channel) === String(activeChannel);
+    const isFav = favChannels.has(chStr);
+    const isActive = activeChannel && chStr === String(activeChannel);
     return `
-      <button type="button" class="ha-dtv-card${isActive ? " ha-dtv-card-active" : ""}" data-dtv-ch="${escHtml(c.channel)}" data-dtv-name="${escHtml(c.name)}"
+      <div role="button" tabindex="0" class="ha-dtv-card${isActive ? " ha-dtv-card-active" : ""}" data-dtv-ch="${escHtml(c.channel)}" data-dtv-name="${escHtml(c.name)}"
         style="--dtv-bg:${theme.bg}; --dtv-border:${theme.border}; --dtv-accent:${theme.accent}; --dtv-badge-bg:${theme.badgeBg}; --dtv-badge-text:${theme.badgeText};">
         <div class="ha-dtv-card-top">
           <span class="ha-dtv-ch-badge">${escHtml(c.channel)}</span>
           <span class="ha-dtv-ch-name">${escHtml(c.name)}</span>
           ${isHd ? `<span class="ha-dtv-hd-pill">HD</span>` : ""}
           <span class="ha-dtv-tuned-pill">ON</span>
+          <button type="button" class="ha-dtv-fav-btn${isFav ? " is-fav" : ""}" data-dtv-fav="${escHtml(c.channel)}" title="${isFav ? "Remove from favourites" : "Pin to favourites"}" aria-label="${isFav ? "Remove from favourites" : "Pin to favourites"}">${isFav ? "★" : "☆"}</button>
         </div>
         <div class="ha-dtv-now" title="${escHtml(c.now)}">${escHtml(c.now || "No guide data")}</div>
         <div class="ha-dtv-meta">
@@ -171,9 +229,15 @@ function renderDtvModal(container, guide) {
         <div class="ha-dtv-progress-track">
           <div class="ha-dtv-progress-fill" style="width:${pct !== null ? pct : 0}%;"></div>
         </div>
-      </button>
+      </div>
     `;
   }).join("");
+}
+
+function renderDtvModal(container, guide) {
+  lastGuide = guide;
+  const channels = guide?.ok ? (guide.channels || []) : [];
+  const updated = guide?.updated_at ? `Guide updated ${guide.updated_at}` : (guide?.error || "Guide unavailable");
 
   container.innerHTML = `
     <style>
@@ -195,6 +259,31 @@ function renderDtvModal(container, guide) {
         padding-left: 0.5rem;
         border-left: 1px solid rgba(255, 255, 255, 0.12);
       }
+      .ha-dtv-filters {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4rem;
+        margin-bottom: 0.65rem;
+      }
+      .ha-dtv-chip {
+        padding: 0.3rem 0.72rem;
+        border-radius: 999px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        background: rgba(255, 255, 255, 0.05);
+        color: inherit;
+        font-size: 0.76rem;
+        font-weight: 700;
+        cursor: pointer;
+        transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+      }
+      .ha-dtv-chip:hover {
+        background: rgba(255, 255, 255, 0.11);
+      }
+      .ha-dtv-chip-active {
+        background: var(--chip-accent, rgba(56, 189, 248, 0.24));
+        border-color: var(--chip-border, rgba(56, 189, 248, 0.65));
+        color: var(--chip-text, #e0f2fe);
+      }
       .ha-dtv-grid {
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
@@ -213,6 +302,7 @@ function renderDtvModal(container, guide) {
         background: var(--dtv-bg);
         color: inherit;
         cursor: pointer;
+        user-select: none;
         box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 3px 10px rgba(0, 0, 0, 0.16);
         transition: transform 0.12s ease, filter 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease;
       }
@@ -230,7 +320,7 @@ function renderDtvModal(container, guide) {
       .ha-dtv-card-top {
         display: flex;
         align-items: center;
-        gap: 0.45rem;
+        gap: 0.4rem;
         width: 100%;
       }
       .ha-dtv-ch-badge {
@@ -278,6 +368,25 @@ function renderDtvModal(container, guide) {
       }
       .ha-dtv-card-active .ha-dtv-tuned-pill {
         display: inline-block;
+      }
+      .ha-dtv-fav-btn {
+        background: none;
+        border: none;
+        color: rgba(255, 255, 255, 0.45);
+        font-size: 1rem;
+        line-height: 1;
+        padding: 0 2px;
+        cursor: pointer;
+        flex-shrink: 0;
+        transition: transform 0.12s ease, color 0.12s ease;
+      }
+      .ha-dtv-fav-btn:hover {
+        color: #fde047;
+        transform: scale(1.15);
+      }
+      .ha-dtv-fav-btn.is-fav {
+        color: #facc15;
+        text-shadow: 0 0 8px rgba(250, 204, 21, 0.55);
       }
       .ha-dtv-now {
         font-size: 0.82rem;
@@ -333,14 +442,23 @@ function renderDtvModal(container, guide) {
       </span>
     </div>
 
+    <div id="dtv-filter-bar" class="ha-dtv-filters">
+      <button type="button" class="ha-dtv-chip" data-dtv-filter="all">All</button>
+      <button type="button" class="ha-dtv-chip" data-dtv-filter="favs" style="--chip-accent:rgba(250,204,21,0.22); --chip-border:rgba(250,204,21,0.65); --chip-text:#fef08a;">★ Favourites</button>
+      <button type="button" class="ha-dtv-chip" data-dtv-filter="abc" style="--chip-accent:rgba(6,182,212,0.24); --chip-border:rgba(34,211,238,0.65); --chip-text:#a5f3fc;">ABC</button>
+      <button type="button" class="ha-dtv-chip" data-dtv-filter="sbs" style="--chip-accent:rgba(168,85,247,0.24); --chip-border:rgba(192,132,252,0.65); --chip-text:#e9d5ff;">SBS</button>
+      <button type="button" class="ha-dtv-chip" data-dtv-filter="seven" style="--chip-accent:rgba(239,68,68,0.24); --chip-border:rgba(248,113,113,0.65); --chip-text:#fecaca;">7</button>
+      <button type="button" class="ha-dtv-chip" data-dtv-filter="nine" style="--chip-accent:rgba(59,130,246,0.24); --chip-border:rgba(96,165,250,0.65); --chip-text:#bfdbfe;">9</button>
+      <button type="button" class="ha-dtv-chip" data-dtv-filter="ten" style="--chip-accent:rgba(245,158,11,0.24); --chip-border:rgba(251,191,36,0.65); --chip-text:#fde68a;">10</button>
+      <button type="button" class="ha-dtv-chip" data-dtv-filter="hd">HD</button>
+    </div>
+
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.55rem;">
       <span class="small muted">${escHtml(updated)}</span>
       <span id="dtv-status-line" class="small muted">Ready</span>
     </div>
 
-    <div class="ha-dtv-grid">
-      ${tilesHtml || `<p class="muted small">No channels loaded.</p>`}
-    </div>
+    <div id="dtv-channels-grid" class="ha-dtv-grid"></div>
 
     <div class="ha-dtv-numpad">
       <span class="small muted" style="margin-right:0.35rem;">Numpad:</span>
@@ -351,6 +469,7 @@ function renderDtvModal(container, guide) {
   `;
 
   dtvStatusEl = container.querySelector("#dtv-status-line");
+  renderDtvGrid(container, channels);
 
   container.querySelector("[data-dtv-source]")?.addEventListener("click", async () => {
     setDtvStatus("Switching Source / Input…");
@@ -384,10 +503,34 @@ function renderDtvModal(container, guide) {
     });
   });
 
-  container.querySelectorAll("[data-dtv-ch]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      tuneChannel(btn.getAttribute("data-dtv-ch"), btn.getAttribute("data-dtv-name"), container);
-    });
+  container.querySelector("#dtv-filter-bar")?.addEventListener("click", (e) => {
+    const chip = e.target.closest("[data-dtv-filter]");
+    if (!chip) return;
+    activeFilter = chip.getAttribute("data-dtv-filter") || "all";
+    renderDtvGrid(container, channels);
+  });
+
+  const gridEl = container.querySelector("#dtv-channels-grid");
+  gridEl?.addEventListener("click", (e) => {
+    const favBtn = e.target.closest("[data-dtv-fav]");
+    if (favBtn) {
+      e.stopPropagation();
+      const ch = String(favBtn.getAttribute("data-dtv-fav"));
+      if (favChannels.has(ch)) {
+        favChannels.delete(ch);
+        setDtvStatus(`Removed Ch ${ch} from favourites`);
+      } else {
+        favChannels.add(ch);
+        setDtvStatus(`Pinned Ch ${ch} to favourites`);
+      }
+      saveFavs(favChannels);
+      renderDtvGrid(container, channels);
+      return;
+    }
+    const card = e.target.closest("[data-dtv-ch]");
+    if (card) {
+      tuneChannel(card.getAttribute("data-dtv-ch"), card.getAttribute("data-dtv-name"), container);
+    }
   });
 }
 
