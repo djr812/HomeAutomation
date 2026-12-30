@@ -1638,6 +1638,8 @@ def build_api_router(
             elif ("server" in z2_in or "dlna" in z2_in) and getattr(hw, "navidrome", None) and hw.navidrome._playback == "playing" and hw.navidrome._index >= 0:
                 await hw.mc20.set_input("server")
                 await hw.navidrome.play_index(hw.navidrome._index, target="mc20")
+            elif ("server" in z2_in or "dlna" in z2_in) and getattr(hw.yamaha, "subwave_stream_url", None):
+                await hw.mc20.play_subwave(hw.yamaha.subwave_stream_url)
             elif "net_radio" in z2_in or "radio" in z2_in:
                 await hw.mc20.set_input("net_radio")
         except Exception:
