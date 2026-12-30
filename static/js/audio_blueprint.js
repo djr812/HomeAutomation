@@ -53,6 +53,11 @@ function showJukeboxPrompt(sourceId) {
     if (jpTitleEl) jpTitleEl.textContent = "Open Navidrome Jukebox?";
     if (jpSubEl) jpSubEl.textContent = "Route applied. Jump to the Navidrome Jukebox to pick music and start playback?";
     if (jpOpenBtn) jpOpenBtn.textContent = "Open Navidrome Jukebox";
+  } else if (sourceId === "net_radio") {
+    jpTargetModal = "modal-radio";
+    if (jpTitleEl) jpTitleEl.textContent = "Open Internet Radio?";
+    if (jpSubEl) jpSubEl.textContent = "Route applied. Jump to Internet Radio to pick a station and start listening?";
+    if (jpOpenBtn) jpOpenBtn.textContent = "Open Internet Radio";
   } else {
     return;
   }
@@ -345,7 +350,7 @@ async function applyStagedPatch() {
     applyingPatch = false;
     patchGoBtn.textContent = "Go";
     if (routingOverlayEl) routingOverlayEl.hidden = true;
-    if (patchSucceeded && (routedSource === "spotify" || routedSource === "navidrome")) showJukeboxPrompt(routedSource);
+    if (patchSucceeded && (routedSource === "spotify" || routedSource === "navidrome" || routedSource === "net_radio")) showJukeboxPrompt(routedSource);
     updatePatchBar();
   }
 }
