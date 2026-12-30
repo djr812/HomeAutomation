@@ -97,6 +97,7 @@ class HardwareManager:
         nd_cfg = copy.deepcopy(cfg.get("navidrome") or {})
         self.navidrome = NavidromeDriver(nd_cfg, yamaha=self.yamaha, mc20=self.mc20)
         self._last_yamaha_main_on = None
+        self._last_yamaha_zone2_on = None
         self.yamaha.on_state_change = self._on_yamaha_state_change
         self.spotify = SpotifyDriver(token_path=Path(__file__).resolve().parent.parent / 'spotify_tokens.json')
         self.firetv = FireTVDriver(ip=str((cfg.get('firetv') or {}).get('ip', '10.1.1.122')))
@@ -162,20 +163,34 @@ class HardwareManager:
     def _on_yamaha_state_change(self, snap: dict) -> None:
         if not snap or not snap.get("online"):
             return
-        main = (snap.get("zones") or {}).get("main") or {}
+        zones = snap.get("zones") or {}
+
+        # 1. Main Zone -> SpecAnalyser auto-sync
+        main = zones.get("main") or {}
         power = str(main.get("power") or "").strip().lower()
         main_on = bool(main.get("on")) or power == "on"
-        prev = self._last_yamaha_main_on
+        prev_main = self._last_yamaha_main_on
         self._last_yamaha_main_on = main_on
-        if prev is None or main_on == prev:
-            return
-        if "spec_analyser" not in getattr(self.plugs, "slugs", ()):
-            return
-        try:
-            loop = asyncio.get_running_loop()
-            loop.create_task(self._sync_spec_analyser(main_on), name="sync-spec-analyser")
-        except RuntimeError:
-            pass
+        if prev_main is not None and main_on != prev_main:
+            if "spec_analyser" in getattr(self.plugs, "slugs", ()):
+                try:
+                    loop = asyncio.get_running_loop()
+                    loop.create_task(self._sync_spec_analyser(main_on), name="sync-spec-analyser")
+                except RuntimeError:
+                    pass
+
+        # 2. Zone 2 ON -> Standby -> Fosi HT4S auto-off
+        z2 = zones.get("zone2") or {}
+        z2_power = str(z2.get("power") or "").strip().lower()
+        z2_on = bool(z2.get("on")) or z2_power == "on"
+        prev_z2 = self._last_yamaha_zone2_on
+        self._last_yamaha_zone2_on = z2_on
+        if prev_z2 is True and not z2_on:
+            try:
+                loop = asyncio.get_running_loop()
+                loop.create_task(self._auto_off_fosi(), name="auto-off-fosi")
+            except RuntimeError:
+                pass
 
     async def _sync_spec_analyser(self, on: bool) -> None:
         try:
@@ -186,6 +201,18 @@ class HardwareManager:
                 logger.info("SpecAnalyser auto-synced to %s (Yamaha Main Zone)", "ON" if on else "OFF")
         except Exception as exc:
             logger.warning("SpecAnalyser auto-sync (%s) error: %s", on, exc)
+
+    async def _auto_off_fosi(self) -> None:
+        if not getattr(self, "broadlink", None) or not self.broadlink.enabled:
+            return
+        try:
+            if self.broadlink.get_assumed_input("fosi_amp") == "optical":
+                logger.info("Yamaha Zone 2 OFF -> skipping Fosi auto-off (Fosi is on Optical for Bar TV)")
+                return
+            res = await asyncio.to_thread(self.broadlink.ensure_power, "fosi_amp", False)
+            logger.info("Yamaha Zone 2 OFF -> Fosi auto-off: %s", res)
+        except Exception as exc:
+            logger.warning("Yamaha Zone 2 OFF -> Fosi auto-off error: %s", exc)
 
     async def start(self, connect_now: bool = True) -> dict[str, Any]:
         """Start all hardware drivers concurrently and return the initial snapshot."""
