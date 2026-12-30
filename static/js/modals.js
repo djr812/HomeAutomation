@@ -56,7 +56,6 @@ document.addEventListener("keydown", (e) => {
 syncBadge("bar-summary-badge", "tile-bar-status");
 syncBadge("pool-table-summary-badge", "tile-pool-table-status");
 syncBadge("plugs-summary-badge", "tile-plugs-status");
-syncBadge("plugs-power-badge", "tile-plugs-power");
 syncBadge("aircon-summary-badge", "tile-aircon-status");
 syncBadge("yamaha-summary-badge", "tile-yamaha-status");
 

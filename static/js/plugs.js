@@ -437,11 +437,6 @@ export function mountPlugs(dashboard) {
         currVal
       )
     );
-    const noMeterNote = createEl("p", {
-      className: "muted small plug-no-meter",
-      text: "Energy metering not reported by this plug.",
-      hidden: true,
-    });
 
     // Collapsible hardware countdown (DP 9) & relay power recovery (DP 38)
     const drawerHint = createEl("span", { className: "muted small plug-drawer-hint" });
@@ -555,7 +550,6 @@ export function mountPlugs(dashboard) {
       errorEl,
       powerBtn,
       metricsRow,
-      noMeterNote,
       drawer
     );
 
@@ -572,7 +566,6 @@ export function mountPlugs(dashboard) {
       powerState,
       powerSub,
       metricsRow,
-      noMeterNote,
       powerVal,
       voltVal,
       currVal,
@@ -743,7 +736,6 @@ export function mountPlugs(dashboard) {
 
     const hasMeter = plug.metering !== false;
     entry.metricsRow.hidden = !hasMeter;
-    entry.noMeterNote.hidden = hasMeter;
     if (hasMeter) {
       const watts = Number(plug.power_w);
       entry.powerVal.textContent = formatNumber(plug.power_w, 1, "W");
@@ -897,12 +889,16 @@ export function mountPlugs(dashboard) {
       stopCountdownTimer();
     }
 
-    const totalW = Number(slice.total_power_w || 0).toFixed(1);
-    const footerParts = [`Combined draw: ${totalW} W`];
+    const footerParts = [];
+    if (latestPlugs.some((p) => p.metering !== false)) {
+      const totalW = Number(slice.total_power_w || 0).toFixed(1);
+      footerParts.push(`Combined draw: ${totalW} W`);
+    }
     if (spares > 0) {
       footerParts.push(`${spares} spare${spares === 1 ? "" : "s"} disabled in config.yaml`);
     }
     ui.footer.textContent = footerParts.join(" \u00b7 ");
+    ui.footer.hidden = footerParts.length === 0;
   }
 
   dashboard.onRender("plugs", render);

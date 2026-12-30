@@ -138,7 +138,6 @@
       </div>
       <div class="launcher-tile-status">
         <span id="tile-plugs-status" class="ha-pill ha-pill-muted">Loading…</span>
-        <span id="tile-plugs-power" class="ha-pill ha-pill-muted">0.0 W</span>
       </div>
     </button>
 
@@ -584,7 +583,6 @@ import { apiGet, apiPost, showToast } from "/static/js/api.js";
         <h2 id="heading-plugs">Smart Plugs &amp; Relays</h2>
       </div>
       <div class="dash-card-meta">
-        <span id="plugs-power-badge" class="ha-pill ha-pill-muted">0.0 W</span>
         <span id="plugs-summary-badge" class="ha-pill ha-pill-muted">
           {% if active_plug_count is defined %}{{ active_plug_count }} active{% else %}Loading…{% endif %}
         </span>
@@ -1582,8 +1580,8 @@ import { apiGet, apiPost, showToast } from "/static/js/api.js";
 {% endblock %}
 
 {% block scripts %}
-<script type="module" src="/static/js/app.js?v=1798662931"></script>
-<script type="module" src="/static/js/modals.js?v=1798580884"></script>
+<script type="module" src="/static/js/app.js?v=1798665860"></script>
+<script type="module" src="/static/js/modals.js?v=1798665860"></script>
 <script type="module" src="/static/js/navidrome.js?v=1798576397"></script>
 <script type="module" src="/static/js/bar_autofan.js?v=2"></script>
 <script type="module" src="/static/js/media_autoclimate.js?v=1"></script>

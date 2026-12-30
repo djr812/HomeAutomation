@@ -1,4 +1,4 @@
-import { mountStatusBanner } from "./status_banner.js?v=1798567419";
+import { mountStatusBanner } from "./status_banner.js?v=1798665860";
 // Dashboard state store, live /ws stream manager, and card module host.
 
 import {
@@ -13,7 +13,7 @@ import {
 import { mountScenesAndLightning } from "./scenes_lightning.js?v=1798064776";
 import { mountBarLights } from "./bar_lights.js?v=1";
 import { mountAircon } from "./aircon.js?v=1";
-import { mountPlugs } from "./plugs.js?v=1798662931";
+import { mountPlugs } from "./plugs.js?v=1798665860";
 import { mountPoolTableLights } from "./pool_table_lights.js?v=3";
 import { mountYamaha } from "./yamaha.js?v=1798576397";
 import { mountSpotify } from "./spotify.js?v=1798656341";
@@ -247,9 +247,6 @@ function renderHeaderBadges() {
 
   const plugs = state.plugs;
   if (plugs) {
-    const watts = Number(plugs.total_power_w || 0);
-    setPill("plugs-power-badge", `${watts.toFixed(1)} W`, watts > 0 ? "ha-pill-accent" : "ha-pill-muted");
-
     const total = Number(plugs.total_count ?? (plugs.plugs || []).length);
     const online = Number(plugs.online_count ?? 0);
     const offlineAlerts = Number(plugs.offline_alert_count ?? (total - online));
