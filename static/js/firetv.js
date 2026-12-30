@@ -160,11 +160,27 @@ export function mountFireTV() {
         <section style="border:1px solid var(--border, rgba(255,255,255,0.12)); border-radius:12px; padding:12px; display:flex; flex-direction:column; gap:10px;">
           <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
             <div style="font-size:0.78rem; opacity:0.75; text-transform:uppercase; letter-spacing:0.04em;">Ambient Visuals</div>
-            <div id="ambient-current-label" style="font-size:0.78rem; opacity:0.75;">Ambient: Default</div>
+            <div id="ambient-current-label" style="font-size:0.78rem; opacity:0.75; max-width:260px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Ambient: Default</div>
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
             <button type="button" class="ha-btn ha-btn-primary" data-ftv-ambient="1">✨ Launch Ambient</button>
-            <button type="button" class="ha-btn ha-btn-ghost" id="ambient-picker-toggle">🔍 Search / Change</button>
+            <button type="button" class="ha-btn ha-btn-ghost" id="ambient-picker-toggle">🔍 Search YouTube</button>
+            <button type="button" class="ha-btn ha-btn-ghost" id="ambient-pin-toggle">📌 Pin Link</button>
+          </div>
+          <div style="display:flex; flex-direction:column; gap:6px; padding-top:6px; border-top:1px solid var(--border, rgba(255,255,255,0.08));">
+            <div style="font-size:0.72rem; opacity:0.65; text-transform:uppercase; letter-spacing:0.04em;">Pinned Visuals</div>
+            <div id="ambient-presets-list" style="display:flex; gap:6px; flex-wrap:wrap;"></div>
+          </div>
+          <div id="ambient-pin-panel" style="display:none; flex-direction:column; gap:8px; padding-top:8px; border-top:1px solid var(--border, rgba(255,255,255,0.1));">
+            <div style="font-size:0.72rem; opacity:0.65; text-transform:uppercase; letter-spacing:0.04em;">Pin a YouTube Link</div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <input id="ambient-pin-url" type="url" placeholder="Paste YouTube URL (https://…)" style="flex:2; min-width:180px; padding:7px 10px; border-radius:8px; border:1px solid var(--border, rgba(255,255,255,0.18)); background:rgba(0,0,0,0.25); color:inherit; font-size:0.85rem;" />
+              <input id="ambient-pin-title" type="text" placeholder="Short label (optional)" style="flex:1; min-width:130px; padding:7px 10px; border-radius:8px; border:1px solid var(--border, rgba(255,255,255,0.18)); background:rgba(0,0,0,0.25); color:inherit; font-size:0.85rem;" />
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button type="button" class="ha-btn ha-btn-primary" id="ambient-pin-save">📌 Pin</button>
+              <button type="button" class="ha-btn ha-btn-ghost" id="ambient-pin-save-play">▶ Pin &amp; Play</button>
+            </div>
           </div>
           <div id="ambient-picker-panel" style="display:none; flex-direction:column; gap:10px; padding-top:8px; border-top:1px solid var(--border, rgba(255,255,255,0.1));">
             <div style="display:flex; gap:6px; flex-wrap:wrap;">
@@ -180,7 +196,6 @@ export function mountFireTV() {
               <button type="button" class="ha-btn ha-btn-ghost" style="padding:4px 9px; font-size:0.75rem;" data-ambient-chip="4k cyberpunk rain neon city ambient">🌧️ Rain &amp; Neon</button>
               <button type="button" class="ha-btn ha-btn-ghost" style="padding:4px 9px; font-size:0.75rem;" data-ambient-chip="4k abstract liquid visuals ambient">🎨 Liquid Visuals</button>
             </div>
-            <div id="ambient-presets-list" style="display:flex; gap:6px; flex-wrap:wrap;"></div>
             <div id="ambient-search-results" style="display:flex; flex-direction:column; gap:8px; max-height:340px; overflow-y:auto;"></div>
           </div>
         </section>
@@ -218,18 +233,50 @@ export function mountFireTV() {
 
     const escHtml = (s) => String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
+    let latestAmbientCfg = { url: "", title: "", presets: [] };
+
+    function isAmbientPinned(url) {
+      return (latestAmbientCfg.presets || []).some((p) => p.url === url);
+    }
+
+    function syncPinButtons() {
+      fsBody.querySelectorAll("[data-ambient-pin]").forEach((btn) => {
+        const url = btn.getAttribute("data-ambient-pin");
+        const pinned = isAmbientPinned(url);
+        btn.textContent = pinned ? "✓ Pinned" : "📌 Pin";
+        btn.classList.toggle("ha-btn-primary", pinned);
+        btn.classList.toggle("ha-btn-ghost", !pinned);
+      });
+    }
+
     function renderAmbientConfig(cfg) {
+      latestAmbientCfg = cfg || { url: "", title: "", presets: [] };
       const lbl = fsBody.querySelector("#ambient-current-label");
-      if (lbl) lbl.textContent = cfg?.title ? `Ambient: ${cfg.title}` : "Ambient: Default";
+      if (lbl) {
+        const title = latestAmbientCfg.title || "Default";
+        lbl.textContent = `Ambient: ${title}`;
+        lbl.title = title;
+      }
       const box = fsBody.querySelector("#ambient-presets-list");
-      if (!box) return;
-      const presets = cfg?.presets || [];
-      box.innerHTML = presets.map((p) => `
-        <span style="display:inline-flex; align-items:center; gap:4px; background:rgba(255,255,255,0.08); border-radius:999px; padding:3px 8px; font-size:0.75rem;">
-          <button type="button" data-ambient-play="${escHtml(p.url)}" data-ambient-title="${escHtml(p.title)}" style="background:none; border:none; color:inherit; cursor:pointer; padding:0; max-width:170px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">▶ ${escHtml(p.title)}</button>
-          <button type="button" data-ambient-del="${escHtml(p.url)}" style="background:none; border:none; color:inherit; opacity:0.65; cursor:pointer; padding:0 2px;">×</button>
-        </span>
-      `).join("");
+      if (box) {
+        const presets = latestAmbientCfg.presets || [];
+        if (!presets.length) {
+          box.innerHTML = `<span style="font-size:0.78rem; opacity:0.6;">No pinned visuals yet — search YouTube or tap Pin Link to save favourites.</span>`;
+        } else {
+          box.innerHTML = presets.map((p) => {
+            const active = latestAmbientCfg.url && p.url === latestAmbientCfg.url;
+            const bg = active ? "rgba(56,189,248,0.18)" : "rgba(255,255,255,0.08)";
+            const border = active ? "1px solid rgba(56,189,248,0.45)" : "1px solid rgba(255,255,255,0.12)";
+            return `
+              <span style="display:inline-flex; align-items:center; gap:5px; background:${bg}; border:${border}; border-radius:999px; padding:4px 10px; font-size:0.78rem;">
+                <button type="button" data-ambient-play="${escHtml(p.url)}" data-ambient-title="${escHtml(p.title)}" title="Play ${escHtml(p.title)}" style="background:none; border:none; color:inherit; cursor:pointer; padding:0; max-width:200px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">▶ ${escHtml(p.title)}</button>
+                <button type="button" data-ambient-del="${escHtml(p.url)}" title="Unpin" aria-label="Unpin ${escHtml(p.title)}" style="background:none; border:none; color:inherit; opacity:0.65; cursor:pointer; padding:0 2px; font-size:0.85rem;">×</button>
+              </span>
+            `;
+          }).join("");
+        }
+      }
+      syncPinButtons();
     }
 
     async function loadAmbientConfig() {
@@ -239,13 +286,38 @@ export function mountFireTV() {
       } catch (_) {}
     }
 
-    async function saveAmbient(url, title, savePreset, launchNow) {
-      const res = await apiPost("/api/firetv/ambient/config", { url, title, save_preset: savePreset });
+    async function saveAmbient(url, title, savePreset, launchNow, pinOnly = false) {
+      const res = await apiPost("/api/firetv/ambient/config", {
+        url,
+        title,
+        save_preset: savePreset,
+        pin_only: pinOnly,
+      });
       if (res?.ok) {
         renderAmbientConfig(res);
-        showToast(launchNow ? `Launching: ${title}` : `Saved ambient: ${title}`);
-        if (launchNow) await sendAction("/api/firetv/ambient", { url }, `Launching ${title}…`);
+        if (launchNow) {
+          showToast(`Launching: ${title}`);
+          await sendAction("/api/firetv/ambient", { url }, `Launching ${title}…`);
+        } else {
+          showToast(pinOnly ? `Pinned: ${title}` : `Saved ambient: ${title}`);
+        }
       }
+    }
+
+    async function submitPinLink(launchNow) {
+      const urlInp = fsBody.querySelector("#ambient-pin-url");
+      const titleInp = fsBody.querySelector("#ambient-pin-title");
+      if (!urlInp) return;
+      const url = urlInp.value.trim();
+      if (!/^https?:\/\//i.test(url)) {
+        showToast("Please paste a valid http(s) YouTube URL.");
+        urlInp.focus();
+        return;
+      }
+      const title = (titleInp?.value || "").trim() || url;
+      await saveAmbient(url, title, true, launchNow, !launchNow);
+      urlInp.value = "";
+      if (titleInp) titleInp.value = "";
     }
 
     async function runAmbientSearch() {
@@ -256,7 +328,7 @@ export function mountFireTV() {
       const q = inp.value.trim();
       if (!q) return;
       if (/^https?:\/\//i.test(q)) {
-        await saveAmbient(q, q, true, true);
+        await saveAmbient(q, q, true, true, false);
         inp.value = "";
         return;
       }
@@ -272,22 +344,25 @@ export function mountFireTV() {
           out.innerHTML = `<div style="font-size:0.8rem; opacity:0.75; padding:4px 2px;">No YouTube results found for “${escHtml(q)}”.</div>`;
           return;
         }
-        out.innerHTML = items.map((it) => `
-          <div style="display:flex; align-items:center; gap:10px; padding:7px; border-radius:10px; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.08);">
-            <div style="position:relative; flex-shrink:0; width:96px; height:54px; border-radius:6px; overflow:hidden; background:rgba(0,0,0,0.4);">
-              <img src="${escHtml(it.thumbnail)}" alt="" loading="lazy" style="width:100%; height:100%; object-fit:cover; display:block;" />
-              ${it.duration ? `<span style="position:absolute; right:4px; bottom:4px; background:rgba(0,0,0,0.82); color:#fff; font-size:0.65rem; font-weight:600; padding:1px 4px; border-radius:4px; line-height:1.2;">${escHtml(it.duration)}</span>` : ""}
+        out.innerHTML = items.map((it) => {
+          const pinned = isAmbientPinned(it.url);
+          return `
+            <div style="display:flex; align-items:center; gap:10px; padding:7px; border-radius:10px; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.08);">
+              <div style="position:relative; flex-shrink:0; width:96px; height:54px; border-radius:6px; overflow:hidden; background:rgba(0,0,0,0.4);">
+                <img src="${escHtml(it.thumbnail)}" alt="" loading="lazy" style="width:100%; height:100%; object-fit:cover; display:block;" />
+                ${it.duration ? `<span style="position:absolute; right:4px; bottom:4px; background:rgba(0,0,0,0.82); color:#fff; font-size:0.65rem; font-weight:600; padding:1px 4px; border-radius:4px; line-height:1.2;">${escHtml(it.duration)}</span>` : ""}
+              </div>
+              <div style="flex:1; min-width:0; display:flex; flex-direction:column; gap:3px;">
+                <div style="font-size:0.82rem; font-weight:600; line-height:1.25; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;" title="${escHtml(it.title)}">${escHtml(it.title)}</div>
+                <div style="font-size:0.72rem; opacity:0.7; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escHtml(it.channel || "YouTube")}</div>
+              </div>
+              <div style="display:flex; flex-direction:column; gap:4px; flex-shrink:0;">
+                <button type="button" class="ha-btn ha-btn-primary" style="padding:4px 10px; font-size:0.75rem;" data-ambient-play="${escHtml(it.url)}" data-ambient-title="${escHtml(it.title)}">▶ Play</button>
+                <button type="button" class="ha-btn ${pinned ? "ha-btn-primary" : "ha-btn-ghost"}" style="padding:4px 10px; font-size:0.75rem;" data-ambient-pin="${escHtml(it.url)}" data-ambient-title="${escHtml(it.title)}">${pinned ? "✓ Pinned" : "📌 Pin"}</button>
+              </div>
             </div>
-            <div style="flex:1; min-width:0; display:flex; flex-direction:column; gap:3px;">
-              <div style="font-size:0.82rem; font-weight:600; line-height:1.25; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;" title="${escHtml(it.title)}">${escHtml(it.title)}</div>
-              <div style="font-size:0.72rem; opacity:0.7; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escHtml(it.channel || "YouTube")}</div>
-            </div>
-            <div style="display:flex; flex-direction:column; gap:4px; flex-shrink:0;">
-              <button type="button" class="ha-btn ha-btn-primary" style="padding:4px 10px; font-size:0.75rem;" data-ambient-play="${escHtml(it.url)}" data-ambient-title="${escHtml(it.title)}">▶ Play</button>
-              <button type="button" class="ha-btn ha-btn-ghost" style="padding:4px 10px; font-size:0.75rem;" data-ambient-set="${escHtml(it.url)}" data-ambient-title="${escHtml(it.title)}">Set</button>
-            </div>
-          </div>
-        `).join("");
+          `;
+        }).join("");
       } catch (_) {
         out.innerHTML = `<div style="font-size:0.8rem; color:#f87171; padding:4px 2px;">Search failed.</div>`;
       } finally {
@@ -302,6 +377,9 @@ export function mountFireTV() {
       if (e.key === "Enter" && e.target.id === "ambient-search-input") {
         e.preventDefault();
         runAmbientSearch();
+      } else if (e.key === "Enter" && (e.target.id === "ambient-pin-url" || e.target.id === "ambient-pin-title")) {
+        e.preventDefault();
+        submitPinLink(false);
       }
     });
     loadAmbientConfig();
@@ -324,6 +402,23 @@ export function mountFireTV() {
           panel.style.display = open ? "flex" : "none";
           if (open) loadAmbientConfig();
         }
+        return;
+      }
+      if (e.target.closest("#ambient-pin-toggle")) {
+        const panel = fsBody.querySelector("#ambient-pin-panel");
+        if (panel) {
+          const open = panel.style.display === "none";
+          panel.style.display = open ? "flex" : "none";
+          if (open) fsBody.querySelector("#ambient-pin-url")?.focus();
+        }
+        return;
+      }
+      if (e.target.closest("#ambient-pin-save")) {
+        await submitPinLink(false);
+        return;
+      }
+      if (e.target.closest("#ambient-pin-save-play")) {
+        await submitPinLink(true);
         return;
       }
       if (e.target.closest("#ambient-search-btn")) {
@@ -351,21 +446,32 @@ export function mountFireTV() {
       if (playRes) {
         const url = playRes.getAttribute("data-ambient-play");
         const title = playRes.getAttribute("data-ambient-title") || url;
-        await saveAmbient(url, title, true, true);
+        await saveAmbient(url, title, false, true, false);
         return;
       }
-      const setRes = e.target.closest("[data-ambient-set]");
-      if (setRes) {
-        const url = setRes.getAttribute("data-ambient-set");
-        const title = setRes.getAttribute("data-ambient-title") || url;
-        await saveAmbient(url, title, true, false);
+      const pinRes = e.target.closest("[data-ambient-pin]");
+      if (pinRes) {
+        const url = pinRes.getAttribute("data-ambient-pin");
+        const title = pinRes.getAttribute("data-ambient-title") || url;
+        if (isAmbientPinned(url)) {
+          const res = await apiPost("/api/firetv/ambient/config", { remove_preset_url: url });
+          if (res?.ok) {
+            renderAmbientConfig(res);
+            showToast(`Unpinned: ${title}`);
+          }
+        } else {
+          await saveAmbient(url, title, true, false, true);
+        }
         return;
       }
       const delPreset = e.target.closest("[data-ambient-del]");
       if (delPreset) {
         const url = delPreset.getAttribute("data-ambient-del");
         const res = await apiPost("/api/firetv/ambient/config", { remove_preset_url: url });
-        if (res?.ok) renderAmbientConfig(res);
+        if (res?.ok) {
+          renderAmbientConfig(res);
+          showToast("Unpinned visual");
+        }
         return;
       }
       const keyBtn = e.target.closest("[data-ftv-key]");

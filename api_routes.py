@@ -2311,20 +2311,22 @@ def build_api_router(
             return err
         assert user is not None
         try:
-            data = await _read_json(request, allowed={"url", "title", "save_preset", "remove_preset_url"})
+            data = await _read_json(request, allowed={"url", "title", "save_preset", "pin_only", "remove_preset_url"})
             cfg = _load_ambient_cfg()
             remove_url = _opt_str(data, "remove_preset_url")
             if remove_url:
                 cfg["presets"] = [p for p in cfg.get("presets", []) if p.get("url") != remove_url]
             url = _opt_str(data, "url")
             title = _opt_str(data, "title") or url
+            pin_only = bool(data.get("pin_only", False))
             if url:
-                cfg["url"] = url
-                cfg["title"] = title
-                if data.get("save_preset"):
+                if not pin_only or not cfg.get("url"):
+                    cfg["url"] = url
+                    cfg["title"] = title
+                if data.get("save_preset") or pin_only:
                     presets = [p for p in cfg.get("presets", []) if p.get("url") != url]
                     presets.insert(0, {"title": title, "url": url})
-                    cfg["presets"] = presets[:12]
+                    cfg["presets"] = presets[:24]
             _save_ambient_cfg(cfg)
         except ValueError as exc:
             return _err(str(exc), 400)
