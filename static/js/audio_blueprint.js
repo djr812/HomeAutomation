@@ -199,7 +199,7 @@ function deriveModel(raw) {
       action: { label: "Mark Fosi OFF", fosiPower: false },
     });
   }
-  if (mainOn && main.mute) alerts.push({ level: "warn", text: "RX-V6A Main is muted." });
+  if (mainOn && main.mute) alerts.push({ level: "warn", text: "Media Room (Main) is muted." });
   if (z2On && z2.mute)     alerts.push({ level: "warn", text: "RX-V6A Zone 2 is muted." });
   if (mcOn && mc20.mute)   alerts.push({ level: "warn", text: "MusicCast 20 is muted." });
 
