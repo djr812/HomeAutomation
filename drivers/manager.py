@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import os
 import copy
 import json
 import logging
@@ -214,6 +215,70 @@ class HardwareManager:
         except Exception as exc:
             logger.warning("Yamaha Zone 2 OFF -> Fosi auto-off error: %s", exc)
 
+    async def _ping_host(self, ip: str) -> bool:
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                "ping", "-c", "1", "-W", "1", ip,
+                stdout=asyncio.subprocess.DEVNULL,
+                stderr=asyncio.subprocess.DEVNULL,
+            )
+            try:
+                rc = await asyncio.wait_for(proc.wait(), timeout=2.5)
+                return rc == 0
+            except asyncio.TimeoutError:
+                proc.kill()
+                await proc.wait()
+                return False
+        except Exception as exc:
+            logger.debug("Media TV ping error for %s: %s", ip, exc)
+            return False
+
+    async def _watch_media_tv(self) -> None:
+        ip = os.getenv("MEDIA_TV_IP", "10.1.1.179").strip()
+        if not ip:
+            return
+        poll_sec = 5.0
+        miss_threshold = 2
+        tv_on: bool | None = None
+        misses = 0
+        logger.info("Media TV watcher started for %s (poll=%.0fs, debounce=%d misses)", ip, poll_sec, miss_threshold)
+        try:
+            while self._started:
+                alive = await self._ping_host(ip)
+                if tv_on is None:
+                    # Seed initial state on startup without triggering
+                    tv_on = alive
+                    misses = 0
+                    logger.info("Media TV initial state (%s): %s", ip, "ON" if tv_on else "OFF")
+                elif alive:
+                    misses = 0
+                    if not tv_on:
+                        tv_on = True
+                        logger.info("Media TV (%s) transitioned OFF -> ON", ip)
+                        try:
+                            snap = self.yamaha.get_state() if hasattr(self.yamaha, "get_state") else {}
+                            main = (snap.get("zones") or {}).get("main") or {}
+                            power = str(main.get("power") or "").strip().lower()
+                            main_on = bool(main.get("on")) or power == "on"
+                            if not main_on:
+                                logger.info("RX-V6A Main Zone is OFF; powering on for Media TV")
+                                await self.yamaha.set_power("main", True)
+                            else:
+                                logger.info("RX-V6A Main Zone already ON; no action needed")
+                        except Exception as exc:
+                            logger.warning("Media TV watcher failed to power on RX-V6A: %s", exc)
+                else:
+                    if tv_on:
+                        misses += 1
+                        if misses >= miss_threshold:
+                            tv_on = False
+                            misses = 0
+                            logger.info("Media TV (%s) transitioned ON -> OFF", ip)
+                await asyncio.sleep(poll_sec)
+        except asyncio.CancelledError:
+            logger.info("Media TV watcher stopped.")
+            raise
+
     async def start(self, connect_now: bool = True) -> dict[str, Any]:
         """Start all hardware drivers concurrently and return the initial snapshot."""
         async with self._lifecycle_lock:
@@ -247,6 +312,8 @@ class HardwareManager:
                 await self._stop_all()
                 raise
             self._started = True
+            if os.getenv("MEDIA_TV_IP", "10.1.1.179").strip():
+                self._media_tv_task = asyncio.create_task(self._watch_media_tv(), name="watch-media-tv")
             self._started_at = utc_now_iso()
             logger.info("HardwareManager ready: %s", self.get_health())
             return self.get_state()
@@ -257,6 +324,14 @@ class HardwareManager:
             if not self._started:
                 return
             self._started = False
+            tv_task = getattr(self, "_media_tv_task", None)
+            if tv_task and not tv_task.done():
+                tv_task.cancel()
+                try:
+                    await tv_task
+                except asyncio.CancelledError:
+                    pass
+            self._media_tv_task = None
             await self._stop_all()
             logger.info("HardwareManager stopped.")
 
