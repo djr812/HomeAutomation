@@ -2752,7 +2752,47 @@ def build_api_router(
                 return _err(f"Unsupported mode: {mode}", 400)
             tv_state = await hw.bartv.set_power(True)
             fs_state = None
-            if mode == "home":
+            woke_via_ir = isinstance(tv_state, dict) and tv_state.get("via") == "broadlink_ir"
+
+            if woke_via_ir:
+                if mode == "firestick":
+                    try:
+                        fs_state = await hw.firetv.send_key("home")
+                    except Exception:
+                        fs_state = None
+
+                async def _deferred_input(target_mode: str) -> None:
+                    import logging
+                    _log = logging.getLogger("ha.api_routes")
+                    await asyncio.sleep(6.0)
+                    for attempt in range(1, 5):
+                        try:
+                            if target_mode == "home":
+                                await hw.bartv.send_key("HOME")
+                            elif target_mode == "dtv":
+                                await hw.bartv.launch_dtv()
+                            elif target_mode == "firestick":
+                                await hw.bartv.source()
+                                await asyncio.sleep(1.0)
+                                await hw.bartv.send_key("DPAD_DOWN")
+                                await asyncio.sleep(0.4)
+                                await hw.bartv.send_key("DPAD_DOWN")
+                                await asyncio.sleep(0.4)
+                                await hw.bartv.send_key("DPAD_CENTER")
+                            _log.info("BarTV deferred '%s' succeeded on attempt %d after IR wake", target_mode, attempt)
+                            return
+                        except Exception as exc:
+                            _log.debug(
+                                "BarTV deferred '%s' attempt %d/4 waiting for TV Wi-Fi: %r",
+                                target_mode,
+                                attempt,
+                                exc,
+                            )
+                            await asyncio.sleep(4.0)
+                    _log.warning("BarTV deferred '%s' did not complete after IR wake (TV Wi-Fi stayed unreachable)", target_mode)
+
+                asyncio.create_task(_deferred_input(mode))
+            elif mode == "home":
                 await asyncio.sleep(0.5)
                 await hw.bartv.send_key("HOME")
                 async def _reassert_home() -> None:
