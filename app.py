@@ -623,7 +623,13 @@ async def serve_both() -> None:
     if not settings.webhook_token:
         logger.warning("HA_LIGHTNING_WEBHOOK_TOKEN is not set — /api/hooks/lightning will return 503.")
 
-    hw = HardwareManager(CONFIG_PATH, force_mock=settings.mock_hardware)
+    hw = HardwareManager(
+        CONFIG_PATH,
+        force_mock=settings.mock_hardware,
+        on_event=lambda action, target, detail: db.log_event(
+            "automation", "system", action, target=target, detail=detail or None
+        ),
+    )
     chaser = LightningChaser(hw.bar_lights, hub=hw.hub)
     scenes = SceneEngine(
         hw,

@@ -53,8 +53,8 @@ class HardwareManager:
         config_path: Path = DEFAULT_CONFIG_PATH,
         *,
         force_mock: bool = False,
-        hub: StateHub | None = None,
-    ) -> None:
+        hub: StateHub | None = None, on_event: Any = None) -> None:
+        self._on_event = on_event
         self.config_path = Path(config_path)
         self.force_mock = bool(force_mock)
         self.hub = hub if hub is not None else StateHub()
@@ -263,6 +263,15 @@ class HardwareManager:
                             if not main_on:
                                 logger.info("RX-V6A Main Zone is OFF; powering on for Media TV")
                                 await self.yamaha.set_power("main", True)
+                                if self._on_event:
+                                    try:
+                                        self._on_event(
+                                            "media_tv_auto_wake",
+                                            "yamaha:main",
+                                            f"Media TV ({ip}) OFF -> ON; powered on RX-V6A Main Zone",
+                                        )
+                                    except Exception as log_exc:
+                                        logger.debug("Failed to log media_tv_auto_wake event: %s", log_exc)
                             else:
                                 logger.info("RX-V6A Main Zone already ON; no action needed")
                         except Exception as exc:
