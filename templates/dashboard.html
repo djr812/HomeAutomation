@@ -806,47 +806,60 @@ import { apiGet, apiPost, showToast } from "/static/js/api.js";
 </div>
 
 <!-- Tier 3: Internet Radio -->
-<div id="modal-radio" class="ha-modal" role="dialog" aria-modal="true" aria-labelledby="heading-radio" hidden>
+<div id="modal-radio" class="ha-modal jb-modal jb-theme-radio" role="dialog" aria-modal="true" aria-labelledby="heading-radio" hidden>
   <div class="ha-modal-backdrop" data-modal-close></div>
-  <article class="card ha-modal-panel">
+  <article class="card ha-modal-panel ha-modal-panel-wide">
     <div class="dash-card-head ha-modal-head">
       <div class="dash-card-title ha-modal-title-with-back">
         <button type="button" class="ha-btn ha-btn-ghost ha-modal-back-btn" data-modal-switch="modal-music">← Music</button>
         <h2 id="heading-radio">Internet Radio</h2>
       </div>
-      <div class="dash-card-meta">
+      <div class="dash-card-actions">
         <button id="btn-refresh-radio" type="button" class="ha-btn ha-btn-ghost">Refresh</button>
         <button type="button" class="ha-btn ha-btn-ghost ha-modal-close-btn" data-modal-close aria-label="Close">✕</button>
       </div>
     </div>
-    <div id="radio-body" class="dash-card-body ha-modal-body">
-      <div style="margin-bottom:12px;">
-        <div class="muted small" style="margin-bottom:6px;">Target Output</div>
-        <div id="radio-targets" style="display:flex;flex-wrap:wrap;gap:6px;">
-          <a id="radio-target-pill" href="/audio" class="ha-btn ha-btn-ghost" style="text-decoration:none; font-size:0.85rem;" title="Change audio routing">Output: Zone 2 · Change</a>
-        </div>
-      </div>
-      <div id="radio-np-card" style="display:flex;align-items:center;gap:10px;margin-bottom:12px;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);">
-        <img id="radio-art-img" src="" alt="" hidden style="width:48px;height:48px;border-radius:8px;object-fit:cover;flex-shrink:0;background:rgba(255,255,255,0.06);" />
-        <div style="min-width:0;flex:1;">
-          <div id="radio-now-playing" style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Loading presets…</div>
-          <div id="radio-now-sub" class="muted small" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div>
-        <div id="radio-np-progress" hidden style="margin-top:8px;">
-          <div style="height:4px;background:rgba(255,255,255,.14);border-radius:999px;overflow:hidden;">
-            <div id="radio-np-bar" style="height:100%;width:0%;background:var(--accent, #38bdf8);border-radius:999px;transition:width 0.9s linear;"></div>
+    <div id="radio-body" class="dash-card-body ha-modal-body jb-stack">
+      <!-- Now Playing + Transport -->
+      <section id="radio-np-card" class="jb-card">
+        <div style="display:flex; gap:14px; align-items:center;">
+          <div style="width:88px; height:88px; border-radius:10px; background:rgba(255,255,255,0.06); flex-shrink:0; overflow:hidden; display:flex; align-items:center; justify-content:center;">
+            <img id="radio-art-img" src="" alt="Station artwork" hidden style="width:100%; height:100%; object-fit:cover; display:block;" />
+            <div id="radio-art-placeholder" aria-hidden="true" style="font-size:2rem; opacity:0.85;">📻</div>
           </div>
-          <div style="display:flex;justify-content:space-between;font-size:11px;opacity:.7;margin-top:3px;">
-            <span id="radio-np-pos">0:00</span>
-            <span id="radio-np-dur">0:00</span>
+          <div style="min-width:0; flex:1;">
+            <div style="display:flex; justify-content:space-between; align-items:flex-end; gap:12px;">
+              <div style="min-width:0; flex:1;">
+                <div id="radio-now-playing" style="font-size:1.05rem; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Loading presets…</div>
+                <div id="radio-now-sub" class="muted small" style="margin-top:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"></div>
+              </div>
+              <div id="radio-spec" class="jb-spec" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+            </div>
+            <div id="radio-np-progress" hidden style="margin-top:10px;">
+              <div style="height:4px; background:rgba(255,255,255,.14); border-radius:999px; overflow:hidden;">
+                <div id="radio-np-bar" style="height:100%; width:0%; background:var(--accent, #a855f7); border-radius:999px; transition:width 0.9s linear;"></div>
+              </div>
+              <div style="display:flex; justify-content:space-between; font-size:11px; opacity:.7; margin-top:3px; font-variant-numeric:tabular-nums;">
+                <span id="radio-np-pos">0:00</span>
+                <span id="radio-np-dur">0:00</span>
+              </div>
+            </div>
           </div>
         </div>
+        <div class="jb-transport">
+          <button id="btn-radio-stop" type="button" class="ha-btn ha-btn-ghost">■ Stop</button>
+          <button id="btn-radio-standby" type="button" class="ha-btn ha-btn-ghost">⏻ Stop + Standby</button>
+          <div id="radio-targets" style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
+            <a id="radio-target-pill" href="/audio" class="ha-btn ha-btn-ghost" style="text-decoration:none; font-size:0.85rem;" title="Change audio routing">Output: Zone 2 · Change</a>
+          </div>
         </div>
-      </div>
-      <div id="radio-presets-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px;margin-bottom:14px;"></div>
-      <div style="display:flex;flex-wrap:wrap;gap:8px;border-top:1px solid rgba(255,255,255,0.08);padding-top:12px;">
-        <button id="btn-radio-stop" type="button" class="ha-btn ha-btn-ghost">⏹ Stop</button>
-        <button id="btn-radio-standby" type="button" class="ha-btn ha-btn-ghost">⏻ Stop + Standby</button>
-      </div>
+      </section>
+
+      <!-- Stations -->
+      <section class="jb-card">
+        <div class="jb-section-title">Stations</div>
+        <div id="radio-presets-list" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(110px, 1fr)); gap:12px;"></div>
+      </section>
     </div>
   </article>
 </div>
@@ -882,7 +895,56 @@ import { apiGet, apiPost, showToast } from "/static/js/api.js";
   const npEl = document.getElementById("radio-now-playing");
   const npSubEl = document.getElementById("radio-now-sub");
   const artImg = document.getElementById("radio-art-img");
+  const artPh = document.getElementById("radio-art-placeholder");
+  const radioSpec = document.getElementById("radio-spec");
   const modalEl = document.getElementById("modal-radio");
+
+  const DEFAULT_RADIO_RGB = [168, 85, 247]; // Purple (#a855f7) when idle
+  const logoColorCache = new Map();
+
+  function setRadioAccent(rgb) {
+    if (!modalEl) return;
+    const [r, g, b] = rgb || DEFAULT_RADIO_RGB;
+    const hex = "#" + [r, g, b].map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("");
+    modalEl.style.setProperty("--accent", hex);
+    modalEl.style.setProperty("--accent-hover", hex);
+    modalEl.style.setProperty("--jb-accent-rgb", `${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)}`);
+  }
+
+  function applyLogoAccent(url, stationName = "") {
+    if (!url) { setRadioAccent(DEFAULT_RADIO_RGB); return; }
+    if (logoColorCache.has(url)) { setRadioAccent(logoColorCache.get(url)); return; }
+    const probe = new Image();
+    probe.crossOrigin = "anonymous";
+    probe.onload = () => {
+      try {
+        const c = document.createElement("canvas");
+        c.width = 24; c.height = 24;
+        const ctx = c.getContext("2d");
+        ctx.drawImage(probe, 0, 0, 24, 24);
+        const px = ctx.getImageData(0, 0, 24, 24).data;
+        let rSum = 0, gSum = 0, bSum = 0, weight = 0;
+        for (let i = 0; i < px.length; i += 4) {
+          if (px[i + 3] < 128) continue;
+          const r = px[i], g = px[i + 1], b = px[i + 2];
+          const max = Math.max(r, g, b), min = Math.min(r, g, b);
+          const sat = max === 0 ? 0 : (max - min) / max;
+          if (max < 35 || (min > 220 && sat < 0.15)) continue;
+          const w = 0.25 + sat * sat * 2.5;
+          rSum += r * w; gSum += g * w; bSum += b * w; weight += w;
+        }
+        const sn = (stationName || "").toLowerCase();
+        const stationFallback = sn.includes("double j") ? [245, 158, 11] : sn.includes("triple j") ? [239, 68, 68] : DEFAULT_RADIO_RGB;
+        const rgb = weight > 0 ? [rSum / weight, gSum / weight, bSum / weight] : stationFallback;
+        logoColorCache.set(url, rgb);
+        setRadioAccent(rgb);
+      } catch {
+        setRadioAccent(DEFAULT_RADIO_RGB);
+      }
+    };
+    probe.onerror = () => setRadioAccent(DEFAULT_RADIO_RGB);
+    probe.src = url;
+  }
 
   function setTarget(t) {
     radioTarget = t;
@@ -910,44 +972,53 @@ import { apiGet, apiPost, showToast } from "/static/js/api.js";
         return;
       }
       const np = data.now_playing || {};
-      if (np.input === "net_radio" && np.playback === "play") {
-        const station = (np.artist || "Net Radio Playing").replace(/\s*\([^)]*\)/g, "");
-        npEl.textContent = "▶ " + station;
-        if (npSubEl) npSubEl.textContent = np.track || "Streaming live";
-        if (window.__updateRadioProgress) window.__updateRadioProgress(np);
-        if (artImg) {
-          if (np.albumart_url) {
-            if (artImg.dataset.artUrl !== np.albumart_url) {
-              artImg.hidden = true;
-              artImg.dataset.artUrl = np.albumart_url;
-              artImg.onload = () => { artImg.hidden = false; };
-              artImg.onerror = () => { artImg.hidden = true; };
-              artImg.src = np.albumart_url;
-            }
-          } else {
-            artImg.hidden = true;
-            artImg.dataset.artUrl = "";
-            artImg.removeAttribute("src");
-          }
-        }
-      } else {
-        npEl.textContent = "Idle (select a station)";
-        if (npSubEl) npSubEl.textContent = "";
-        if (artImg) {
-          artImg.hidden = true;
-          artImg.dataset.artUrl = "";
-          artImg.removeAttribute("src");
-        }
-      }
-      const activeName = (np.input === "net_radio" && np.playback === "play" ? (np.artist || "") : "").toLowerCase();
-      if (!silent || !listEl.children.length) {
-      listEl.innerHTML = "";
+      const isPlaying = np.input === "net_radio" && np.playback === "play";
+      if (radioSpec) radioSpec.classList.toggle("is-playing", isPlaying);
       const logoFor = (name) => {
         const n = (name || "").toLowerCase();
         if (n.includes("double j")) return "/static/radio/doublej.png?v=2";
         if (n.includes("triple j")) return "/static/radio/triplej.png?v=2";
         return "";
       };
+      if (isPlaying) {
+        const station = (np.artist || "Net Radio Playing").replace(/\s*\([^)]*\)/g, "");
+        npEl.textContent = "▶ " + station;
+        if (npSubEl) npSubEl.textContent = np.track || "Streaming live";
+        if (window.__updateRadioProgress) window.__updateRadioProgress(np);
+        const activeLogo = logoFor(np.artist || "");
+        applyLogoAccent(activeLogo || "", np.artist || "");
+        const displayArt = np.albumart_url || activeLogo;
+        if (artImg) {
+          if (displayArt) {
+            if (artImg.dataset.artUrl !== displayArt) {
+              artImg.hidden = true;
+              if (artPh) artPh.hidden = false;
+              artImg.dataset.artUrl = displayArt;
+              artImg.onload = () => { artImg.hidden = false; if (artPh) artPh.hidden = true; };
+              artImg.onerror = () => { artImg.hidden = true; if (artPh) artPh.hidden = false; };
+              artImg.src = displayArt;
+            }
+          } else {
+            artImg.hidden = true;
+            if (artPh) artPh.hidden = false;
+            artImg.dataset.artUrl = "";
+            artImg.removeAttribute("src");
+          }
+        }
+      } else {
+        npEl.textContent = "Idle (select a station)";
+        if (npSubEl) npSubEl.textContent = "Pick a station below to start listening";
+        setRadioAccent(DEFAULT_RADIO_RGB);
+        if (artImg) {
+          artImg.hidden = true;
+          artImg.dataset.artUrl = "";
+          artImg.removeAttribute("src");
+        }
+        if (artPh) artPh.hidden = false;
+      }
+      const activeName = (np.input === "net_radio" && np.playback === "play" ? (np.artist || "") : "").toLowerCase();
+      if (!silent || !listEl.children.length) {
+      listEl.innerHTML = "";
       (data.presets || []).forEach(p => {
         const cleanName = p.name.replace(/\s*\([^)]*\)/g, "");
         const logoUrl = logoFor(p.name);
@@ -963,7 +1034,7 @@ import { apiGet, apiPost, showToast } from "/static/js/api.js";
         );
         if (logoUrl) {
           btn.style.cssText = "padding:6px;display:flex;align-items:center;justify-content:center;border-radius:12px;aspect-ratio:1/1;overflow:hidden;" +
-            (isActive ? "border:2px solid var(--accent, #38bdf8);box-shadow:0 0 0 2px rgba(56,189,248,0.22);" : "border:1px solid rgba(255,255,255,0.1);");
+            (isActive ? "border:2px solid var(--accent, #a855f7);box-shadow:0 0 0 2px rgba(var(--jb-accent-rgb, 168, 85, 247), 0.28);" : "border:1px solid rgba(255,255,255,0.1);");
           const img = document.createElement("img");
           img.src = logoUrl;
           img.alt = cleanName;
@@ -989,8 +1060,8 @@ import { apiGet, apiPost, showToast } from "/static/js/api.js";
             (activeName.includes("double j") && pName.includes("double j")) ||
             (activeName.includes("triple j") && pName.includes("triple j"))
           );
-          btn.style.border = isActive ? "2px solid var(--accent, #38bdf8)" : "1px solid rgba(255,255,255,0.1)";
-          btn.style.boxShadow = isActive ? "0 0 0 2px rgba(56,189,248,0.22)" : "none";
+          btn.style.border = isActive ? "2px solid var(--accent, #a855f7)" : "1px solid rgba(255,255,255,0.1)";
+          btn.style.boxShadow = isActive ? "0 0 0 2px rgba(var(--jb-accent-rgb, 168, 85, 247), 0.28)" : "none";
         });
       }
     } catch (e) {
