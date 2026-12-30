@@ -5,7 +5,7 @@ const SOURCES = [
   { id: "spotify",   label: "Spotify Connect",   sub: "Stream",            y: 185, yamInput: "spotify",   mcInput: "spotify" },
   { id: "subwave",   label: "The Furry Groove",  sub: "SUB/WAVE Radio",    y: 275, yamInput: "net_radio", mcInput: "net_radio" },
   { id: "net_radio", label: "Internet Radio",    sub: "vTuner / NetRadio", y: 365, yamInput: "net_radio", mcInput: "net_radio" },
-  { id: "firetv",    label: "Fire TV Stick 4K",  sub: "HDMI",              y: 455, yamInput: "hdmi1",     mcInput: null },
+  { id: "firetv",    label: "Media Rm Firestick 4K",  sub: "HDMI",              y: 455, yamInput: "hdmi1",     mcInput: null },
   { id: "bartv",     label: "Bar TV (Kogan)",    sub: "Optical / ARC",     y: 545, yamInput: "audio1",    mcInput: null },
 ];
 
