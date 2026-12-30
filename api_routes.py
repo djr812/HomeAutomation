@@ -1342,9 +1342,8 @@ def build_api_router(
                 "position_sec": pos_sec,
                 "duration_sec": dur_sec,
             }
-        except Exception as exc:
-            import logging
-            print(f"[HANDOFF] ERROR: {exc!r}", flush=True)
+        except Exception:
+            pass
         return {"ok": True, "presets": presets, "now_playing": now_playing}
 
     @router.get("/radio/art")
@@ -1365,7 +1364,6 @@ def build_api_router(
             data, ctype = await asyncio.to_thread(_fetch)
             return Response(content=data, media_type=ctype, headers={"Cache-Control": "public, max-age=300"})
         except Exception as exc:
-            import logging
             import traceback; print(f"SET_TARGET_502 target={target}: {exc}\n{traceback.format_exc()}", flush=True)
             return JSONResponse({"ok": False, "error": str(exc)}, status_code=502)
 
@@ -1605,21 +1603,16 @@ def build_api_router(
             mc_state = await hw.mc20.refresh()
             mc_on = bool(mc_state.get("on")) or mc_state.get("power") is True or str(mc_state.get("power") or "").lower() == "on"
             mc_linked = bool(mc_state.get("linked")) or str(mc_state.get("input") or "").lower() == "mc_link"
-            print(f"[HANDOFF] mc_on={mc_on} mc_linked={mc_linked} mc_power={mc_state.get('power')} mc_in={mc_state.get('input')} keys={list(mc_state.keys())}", flush=True)
             if not (mc_on and mc_linked):
                 return
 
             yam_state = hw.yamaha.get_state() if hasattr(hw.yamaha, "get_state") else {}
             z2 = (yam_state.get("zones") or {}).get("zone2") or {}
             z2_on = bool(z2.get("on")) or z2.get("power") is True or str(z2.get("power") or "").lower() == "on"
-            print(f"[HANDOFF] z2_on={z2_on} z2={z2}", flush=True)
             if not z2_on:
                 return
             z2_in = str(z2.get("input") or "").strip().lower()
 
-            import logging
-            _log = logging.getLogger("ha.handoff")
-            print(f"[HANDOFF] starting (z2_in={z2_in})", flush=True)
 
             # 1. Unlink MC20 from RX-V6A first
             await hw.mc20.unlink_from_rxv6a()
@@ -1641,10 +1634,7 @@ def build_api_router(
                             break
                         await asyncio.sleep(1.0)
                     if dev_id:
-                        print(f"[HANDOFF] transferring Spotify to {dev_id}", flush=True)
                         await hw.spotify.transfer_playback(dev_id, play=True)
-                    else:
-                        print("[HANDOFF] Office/MC20 not found in Spotify Connect devices", flush=True)
             elif ("server" in z2_in or "dlna" in z2_in) and getattr(hw, "navidrome", None) and hw.navidrome._playback == "playing" and hw.navidrome._index >= 0:
                 await hw.mc20.set_input("server")
                 await hw.navidrome.play_index(hw.navidrome._index, target="mc20")
