@@ -151,13 +151,21 @@ export function mountFireTV() {
     fsBody.innerHTML = `
       <div style="display:flex; flex-direction:column; gap:14px;">
         <section style="border:1px solid var(--border, rgba(255,255,255,0.12)); border-radius:12px; padding:12px; display:flex; flex-direction:column; gap:10px;">
-          <div style="font-size:0.78rem; opacity:0.75; text-transform:uppercase; letter-spacing:0.04em;">Firestick 4K Max — Quick Apps</div>
+          <div style="font-size:0.78rem; opacity:0.75; text-transform:uppercase; letter-spacing:0.04em;">Kayo Sports</div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button type="button" class="ha-btn ha-btn-primary" data-ftv-app="kayo">🎯 Kayo Sports</button>
-            <button type="button" class="ha-btn ha-btn-ghost" data-ftv-ambient="1">✨ Ambient Visuals</button>
-            <button type="button" class="ha-btn ha-btn-ghost" id="ambient-picker-toggle">🔍 Change Ambient</button>
+            <button type="button" class="ha-btn ha-btn-primary" data-ftv-app="kayo">🎯 Launch Kayo Sports</button>
           </div>
-          <div id="ambient-current-label" style="font-size:0.78rem; opacity:0.75;">Ambient: Default</div>
+        </section>
+
+        <section style="border:1px solid var(--border, rgba(255,255,255,0.12)); border-radius:12px; padding:12px; display:flex; flex-direction:column; gap:10px;">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+            <div style="font-size:0.78rem; opacity:0.75; text-transform:uppercase; letter-spacing:0.04em;">Ambient Visuals</div>
+            <div id="ambient-current-label" style="font-size:0.78rem; opacity:0.75;">Ambient: Default</div>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="ha-btn ha-btn-primary" data-ftv-ambient="1">✨ Launch Ambient</button>
+            <button type="button" class="ha-btn ha-btn-ghost" id="ambient-picker-toggle">🔍 Search / Change</button>
+          </div>
           <div id="ambient-picker-panel" style="display:none; flex-direction:column; gap:8px; padding-top:8px; border-top:1px solid var(--border, rgba(255,255,255,0.1));">
             <div style="display:flex; gap:6px;">
               <input id="ambient-search-input" type="text" placeholder="Search YouTube or paste URL…" style="flex:1; min-width:0; padding:7px 10px; border-radius:8px; border:1px solid var(--border, rgba(255,255,255,0.18)); background:rgba(0,0,0,0.25); color:inherit; font-size:0.85rem;" />
