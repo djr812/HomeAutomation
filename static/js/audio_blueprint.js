@@ -150,6 +150,7 @@ function deriveModel(raw) {
   const spot = (raw.spotify && raw.spotify.spotify) || {};
   const bl = (raw.broadlink && raw.broadlink.assumed_state) || {};
   const fosiOn = Boolean(bl.fosi_amp && (bl.fosi_amp.power === true || bl.fosi_amp.power === "on"));
+  const fosiInput = String((bl.fosi_amp && bl.fosi_amp.input) || "").toLowerCase();
 
   const mainOn = Boolean(main.on) || main.power === "on" || main.power === true;
   const z2On = Boolean(z2.on) || z2.power === "on" || z2.power === true;
@@ -191,7 +192,7 @@ function deriveModel(raw) {
       action: { label: "Mark Fosi ON", fosiPower: true },
     });
   }
-  if (!z2On && fosiOn) {
+  if (!z2On && fosiOn && fosiInput !== "optical") {
     alerts.push({
       level: "warn",
       text: "Fosi HT4S bar amp is assumed ON while Zone 2 is OFF.",
@@ -209,7 +210,7 @@ function deriveModel(raw) {
     : null;
 
   return {
-    yamOnline, main, z2, mainOn, z2On, fosiOn,
+    yamOnline, main, z2, mainOn, z2On, fosiOn, fosiInput,
     mainSrc, z2Src, mcLinkedSrc,
     mc20, mcOn, mcOnline, mcLinked,
     nav, spot,
@@ -405,6 +406,7 @@ function renderSvg(model) {
     yamOnline: model.yamOnline,
     mcOnline: model.mcOnline,
     fosiOn: model.fosiOn,
+    fosiInput: model.fosiInput,
     mainIn: model.main?.input || "",
     z2In: model.z2?.input || "",
     mcIn: model.mc20?.input || "",
@@ -499,13 +501,17 @@ function renderSvg(model) {
       line1: model.mainOn ? `ON · Vol ${model.main.volume ?? "—"}${model.main.mute ? " (MUTED)" : ""}` : "Standby",
       line2: model.mainOn ? `Input: ${model.main.input || "—"}` : "5.1.2 Dolby Atmos",
     },
-    {
-      ...ENDPOINTS[1],
-      cls: stagedTargets.has("zone2") ? "bp-node-staged" : ((model.z2On !== model.fosiOn) || (model.z2On && model.z2.mute) ? "bp-node-problem" : (model.z2On ? "bp-node-active" : "")),
-      dot: stagedTargets.has("zone2") ? "bp-dot-staged" : ((model.z2On !== model.fosiOn) ? "bp-dot-warn" : (model.z2On ? "bp-dot-on" : "bp-dot-idle")),
-      line1: model.z2On ? `Z2 ON · Vol ${model.z2.volume ?? "—"}${model.z2.mute ? " (MUTED)" : ""}` : "Z2 Standby",
-      line2: `Fosi HT4S Amp: ${model.fosiOn ? "ON" : "OFF"}`,
-    },
+    (() => {
+      const fosiOptical = !model.z2On && model.fosiOn && model.fosiInput === "optical";
+      const fosiMismatch = (model.z2On && !model.fosiOn) || (!model.z2On && model.fosiOn && model.fosiInput !== "optical");
+      return {
+        ...ENDPOINTS[1],
+        cls: stagedTargets.has("zone2") ? "bp-node-staged" : (fosiMismatch || (model.z2On && model.z2.mute) ? "bp-node-problem" : ((model.z2On || fosiOptical) ? "bp-node-active" : "")),
+        dot: stagedTargets.has("zone2") ? "bp-dot-staged" : (fosiMismatch ? "bp-dot-warn" : ((model.z2On || fosiOptical) ? "bp-dot-on" : "bp-dot-idle")),
+        line1: model.z2On ? `Z2 ON · Vol ${model.z2.volume ?? "—"}${model.z2.mute ? " (MUTED)" : ""}` : (fosiOptical ? "Bar TV (Optical)" : "Z2 Standby"),
+        line2: fosiOptical ? "Fosi HT4S Amp: ON (Optical)" : `Fosi HT4S Amp: ${model.fosiOn ? "ON" : "OFF"}`,
+      };
+    })(),
     {
       ...ENDPOINTS[2],
       cls: stagedTargets.has("mc20") ? "bp-node-staged" : (!model.mcOnline ? "bp-node-offline" : (model.mcOn && model.mc20.mute ? "bp-node-problem" : (model.mcOn ? "bp-node-active" : ""))),
