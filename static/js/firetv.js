@@ -150,20 +150,152 @@ export function mountFireTV() {
   if (fsBody) {
     fsBody.innerHTML = `
       <div style="display:flex; flex-direction:column; gap:14px;">
-        <section style="border:1px solid var(--border, rgba(255,255,255,0.12)); border-radius:12px; padding:12px; display:flex; flex-direction:column; gap:10px;">
-          <div style="font-size:0.78rem; opacity:0.75; text-transform:uppercase; letter-spacing:0.04em;">Kayo Sports</div>
-          <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button type="button" class="ha-btn ha-btn-primary" data-ftv-app="kayo">🎯 Launch Kayo Sports</button>
+        <style>
+          .ha-kayo-card {
+            border: 1px solid rgba(0, 229, 96, 0.36);
+            border-radius: 12px;
+            padding: 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            background: linear-gradient(135deg, rgba(0, 229, 96, 0.18) 0%, rgba(0, 175, 72, 0.06) 55%, rgba(6, 20, 12, 0.24) 100%);
+            box-shadow: inset 0 1px 0 rgba(0, 229, 96, 0.22), 0 4px 16px rgba(0, 0, 0, 0.18);
+          }
+          .ha-kayo-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+          }
+          .ha-kayo-kicker {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            font-size: 0.78rem;
+            font-weight: 700;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            color: #4ade80;
+          }
+          .ha-kayo-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 999px;
+            background: #00e560;
+            box-shadow: 0 0 8px rgba(0, 229, 96, 0.85);
+          }
+          .ha-kayo-sub {
+            font-size: 0.74rem;
+            opacity: 0.75;
+          }
+          .ha-kayo-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            width: 100%;
+            min-height: 52px;
+            padding: 10px 16px;
+            border-radius: 10px;
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            background: linear-gradient(180deg, #1af272 0%, #00c853 100%);
+            color: #051e10;
+            font-weight: 800;
+            font-size: 0.92rem;
+            cursor: pointer;
+            box-shadow: 0 4px 14px rgba(0, 229, 96, 0.28);
+            transition: transform 0.12s ease, filter 0.12s ease, box-shadow 0.12s ease;
+          }
+          .ha-kayo-btn:hover {
+            filter: brightness(1.06);
+            box-shadow: 0 6px 18px rgba(0, 229, 96, 0.38);
+          }
+          .ha-kayo-btn:active {
+            transform: scale(0.985);
+          }
+          .ha-kayo-brand {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+          }
+          .ha-kayo-cta {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 10px;
+            border-radius: 999px;
+            background: rgba(5, 30, 16, 0.16);
+            font-size: 0.78rem;
+            font-weight: 700;
+            letter-spacing: 0.02em;
+          }
+          .ha-ambient-card {
+            border: 1px solid rgba(168, 85, 247, 0.36);
+            border-radius: 12px;
+            padding: 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            background: linear-gradient(135deg, rgba(168, 85, 247, 0.18) 0%, rgba(124, 58, 237, 0.07) 55%, rgba(18, 10, 28, 0.24) 100%);
+            box-shadow: inset 0 1px 0 rgba(192, 132, 252, 0.22), 0 4px 16px rgba(0, 0, 0, 0.18);
+          }
+          .ha-ambient-kicker {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            font-size: 0.78rem;
+            font-weight: 700;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            color: #c084fc;
+          }
+          .ha-ambient-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 999px;
+            background: #a855f7;
+            box-shadow: 0 0 8px rgba(168, 85, 247, 0.85);
+          }
+          .ha-ambient-btn {
+            border: 1px solid rgba(233, 213, 255, 0.28);
+            background: linear-gradient(180deg, #a855f7 0%, #7c3aed 100%);
+            color: #faf5ff;
+            font-weight: 700;
+            box-shadow: 0 4px 14px rgba(147, 51, 234, 0.34);
+            transition: transform 0.12s ease, filter 0.12s ease, box-shadow 0.12s ease;
+          }
+          .ha-ambient-btn:hover {
+            filter: brightness(1.08);
+            box-shadow: 0 6px 18px rgba(147, 51, 234, 0.46);
+          }
+          .ha-ambient-btn:active {
+            transform: scale(0.98);
+          }
+        </style>
+        <section class="ha-kayo-card">
+          <div class="ha-kayo-head">
+            <div class="ha-kayo-kicker"><span class="ha-kayo-dot"></span>Kayo Sports</div>
+            <div class="ha-kayo-sub">Live &amp; On-Demand</div>
           </div>
+          <button type="button" class="ha-kayo-btn" data-ftv-app="kayo" aria-label="Launch Kayo Sports">
+            <span class="ha-kayo-brand">
+              <svg width="112" height="28" viewBox="0 0 112 28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                <rect x="0.5" y="1.5" width="70" height="25" rx="6" fill="#061d10"/>
+                <text x="35.5" y="19.5" text-anchor="middle" fill="#00E560" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="18" font-weight="900" font-style="italic" letter-spacing="-0.8">kayo</text>
+                <text x="76" y="18.5" fill="#051e10" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="10.5" font-weight="900" letter-spacing="0.8">SPORTS</text>
+              </svg>
+            </span>
+            <span class="ha-kayo-cta">▶ Launch</span>
+          </button>
         </section>
 
-        <section style="border:1px solid var(--border, rgba(255,255,255,0.12)); border-radius:12px; padding:12px; display:flex; flex-direction:column; gap:10px;">
+        <section class="ha-ambient-card">
           <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
-            <div style="font-size:0.78rem; opacity:0.75; text-transform:uppercase; letter-spacing:0.04em;">Ambient Visuals</div>
+            <div class="ha-ambient-kicker"><span class="ha-ambient-dot"></span>Ambient Visuals</div>
             <div id="ambient-current-label" style="font-size:0.78rem; opacity:0.75; max-width:260px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Ambient: Default</div>
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button type="button" class="ha-btn ha-btn-primary" data-ftv-ambient="1">✨ Launch Ambient</button>
+            <button type="button" class="ha-btn ha-ambient-btn" data-ftv-ambient="1">✨ Launch Ambient</button>
             <button type="button" class="ha-btn ha-btn-ghost" id="ambient-picker-toggle">🔍 Search YouTube</button>
             <button type="button" class="ha-btn ha-btn-ghost" id="ambient-pin-toggle">📌 Pin Link</button>
           </div>
