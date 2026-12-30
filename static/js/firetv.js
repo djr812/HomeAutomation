@@ -112,31 +112,183 @@ export function mountFireTV() {
 
   body.innerHTML = `
     <div style="display:flex; flex-direction:column; gap:14px;">
-      <section style="border:1px solid var(--border, rgba(255,255,255,0.12)); border-radius:12px; padding:12px; display:flex; flex-direction:column; gap:10px;">
-        <div style="font-size:0.78rem; opacity:0.75; text-transform:uppercase; letter-spacing:0.04em;">Kogan Bar TV</div>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          <button type="button" class="ha-btn ha-btn-primary" data-tv-input="home">⏻ On</button>
-          <button type="button" class="ha-btn ha-btn-ghost" data-tv-input="firestick">📺 Firestick</button>
-          <button type="button" class="ha-btn ha-btn-ghost" data-tv-input="dtv">📡 DTV</button>
+      <style>
+        .ha-btv-power-card {
+          border: 1px solid rgba(52, 211, 153, 0.34);
+          border-radius: 12px;
+          padding: 14px;
+          display: flex;
+          flex-direction: column;
+          gap: 11px;
+          background: linear-gradient(135deg, rgba(16, 185, 129, 0.16) 0%, rgba(15, 23, 42, 0.22) 60%, rgba(15, 23, 42, 0.32) 100%);
+          box-shadow: inset 0 1px 0 rgba(110, 231, 183, 0.2), 0 4px 16px rgba(0, 0, 0, 0.18);
+        }
+        .ha-btv-kicker {
+          display: inline-flex;
+          align-items: center;
+          gap: 7px;
+          font-size: 0.78rem;
+          font-weight: 700;
+          letter-spacing: 0.06em;
+          text-transform: uppercase;
+        }
+        .ha-btv-dot {
+          width: 8px;
+          height: 8px;
+          border-radius: 999px;
+        }
+        .ha-btv-power-row {
+          display: grid;
+          grid-template-columns: 1fr 1fr 1fr;
+          gap: 8px;
+        }
+        .ha-btv-btn-on {
+          border: 1px solid rgba(167, 243, 208, 0.32);
+          background: linear-gradient(180deg, #10b981 0%, #059669 100%);
+          color: #ecfdf5;
+          font-weight: 800;
+          box-shadow: 0 4px 12px rgba(16, 185, 129, 0.28);
+        }
+        .ha-btv-btn-on:hover { filter: brightness(1.08); }
+        .ha-btv-btn-off {
+          border: 1px solid rgba(251, 113, 133, 0.36);
+          background: linear-gradient(180deg, rgba(225, 29, 72, 0.28) 0%, rgba(159, 18, 57, 0.22) 100%);
+          color: #fecdd3;
+          font-weight: 700;
+        }
+        .ha-btv-btn-off:hover { filter: brightness(1.12); }
+        .ha-btv-launch-grid {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 10px;
+        }
+        .ha-btv-hero-tile {
+          display: flex;
+          flex-direction: column;
+          align-items: flex-start;
+          gap: 4px;
+          padding: 13px 14px;
+          border-radius: 12px;
+          text-align: left;
+          color: inherit;
+          cursor: pointer;
+          transition: transform 0.12s ease, filter 0.12s ease, box-shadow 0.12s ease;
+        }
+        .ha-btv-hero-tile:hover { filter: brightness(1.1); }
+        .ha-btv-hero-tile:active { transform: scale(0.985); }
+        .ha-btv-hero-firestick {
+          border: 1px solid rgba(251, 146, 60, 0.42);
+          background: linear-gradient(135deg, rgba(249, 115, 22, 0.24) 0%, rgba(234, 88, 12, 0.08) 65%, rgba(28, 14, 8, 0.28) 100%);
+          box-shadow: inset 0 1px 0 rgba(253, 186, 116, 0.24), 0 4px 14px rgba(0, 0, 0, 0.18);
+        }
+        .ha-btv-hero-dtv {
+          border: 1px solid rgba(56, 189, 248, 0.42);
+          background: linear-gradient(135deg, rgba(14, 165, 233, 0.24) 0%, rgba(2, 132, 199, 0.08) 65%, rgba(8, 20, 32, 0.28) 100%);
+          box-shadow: inset 0 1px 0 rgba(125, 211, 252, 0.24), 0 4px 14px rgba(0, 0, 0, 0.18);
+        }
+        .ha-btv-hero-icon {
+          font-size: 1.35rem;
+          line-height: 1;
+          margin-bottom: 2px;
+        }
+        .ha-btv-hero-title {
+          font-size: 0.94rem;
+          font-weight: 800;
+          letter-spacing: -0.01em;
+        }
+        .ha-btv-hero-sub {
+          font-size: 0.72rem;
+          opacity: 0.76;
+        }
+        .ha-btv-remote-card {
+          border: 1px solid rgba(129, 140, 248, 0.34);
+          border-radius: 12px;
+          padding: 14px;
+          display: flex;
+          flex-direction: column;
+          gap: 12px;
+          align-items: center;
+          background: linear-gradient(135deg, rgba(99, 102, 241, 0.15) 0%, rgba(30, 41, 59, 0.18) 60%, rgba(15, 23, 42, 0.3) 100%);
+          box-shadow: inset 0 1px 0 rgba(165, 180, 252, 0.2), 0 4px 16px rgba(0, 0, 0, 0.18);
+        }
+        .ha-btv-dpad {
+          display: grid;
+          grid-template-columns: repeat(3, 68px);
+          gap: 8px;
+          justify-content: center;
+        }
+        .ha-btv-dpad-btn {
+          height: 48px;
+          border-radius: 11px;
+          font-size: 1rem;
+          font-weight: 700;
+          background: rgba(255, 255, 255, 0.07);
+          border: 1px solid rgba(255, 255, 255, 0.14);
+        }
+        .ha-btv-dpad-ok {
+          height: 48px;
+          border-radius: 11px;
+          font-size: 0.92rem;
+          font-weight: 800;
+          border: 1px solid rgba(199, 210, 254, 0.35);
+          background: linear-gradient(180deg, #6366f1 0%, #4f46e5 100%);
+          color: #eef2ff;
+          box-shadow: 0 4px 12px rgba(99, 102, 241, 0.35);
+        }
+        .ha-btv-dpad-ok:hover { filter: brightness(1.08); }
+        .ha-btv-remote-bar {
+          display: flex;
+          gap: 8px;
+          flex-wrap: wrap;
+          justify-content: center;
+          width: 100%;
+          padding-top: 10px;
+          border-top: 1px solid rgba(255, 255, 255, 0.1);
+        }
+      </style>
+
+      <section class="ha-btv-power-card">
+        <div class="ha-btv-kicker" style="color:#6ee7b7;">
+          <span class="ha-btv-dot" style="background:#10b981; box-shadow:0 0 8px rgba(16,185,129,0.85);"></span>
+          Kogan Bar TV
+        </div>
+        <div class="ha-btv-power-row">
+          <button type="button" class="ha-btn ha-btv-btn-on" data-tv-input="home">⏻ On</button>
           <button type="button" class="ha-btn ha-btn-ghost" data-tv-source="1">📥 Source</button>
-          <button type="button" class="ha-btn ha-btn-ghost" data-tv-power="false">⏾ Off</button>
+          <button type="button" class="ha-btn ha-btv-btn-off" data-tv-power="false">⏾ Off</button>
         </div>
       </section>
 
-      <section style="border:1px solid var(--border, rgba(255,255,255,0.12)); border-radius:12px; padding:12px; display:flex; flex-direction:column; gap:10px; align-items:center;">
-        <div style="width:100%; font-size:0.78rem; opacity:0.75; text-transform:uppercase; letter-spacing:0.04em;">Kogan Remote</div>
-        <div style="display:grid; grid-template-columns:repeat(3, 72px); gap:8px; justify-content:center;">
+      <div class="ha-btv-launch-grid">
+        <button type="button" class="ha-btv-hero-tile ha-btv-hero-firestick" data-tv-input="firestick">
+          <span class="ha-btv-hero-icon" aria-hidden="true">📺</span>
+          <span class="ha-btv-hero-title" style="color:#fdba74;">Firestick 4K</span>
+          <span class="ha-btv-hero-sub">Kayo · YouTube · Ambient</span>
+        </button>
+        <button type="button" class="ha-btv-hero-tile ha-btv-hero-dtv" data-tv-input="dtv">
+          <span class="ha-btv-hero-icon" aria-hidden="true">📡</span>
+          <span class="ha-btv-hero-title" style="color:#7dd3fc;">DTV Channels</span>
+          <span class="ha-btv-hero-sub">Brisbane HD Guide</span>
+        </button>
+      </div>
+
+      <section class="ha-btv-remote-card">
+        <div class="ha-btv-kicker" style="width:100%; color:#a5b4fc;">
+          <span class="ha-btv-dot" style="background:#818cf8; box-shadow:0 0 8px rgba(129,140,248,0.85);"></span>
+          Kogan Remote
+        </div>
+        <div class="ha-btv-dpad">
           <div></div>
-          <button type="button" class="ha-btn ha-btn-ghost" data-tv-key="DPAD_UP" aria-label="Up">▲</button>
+          <button type="button" class="ha-btn ha-btv-dpad-btn" data-tv-key="DPAD_UP" aria-label="Up">▲</button>
           <div></div>
-          <button type="button" class="ha-btn ha-btn-ghost" data-tv-key="DPAD_LEFT" aria-label="Left">◀</button>
-          <button type="button" class="ha-btn ha-btn-primary" data-tv-key="DPAD_CENTER">OK</button>
-          <button type="button" class="ha-btn ha-btn-ghost" data-tv-key="DPAD_RIGHT" aria-label="Right">▶</button>
+          <button type="button" class="ha-btn ha-btv-dpad-btn" data-tv-key="DPAD_LEFT" aria-label="Left">◀</button>
+          <button type="button" class="ha-btn ha-btv-dpad-ok" data-tv-key="DPAD_CENTER">OK</button>
+          <button type="button" class="ha-btn ha-btv-dpad-btn" data-tv-key="DPAD_RIGHT" aria-label="Right">▶</button>
           <div></div>
-          <button type="button" class="ha-btn ha-btn-ghost" data-tv-key="DPAD_DOWN" aria-label="Down">▼</button>
+          <button type="button" class="ha-btn ha-btv-dpad-btn" data-tv-key="DPAD_DOWN" aria-label="Down">▼</button>
           <div></div>
         </div>
-        <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:center; margin-top:4px;">
+        <div class="ha-btv-remote-bar">
           <button type="button" class="ha-btn ha-btn-ghost" data-tv-key="BACK">↩ Back</button>
           <button type="button" class="ha-btn ha-btn-ghost" data-tv-key="HOME">⌂ Home</button>
           <button type="button" class="ha-btn ha-btn-ghost" data-tv-key="VOLUME_DOWN">🔉 Vol −</button>
