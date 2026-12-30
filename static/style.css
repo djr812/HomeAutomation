@@ -2437,13 +2437,14 @@ body.ha-modal-open {
 }
 
 .launcher-tile {
+  position: relative;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 0.75rem;
-  min-height: 108px;
-  padding: 1rem 1.1rem;
-  text-align: left;
+  align-items: center;
+  justify-content: center;
+  min-height: 116px;
+  padding: 2.1rem 1rem 1.1rem;
+  text-align: center;
   cursor: pointer;
   color: inherit;
   border: 1px solid rgba(148, 163, 184, 0.22);
@@ -2464,28 +2465,32 @@ body.ha-modal-open {
 .launcher-tile-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
+  justify-content: center;
   width: 100%;
 }
 
 .launcher-tile-title {
-  font-size: 1.05rem;
-  font-weight: 600;
+  font-size: 1.2rem;
+  font-weight: 700;
   line-height: 1.25;
+  letter-spacing: 0.01em;
 }
 
 .launcher-tile-chevron {
-  font-size: 1.4rem;
-  line-height: 1;
-  opacity: 0.55;
+  display: none;
 }
 
 .launcher-tile-status {
+  position: absolute;
+  top: 0.65rem;
+  right: 0.75rem;
+  left: 0.75rem;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.4rem;
+  justify-content: flex-end;
+  gap: 0.35rem;
   align-items: center;
+  pointer-events: none;
 }
 
 .ha-modal {
@@ -3014,11 +3019,13 @@ body.ha-modal-open {
   }
 
   .dash-root.dash-zero-scroll .launcher-tile {
+    position: relative;
     height: 100%;
     min-height: 0;
     display: flex;
     flex-direction: column;
-    justify-content: space-between;
+    align-items: center;
+    justify-content: center;
     padding: 18px 20px;
   }
 
@@ -3212,3 +3219,99 @@ body.ha-modal-open {
 .jb-theme-radio .ha-modal-panel {
   transition: border-color 0.4s ease;
 }
+
+/* === Centered Audio Router Toolbar Button === */
+.dash-toolbar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.dash-toolbar-status {
+  justify-self: start;
+}
+
+.dash-toolbar-center {
+  justify-self: center;
+}
+
+.dash-toolbar-actions {
+  justify-self: end;
+}
+
+.dash-audio-router-btn {
+  text-decoration: none;
+  font-weight: 600;
+  padding: 0.45rem 1.2rem;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.5);
+  color: #e0f2fe;
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.18);
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}
+
+.dash-audio-router-btn:hover,
+.dash-audio-router-btn:focus-visible {
+  background: rgba(56, 189, 248, 0.28);
+  border-color: rgba(56, 189, 248, 0.85);
+  transform: translateY(-1px);
+  outline: none;
+}
+
+@media (max-width: 720px) {
+  .dash-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+  .dash-toolbar-center {
+    order: 3;
+    width: 100%;
+    display: flex;
+    justify-content: center;
+  }
+}
+
+/* === Launcher Tile Accent Washes & Icons === */
+.launcher-tile {
+  --tile-rgb: 96, 165, 250;
+  background-image: radial-gradient(
+    circle at 50% 35%,
+    rgba(var(--tile-rgb), 0.16) 0%,
+    rgba(var(--tile-rgb), 0.05) 55%,
+    transparent 100%
+  );
+  border-color: rgba(var(--tile-rgb), 0.28);
+  transition: transform 0.12s ease, border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+
+.launcher-tile:hover,
+.launcher-tile:focus-visible {
+  border-color: rgba(var(--tile-rgb), 0.7);
+  box-shadow: 0 6px 22px rgba(var(--tile-rgb), 0.18);
+}
+
+.launcher-tile-head {
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.launcher-tile-icon {
+  width: clamp(26px, 3vw, 34px);
+  height: clamp(26px, 3vw, 34px);
+  color: rgb(var(--tile-rgb));
+  opacity: 0.92;
+  filter: drop-shadow(0 0 10px rgba(var(--tile-rgb), 0.35));
+  flex-shrink: 0;
+}
+
+.launcher-tile[data-modal-open="modal-scenes"] { --tile-rgb: 168, 85, 247; }
+.launcher-tile[data-modal-open="modal-lights"] { --tile-rgb: 245, 158, 11; }
+.launcher-tile[data-modal-open="modal-plugs"]  { --tile-rgb: 16, 185, 129; }
+.launcher-tile[data-modal-open="modal-aircon"] { --tile-rgb: 56, 189, 248; }
+.launcher-tile[data-modal-open="modal-fans"]   { --tile-rgb: 20, 184, 166; }
+.launcher-tile[data-modal-open="modal-amps"]   { --tile-rgb: 249, 115, 22; }
+.launcher-tile[data-modal-open="modal-music"]  { --tile-rgb: 236, 72, 153; }
+.launcher-tile[data-modal-open="modal-firetv"] { --tile-rgb: 99, 102, 241; }
