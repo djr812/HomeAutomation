@@ -19,15 +19,18 @@ function sleep(ms) {
 }
 
 function fanButtonsHtml(devAttr, labelPrefix, primary = false) {
-  const mainCls = primary ? "ha-btn" : "ha-btn ha-btn-ghost";
   return `
-    <button type="button" class="${mainCls}" data-bl-dev="${devAttr}" data-bl-cmd="on" data-bl-label="${labelPrefix} On">On</button>
-    <button type="button" class="${mainCls}" data-bl-dev="${devAttr}" data-bl-cmd="off" data-bl-label="${labelPrefix} Off">Off</button>
-    <button type="button" class="ha-btn ha-btn-ghost" data-bl-dev="${devAttr}" data-bl-cmd="speed_1" data-bl-label="${labelPrefix} 1">1</button>
-    <button type="button" class="ha-btn ha-btn-ghost" data-bl-dev="${devAttr}" data-bl-cmd="speed_2" data-bl-label="${labelPrefix} 2">2</button>
-    <button type="button" class="ha-btn ha-btn-ghost" data-bl-dev="${devAttr}" data-bl-cmd="speed_3" data-bl-label="${labelPrefix} 3">3</button>
-    <button type="button" class="ha-btn ha-btn-ghost" data-bl-dev="${devAttr}" data-bl-cmd="speed_4" data-bl-label="${labelPrefix} 4">4</button>
-    <button type="button" class="ha-btn ha-btn-ghost" data-bl-dev="${devAttr}" data-bl-cmd="speed_5" data-bl-label="${labelPrefix} 5">5</button>
+    <div class="fan-power-row">
+      <button type="button" class="ha-btn fan-btn-on${primary ? " fan-btn-lg" : ""}" data-bl-dev="${devAttr}" data-bl-cmd="on" data-bl-label="${labelPrefix} On">⏻ On</button>
+      <button type="button" class="ha-btn fan-btn-off${primary ? " fan-btn-lg" : ""}" data-bl-dev="${devAttr}" data-bl-cmd="off" data-bl-label="${labelPrefix} Off">⏾ Off</button>
+    </div>
+    <div class="fan-speed-strip" role="group" aria-label="${labelPrefix} speeds">
+      <button type="button" class="ha-btn ha-btn-ghost fan-speed-btn" data-bl-dev="${devAttr}" data-bl-cmd="speed_1" data-bl-label="${labelPrefix} 1">1</button>
+      <button type="button" class="ha-btn ha-btn-ghost fan-speed-btn" data-bl-dev="${devAttr}" data-bl-cmd="speed_2" data-bl-label="${labelPrefix} 2">2</button>
+      <button type="button" class="ha-btn ha-btn-ghost fan-speed-btn" data-bl-dev="${devAttr}" data-bl-cmd="speed_3" data-bl-label="${labelPrefix} 3">3</button>
+      <button type="button" class="ha-btn ha-btn-ghost fan-speed-btn" data-bl-dev="${devAttr}" data-bl-cmd="speed_4" data-bl-label="${labelPrefix} 4">4</button>
+      <button type="button" class="ha-btn ha-btn-ghost fan-speed-btn" data-bl-dev="${devAttr}" data-bl-cmd="speed_5" data-bl-label="${labelPrefix} 5">5</button>
+    </div>
   `;
 }
 
@@ -90,81 +93,147 @@ export function mountBroadlink() {
     `;
   }
 
+  const drawerOpenAttr = window.matchMedia("(max-width: 640px)").matches ? "" : "open";
+
   if (barOverheadBody) {
     barOverheadBody.innerHTML = `
-      <div class="bl-feedback" style="margin-bottom:12px; font-size:0.85rem; opacity:0.85;">
-        Ready — Ventair DC (RF).
+      <div class="fan-stack fan-theme-bar">
+        <section class="fan-card fan-hero">
+          <div class="fan-hero-icon" aria-hidden="true">🌀</div>
+          <div class="fan-hero-meta">
+            <div class="fan-hero-title">Bar Overhead Fans · Ventair DC</div>
+            <div class="fan-hero-pills">
+              <span class="ha-pill ha-pill-muted" data-fan-pill="bar_fan_left" data-fan-name="Left">Left: …</span>
+              <span class="ha-pill ha-pill-muted" data-fan-pill="bar_fan_right" data-fan-name="Right">Right: …</span>
+            </div>
+            <div class="bl-feedback fan-feedback">Ready — tap On, Off, or a speed (RF 433.92 MHz).</div>
+          </div>
+        </section>
+
+        <section class="fan-card fan-card-both bl-group">
+          <div class="fan-card-head">
+            <span class="fan-kicker"><span class="fan-dot"></span>Both Bar Fans</span>
+            <span class="fan-sub">Synced Left + Right</span>
+          </div>
+          ${fanButtonsHtml("bar_fan_left,bar_fan_right", "Both Bar Fans", true)}
+        </section>
+
+        <div class="fan-grid-2 bl-group">
+          <section class="fan-card">
+            <div class="fan-card-head">
+              <span class="fan-kicker"><span class="fan-dot"></span>Left Fan</span>
+              <span class="ha-pill ha-pill-muted" data-fan-pill="bar_fan_left">…</span>
+            </div>
+            ${fanButtonsHtml("bar_fan_left", "Bar Left")}
+          </section>
+
+          <section class="fan-card">
+            <div class="fan-card-head">
+              <span class="fan-kicker"><span class="fan-dot"></span>Right Fan</span>
+              <span class="ha-pill ha-pill-muted" data-fan-pill="bar_fan_right">…</span>
+            </div>
+            ${fanButtonsHtml("bar_fan_right", "Bar Right")}
+          </section>
+        </div>
+
+        <details class="fan-card fan-resync-card ha-mobile-drawer" ${drawerOpenAttr}>
+          <summary class="ha-drawer-summary">Tracked State Resync (No RF Sent)</summary>
+          <div class="ha-drawer-body">
+            <div class="fan-resync-row">
+              <button type="button" class="ha-btn ha-btn-ghost" data-bl-resync="bar_fan_left" data-bl-label="Bar Left Fan">🔄 Sync: …</button>
+              <button type="button" class="ha-btn ha-btn-ghost" data-bl-resync="bar_fan_right" data-bl-label="Bar Right Fan">🔄 Sync: …</button>
+            </div>
+          </div>
+        </details>
       </div>
-      <section class="bl-group">
-        <div style="margin-bottom:14px;">
-          <div style="font-size:0.82rem; opacity:0.75; margin-bottom:6px;">Both Bar Fans</div>
-          <div style="display:flex; flex-wrap:wrap; gap:6px;">
-            ${fanButtonsHtml("bar_fan_left,bar_fan_right", "Both Bar Fans", true)}
-          </div>
-        </div>
-        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); gap:12px;">
-          <div>
-            <div style="font-size:0.82rem; opacity:0.75; margin-bottom:6px;">Left Fan</div>
-            <div style="display:flex; flex-wrap:wrap; gap:6px;">
-              ${fanButtonsHtml("bar_fan_left", "Bar Left")}
-              <button type="button" class="ha-btn" data-bl-resync="bar_fan_left" data-bl-label="Bar Left Fan">🔄 Sync: …</button>
-            </div>
-          </div>
-          <div>
-            <div style="font-size:0.82rem; opacity:0.75; margin-bottom:6px;">Right Fan</div>
-            <div style="display:flex; flex-wrap:wrap; gap:6px;">
-              ${fanButtonsHtml("bar_fan_right", "Bar Right")}
-              <button type="button" class="ha-btn" data-bl-resync="bar_fan_right" data-bl-label="Bar Right Fan">🔄 Sync: …</button>
-            </div>
-          </div>
-        </div>
-      </section>
     `;
   }
 
   if (barPedestalBody) {
     barPedestalBody.innerHTML = `
-      <div class="bl-feedback" style="margin-bottom:14px; font-size:0.85rem; opacity:0.85;">
-        Ready — Bar Pedestal Fans (IR).
+      <div class="fan-stack fan-theme-pedestal">
+        <section class="fan-card fan-hero">
+          <div class="fan-hero-icon" aria-hidden="true">💨</div>
+          <div class="fan-hero-meta">
+            <div class="fan-hero-title">Bar Pedestal Fans · Sunbeam</div>
+            <div class="fan-hero-pills">
+              <span class="ha-pill ha-pill-muted" data-fan-pill="bar_floor_fans" data-fan-name="Tracked">Tracked: …</span>
+            </div>
+            <div class="bl-feedback fan-feedback">Ready — tap Power Toggle to transmit IR.</div>
+          </div>
+        </section>
+
+        <section class="fan-card fan-card-both bl-group">
+          <div class="fan-card-head">
+            <span class="fan-kicker"><span class="fan-dot"></span>Floor Fans Control</span>
+            <span class="fan-sub">2 × Sunbeam FA7550 (IR)</span>
+          </div>
+          <button type="button" class="ha-btn fan-btn-toggle-lg" data-bl-dev="bar_floor_fans" data-bl-cmd="power" data-bl-label="Bar Pedestal Fans Power">⏻ Power Toggle</button>
+        </section>
+
+        <details class="fan-card fan-resync-card ha-mobile-drawer" ${drawerOpenAttr}>
+          <summary class="ha-drawer-summary">Tracked State Resync (No IR Sent)</summary>
+          <div class="ha-drawer-body">
+            <div class="fan-resync-row">
+              <button type="button" class="ha-btn ha-btn-ghost" data-bl-resync="bar_floor_fans" data-bl-label="Bar Pedestal Fans">🔄 Sync: …</button>
+            </div>
+          </div>
+        </details>
       </div>
-      <section class="bl-group">
-        <div style="display:flex; flex-wrap:wrap; gap:10px;">
-          <button type="button" class="ha-btn ha-btn-primary" style="min-width:160px; padding:0.75rem 1.25rem; font-size:1rem;" data-bl-dev="bar_floor_fans" data-bl-cmd="power" data-bl-label="Bar Pedestal Fans Power">⏻ Power Toggle</button>
-          <button type="button" class="ha-btn" data-bl-resync="bar_floor_fans" data-bl-label="Bar Pedestal Fans">🔄 Sync: …</button>
-        </div>
-      </section>
     `;
   }
 
   if (mediaFanBody) {
     mediaFanBody.innerHTML = `
-      <div class="bl-feedback" style="margin-bottom:12px; font-size:0.85rem; opacity:0.85;">
-        Ready — Media Room Fans (RF).
+      <div class="fan-stack fan-theme-media">
+        <section class="fan-card fan-hero">
+          <div class="fan-hero-icon" aria-hidden="true">🌀</div>
+          <div class="fan-hero-meta">
+            <div class="fan-hero-title">Media Room Fans · Ventair DC</div>
+            <div class="fan-hero-pills">
+              <span class="ha-pill ha-pill-muted" data-fan-pill="media_fan_left" data-fan-name="Left">Left: …</span>
+              <span class="ha-pill ha-pill-muted" data-fan-pill="media_fan_right" data-fan-name="Right">Right: …</span>
+            </div>
+            <div class="bl-feedback fan-feedback">Ready — tap On, Off, or a speed (RF 433.92 MHz).</div>
+          </div>
+        </section>
+
+        <section class="fan-card fan-card-both bl-group">
+          <div class="fan-card-head">
+            <span class="fan-kicker"><span class="fan-dot"></span>Both Media Fans</span>
+            <span class="fan-sub">Synced Left + Right</span>
+          </div>
+          ${fanButtonsHtml("media_fan_left,media_fan_right", "Both Media Fans", true)}
+        </section>
+
+        <div class="fan-grid-2 bl-group">
+          <section class="fan-card">
+            <div class="fan-card-head">
+              <span class="fan-kicker"><span class="fan-dot"></span>Left Fan</span>
+              <span class="ha-pill ha-pill-muted" data-fan-pill="media_fan_left">…</span>
+            </div>
+            ${fanButtonsHtml("media_fan_left", "Media Left")}
+          </section>
+
+          <section class="fan-card">
+            <div class="fan-card-head">
+              <span class="fan-kicker"><span class="fan-dot"></span>Right Fan</span>
+              <span class="ha-pill ha-pill-muted" data-fan-pill="media_fan_right">…</span>
+            </div>
+            ${fanButtonsHtml("media_fan_right", "Media Right")}
+          </section>
+        </div>
+
+        <details class="fan-card fan-resync-card ha-mobile-drawer" ${drawerOpenAttr}>
+          <summary class="ha-drawer-summary">Tracked State Resync (No RF Sent)</summary>
+          <div class="ha-drawer-body">
+            <div class="fan-resync-row">
+              <button type="button" class="ha-btn ha-btn-ghost" data-bl-resync="media_fan_left" data-bl-label="Media Left Fan">🔄 Sync: …</button>
+              <button type="button" class="ha-btn ha-btn-ghost" data-bl-resync="media_fan_right" data-bl-label="Media Right Fan">🔄 Sync: …</button>
+            </div>
+          </div>
+        </details>
       </div>
-      <section class="bl-group">
-        <div style="margin-bottom:14px;">
-          <div style="font-size:0.82rem; opacity:0.75; margin-bottom:6px;">Both Media Fans</div>
-          <div style="display:flex; flex-wrap:wrap; gap:6px;">
-            ${fanButtonsHtml("media_fan_left,media_fan_right", "Both Media Fans", true)}
-          </div>
-        </div>
-        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); gap:12px;">
-          <div>
-            <div style="font-size:0.82rem; opacity:0.75; margin-bottom:6px;">Left Fan</div>
-            <div style="display:flex; flex-wrap:wrap; gap:6px;">
-              ${fanButtonsHtml("media_fan_left", "Media Left")}
-              <button type="button" class="ha-btn" data-bl-resync="media_fan_left" data-bl-label="Media Left Fan">🔄 Sync: …</button>
-            </div>
-          </div>
-          <div>
-            <div style="font-size:0.82rem; opacity:0.75; margin-bottom:6px;">Right Fan</div>
-            <div style="display:flex; flex-wrap:wrap; gap:6px;">
-              ${fanButtonsHtml("media_fan_right", "Media Right")}
-              <button type="button" class="ha-btn" data-bl-resync="media_fan_right" data-bl-label="Media Right Fan">🔄 Sync: …</button>
-            </div>
-          </div>
-        </div>
-      </section>
     `;
   }
 
@@ -189,6 +258,13 @@ export function mountBroadlink() {
       const on = Boolean(blPower[dev]);
       b.textContent = `🔄 Tracked: ${on ? "ON" : "OFF"} (Flip)`;
       b.title = "Flip tracked state without sending IR/RF";
+    });
+    document.querySelectorAll("[data-fan-pill]").forEach((pill) => {
+      const dev = pill.dataset.fanPill;
+      const prefix = pill.dataset.fanName;
+      const on = Boolean(blPower[dev]);
+      pill.textContent = prefix ? `${prefix}: ${on ? "ON" : "OFF"}` : (on ? "ON" : "OFF");
+      pill.className = on ? "ha-pill ha-pill-ok" : "ha-pill ha-pill-muted";
     });
     const fosiPwrPill = document.getElementById("fosi-power-pill");
     if (fosiPwrPill) {
