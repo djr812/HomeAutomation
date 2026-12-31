@@ -2,6 +2,36 @@ import { apiGet, apiPost, showToast } from "./api.js?v=1";
 
 let spData = null;
 let selectedZone = "zone2";
+let spAudioRoute = null;
+
+function getSpotifyRouteInfo() {
+  const r = spAudioRoute || {};
+  const targets = Array.isArray(r.targets) ? r.targets : [];
+  const isRouted = r.source === "spotify" && targets.length > 0;
+  const targetNames = { main: "Media Room", zone2: "Bar (Zone 2)", mc20: "Desk (MC20)" };
+  const routeLabel = targets.map((t) => targetNames[t] || t).join(" + ");
+  const sourceNames = {
+    spotify: "Spotify",
+    navidrome: "Navidrome",
+    subwave: "SUB/WAVE",
+    net_radio: "Internet Radio",
+    firetv: "Firestick",
+    bartv: "Bar TV",
+  };
+  const otherSource = r.source && r.source !== "spotify" ? (sourceNames[r.source] || r.source) : "";
+  return { isRouted, targets, routeLabel, otherSource };
+}
+
+function syncZoneFromRoute() {
+  const { isRouted, targets } = getSpotifyRouteInfo();
+  if (!isRouted) return;
+  const hasMain = targets.includes("main");
+  const hasZ2 = targets.includes("zone2");
+  if (hasMain && hasZ2) selectedZone = "both";
+  else if (hasMain) selectedZone = "main";
+  else if (hasZ2) selectedZone = "zone2";
+  else if (targets.includes("mc20")) selectedZone = "mc20";
+}
 let searchResults = [];
 let isSearching = false;
 let lastSearchQuery = "";
@@ -245,19 +275,37 @@ function renderNowPlaying() {
           <span style="font-size:0.75rem; opacity:0.75; font-variant-numeric:tabular-nums;">${fmtMs(dur)}</span>
         </div>
 
+        ${(() => {
+          const rInfo = getSpotifyRouteInfo();
+          const playDisabled = !playing && !rInfo.isRouted;
+          const disAttr = playDisabled ? 'disabled style="opacity:0.42; cursor:not-allowed;" title="Set a Spotify route in Audio Router first"' : "";
+          const likedDisAttr = !rInfo.isRouted ? 'disabled style="opacity:0.42; cursor:not-allowed;" title="Set a Spotify route in Audio Router first"' : "";
+          const routeBtn = rInfo.isRouted
+            ? `<a id="sp-modal-zone" href="/audio" class="ha-btn ha-btn-ghost" style="text-decoration:none; font-size:0.85rem;" title="Change audio routing">🎛️ Route: ${esc(rInfo.routeLabel)} · Change</a>`
+            : `<a id="sp-modal-zone" href="/audio" class="ha-btn ha-btn-primary" style="text-decoration:none; font-size:0.85rem;" title="${rInfo.otherSource ? `Currently routed to ${esc(rInfo.otherSource)}` : "No Spotify route set"}">🎛️ Set Route in Audio Router${rInfo.otherSource ? ` (${esc(rInfo.otherSource)} active)` : ""}</a>`;
+          return `
         <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:2px;">
           <button type="button" class="ha-btn ha-btn-ghost" data-sp-action="previous" aria-label="Previous">⏮</button>
-          <button type="button" class="ha-btn ha-btn-primary" data-sp-action="${playing ? "pause" : "play"}" aria-label="${playing ? "Pause" : "Play"}">${playing ? "⏸ Pause" : "▶ Play"}</button>
+          <button type="button" class="ha-btn ha-btn-primary" data-sp-action="${playing ? "pause" : "play"}" aria-label="${playing ? "Pause" : "Play"}" ${disAttr}>${playing ? "⏸ Pause" : "▶ Play"}</button>
           <button type="button" class="ha-btn ha-btn-ghost" data-sp-action="stop" aria-label="Stop">■ Stop</button>
           <button type="button" class="ha-btn ha-btn-ghost" data-sp-action="next" aria-label="Next">⏭</button>
           <button type="button" class="ha-btn ${shuffle ? "ha-btn-primary" : "ha-btn-ghost"}" data-sp-action="shuffle" data-sp-val="${shuffle ? "0" : "1"}">🔀 Shuffle: ${shuffle ? "On" : "Off"}</button>
           <span style="flex:1;"></span>
-          <a id="sp-modal-zone" href="/audio" class="ha-btn ha-btn-ghost" style="text-decoration:none; font-size:0.85rem;" title="Change audio routing">Output: ${({ main: "Main Zone", zone2: "Zone 2", both: "Both Zones", mc20: "MC20" })[selectedZone] || selectedZone} · Change</a>
-          <button type="button" class="ha-btn ha-btn-primary" data-sp-action="liked">♥ Liked Songs</button>
-        </div>
+          ${routeBtn}
+          <button type="button" class="ha-btn ha-btn-primary" data-sp-action="liked" ${likedDisAttr}>♥ Liked Songs</button>
+        </div>`;
+        })()}
       </div>
     </div>
   `;
+  const savedPlayBtn = document.getElementById("sp-play-saved-playlist");
+  if (savedPlayBtn) {
+    const { isRouted } = getSpotifyRouteInfo();
+    savedPlayBtn.disabled = !isRouted;
+    savedPlayBtn.style.opacity = isRouted ? "" : "0.42";
+    savedPlayBtn.style.cursor = isRouted ? "" : "not-allowed";
+    savedPlayBtn.title = isRouted ? "Play selected playlist" : "Set a Spotify route in Audio Router first";
+  }
 }
 
 function renderUpNext() {
@@ -340,7 +388,14 @@ async function fetchYamahaNowPlaying() {
 
 export async function fetchSpotifyJukebox() {
   try {
-    const res = await apiGet("/api/spotify/status");
+    const [res, routeRes] = await Promise.all([
+      apiGet("/api/spotify/status"),
+      apiGet("/api/audio/route").catch(() => null),
+    ]);
+    if (routeRes?.ok && routeRes.route) {
+      spAudioRoute = routeRes.route;
+      syncZoneFromRoute();
+    }
     if (res?.ok) {
       spData = res;
       const pb = res.playback || {};
