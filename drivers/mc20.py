@@ -17,6 +17,7 @@ class MC20Driver:
         self.zone = str(cfg.get("zone", "main"))
         self.max_volume = int(cfg.get("max_volume", 60))
         self.yamaha_host = str(yamaha_host)
+        self._queued_volume: int | None = None
         self._state: Dict[str, Any] = {
             "name": self.name,
             "host": self.host,
@@ -96,15 +97,31 @@ class MC20Driver:
     async def set_power(self, on: bool) -> Dict[str, Any]:
         val = "on" if on else "standby"
         await asyncio.to_thread(self._yxc_get, self.host, f"{self.zone}/setPower?power={val}")
+        if on and self._queued_volume is not None:
+            q = self._queued_volume
+            self._queued_volume = None
+            self._state["queued_volume"] = None
+            await asyncio.sleep(0.4)
+            await asyncio.to_thread(self._yxc_get, self.host, f"{self.zone}/setVolume?volume={q}")
         return await self.refresh()
 
     async def set_volume(self, level: int) -> Dict[str, Any]:
         clamped = max(0, min(self.max_volume, int(level)))
+        if not self._state.get("power"):
+            self._queued_volume = clamped
+            self._state["queued_volume"] = clamped
+            self._state["volume"] = clamped
+            return dict(self._state)
+        self._queued_volume = None
+        self._state["queued_volume"] = None
         await asyncio.to_thread(self._yxc_get, self.host, f"{self.zone}/setVolume?volume={clamped}")
         return await self.refresh()
 
     async def step_volume(self, delta: int) -> Dict[str, Any]:
-        cur = int(self._state.get("volume", 0))
+        if not self._state.get("power") and self._queued_volume is not None:
+            cur = self._queued_volume
+        else:
+            cur = int(self._state.get("volume", 0))
         return await self.set_volume(cur + int(delta))
 
     async def set_mute(self, muted: bool) -> Dict[str, Any]:

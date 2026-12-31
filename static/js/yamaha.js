@@ -113,7 +113,7 @@ function renderZoneCard(zoneKey, label, z) {
 
       ${zoneKey === "main" ? `
       <div>
-        <div class="amp-section-title" style="margin-bottom:6px;">Volume</div>
+        <div class="amp-section-title" style="margin-bottom:6px;">Volume${(!on && z?.queued_volume != null) ? ` <span class="ha-pill ha-pill-accent" style="margin-left:6px; font-size:0.72rem;">Queued: ${z.queued_volume}</span>` : ""}</div>
         <div style="display:flex; align-items:center; gap:8px;">
           <button type="button" class="ha-btn ha-btn-ghost" data-ym-action="vol-step" data-zone="${zoneKey}" data-delta="-2.5">−2.5</button>
           <input type="range" min="0" max="${maxVol}" step="0.5" value="${vol}" data-ym-slider="${zoneKey}" style="flex:1; accent-color:var(--accent, #3b82f6);" />

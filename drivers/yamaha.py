@@ -67,6 +67,7 @@ class YamahaDriver:
         self.config = copy.deepcopy(config or {})
         self.hub = hub
         self.mock = bool(self.config.get("mock", False))
+        self._queued_volume: dict[str, float | None] = {"main": None, "zone2": None}
 
         self.host = str(self.config.get("host") or "10.1.1.142").strip()
         self.upnp_port = int(self.config.get("upnp_port") or 49154)
@@ -108,7 +109,14 @@ class YamahaDriver:
         return f"http://{self.host}/YamahaExtendedControl/v1"
 
     def snapshot(self) -> dict[str, Any]:
-        return copy.deepcopy(self._state)
+        snap = copy.deepcopy(self._state)
+        zones_dict = snap.get("zones") or {}
+        for z in ("main", "zone2"):
+            if z in zones_dict:
+                if zones_dict[z].get("on"):
+                    self._queued_volume[z] = None
+                zones_dict[z]["queued_volume"] = self._queued_volume.get(z)
+        return snap
 
     def get_state(self) -> dict[str, Any]:
         return self.snapshot()
@@ -360,6 +368,21 @@ class YamahaDriver:
             await asyncio.gather(
                 *(self._yxc_get(f"{z}/setPower?power={mode}") for z in zones)
             )
+            if on:
+                queued_tasks = []
+                for z in zones:
+                    q_disp = self._queued_volume.get(z)
+                    if q_disp is not None:
+                        max_v = int(self._state["zones"][z].get("max_volume") or 161)
+                        raw = clamp_int(q_disp * 2.0, 0, max_v)
+                        queued_tasks.append((z, raw))
+                if queued_tasks:
+                    await asyncio.sleep(0.4)
+                    await asyncio.gather(
+                        *(self._yxc_get(f"{z}/setVolume?volume={raw}") for z, raw in queued_tasks)
+                    )
+                    for z, _ in queued_tasks:
+                        self._queued_volume[z] = None
             return await self.refresh()
 
     async def set_mute(self, zone: str, muted: bool) -> dict[str, Any]:
@@ -396,7 +419,20 @@ class YamahaDriver:
             for z in zones:
                 max_v = int(self._state["zones"][z].get("max_volume") or 161)
                 raw = clamp_int(display_level * 2.0, 0, max_v)
-                tasks.append(self._yxc_get(f"{z}/setVolume?volume={raw}"))
+                disp = round(raw / 2.0, 1)
+                if not self._state["zones"][z].get("on"):
+                    self._queued_volume[z] = disp
+                    self._state["zones"][z]["volume"] = raw
+                    self._state["zones"][z]["volume_display"] = disp
+                    self._state["zones"][z]["queued_volume"] = disp
+                else:
+                    self._queued_volume[z] = None
+                    self._state["zones"][z]["queued_volume"] = None
+                    tasks.append(self._yxc_get(f"{z}/setVolume?volume={raw}"))
+            if not tasks:
+                self._state["last_updated_utc"] = utc_now_iso()
+                self._publish()
+                return self.snapshot()
             await asyncio.gather(*tasks)
             return await self.refresh()
 
@@ -417,10 +453,27 @@ class YamahaDriver:
 
             tasks = []
             for z in zones:
-                cur = float(self._state["zones"][z].get("volume_display") or 0.0)
+                is_on = bool(self._state["zones"][z].get("on"))
+                if not is_on and self._queued_volume.get(z) is not None:
+                    cur = float(self._queued_volume[z])
+                else:
+                    cur = float(self._state["zones"][z].get("volume_display") or 0.0)
                 max_v = int(self._state["zones"][z].get("max_volume") or 161)
                 raw = clamp_int((cur + delta_display) * 2.0, 0, max_v)
-                tasks.append(self._yxc_get(f"{z}/setVolume?volume={raw}"))
+                disp = round(raw / 2.0, 1)
+                if not is_on:
+                    self._queued_volume[z] = disp
+                    self._state["zones"][z]["volume"] = raw
+                    self._state["zones"][z]["volume_display"] = disp
+                    self._state["zones"][z]["queued_volume"] = disp
+                else:
+                    self._queued_volume[z] = None
+                    self._state["zones"][z]["queued_volume"] = None
+                    tasks.append(self._yxc_get(f"{z}/setVolume?volume={raw}"))
+            if not tasks:
+                self._state["last_updated_utc"] = utc_now_iso()
+                self._publish()
+                return self.snapshot()
             await asyncio.gather(*tasks)
             return await self.refresh()
 
