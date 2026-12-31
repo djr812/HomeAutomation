@@ -2995,6 +2995,24 @@ body.ha-modal-open {
   line-height: 1.25;
 }
 
+/* === Amps Picker: 1x3 column + modal-matched accent washes === */
+#modal-amps .picker-grid {
+  grid-template-columns: 1fr;
+}
+.picker-tile-wash {
+  background: linear-gradient(150deg, rgba(var(--tile-rgb), 0.18), rgba(var(--tile-rgb), 0.06) 60%, rgba(255, 255, 255, 0.03));
+  border-color: rgba(var(--tile-rgb), 0.35);
+}
+.picker-tile-wash:hover {
+  background: linear-gradient(150deg, rgba(var(--tile-rgb), 0.28), rgba(var(--tile-rgb), 0.12) 60%, rgba(255, 255, 255, 0.05));
+  border-color: rgba(var(--tile-rgb), 0.65);
+  transform: translateY(-1px);
+}
+.picker-tile-yamaha { --tile-rgb: 59, 130, 246; }
+.picker-tile-fosi   { --tile-rgb: 249, 115, 22; }
+.picker-tile-mc20   { --tile-rgb: 6, 182, 212; }
+
+
 /* === 2x4 tablet launcher grid & phone stack === */
 .dash-root.dash-zero-scroll {
   display: flex;
