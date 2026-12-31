@@ -872,12 +872,58 @@ import { apiGet, apiPost, showToast } from "/static/js/api.js";
 <script>
 (function () {
   let radioTarget = "zone2";
+  let radioAudioRoute = null;
   const targetsWrap = document.getElementById("radio-targets");
+
+  function getRadioRouteInfo() {
+    const r = radioAudioRoute || {};
+    const targets = Array.isArray(r.targets) ? r.targets : [];
+    const isRouted = r.source === "net_radio" && targets.length > 0;
+    const targetNames = { main: "Media Room", zone2: "Bar (Zone 2)", mc20: "Office (MC20)" };
+    const routeLabel = targets.map((t) => targetNames[t] || t).join(" + ");
+    const sourceNames = {
+      spotify: "Spotify",
+      navidrome: "Navidrome",
+      subwave: "SUB/WAVE",
+      net_radio: "Internet Radio",
+      firetv: "Firestick",
+      bartv: "Bar TV",
+    };
+    const otherSource = r.source && r.source !== "net_radio" ? (sourceNames[r.source] || r.source) : "";
+    return { isRouted, targets, routeLabel, otherSource };
+  }
+
+  function applyRadioRouteUI() {
+    const rInfo = getRadioRouteInfo();
+    const pill = document.getElementById("radio-target-pill");
+    if (pill) {
+      if (rInfo.isRouted) {
+        pill.className = "ha-btn ha-btn-ghost";
+        pill.textContent = `🎛️ Route: ${rInfo.routeLabel} · Change`;
+        pill.title = "Change audio routing";
+      } else {
+        pill.className = "ha-btn ha-btn-primary";
+        pill.textContent = `🎛️ Set Route in Audio Router${rInfo.otherSource ? ` (${rInfo.otherSource} active)` : ""}`;
+        pill.title = rInfo.otherSource ? `Currently routed to ${rInfo.otherSource}` : "No Internet Radio route set";
+      }
+    }
+    const presetsWrap = document.getElementById("radio-presets-list");
+    if (presetsWrap) {
+      presetsWrap.querySelectorAll("button").forEach((btn) => {
+        btn.disabled = !rInfo.isRouted;
+        btn.style.opacity = rInfo.isRouted ? "" : "0.42";
+        btn.style.cursor = rInfo.isRouted ? "" : "not-allowed";
+        btn.title = rInfo.isRouted ? "" : "Set an Internet Radio route in Audio Router first";
+      });
+    }
+  }
+
   async function syncRadioTargetFromRoute() {
     try {
       const r = await fetch("/api/audio/route", { credentials: "same-origin", cache: "no-store" });
       if (!r.ok) return;
       const d = await r.json();
+      radioAudioRoute = d.route || null;
       const t = new Set((d.route && d.route.targets) || []);
       let mapped = null;
       if (t.has("zone2") && t.has("mc20")) mapped = "zone2+mc20";
@@ -886,6 +932,7 @@ import { apiGet, apiPost, showToast } from "/static/js/api.js";
       else if (t.has("main")) mapped = "main";
       else if (t.has("zone2")) mapped = "zone2";
       if (mapped) setTarget(mapped);
+      applyRadioRouteUI();
     } catch {}
   }
   syncRadioTargetFromRoute();
@@ -1070,12 +1117,14 @@ import { apiGet, apiPost, showToast } from "/static/js/api.js";
           btn.style.boxShadow = isActive ? "0 0 0 2px rgba(var(--jb-accent-rgb, 168, 85, 247), 0.28)" : "none";
         });
       }
+      applyRadioRouteUI();
     } catch (e) {
       npEl.textContent = "Failed to load presets";
     }
   }
 
   async function playPreset(num, label) {
+    if (!getRadioRouteInfo().isRouted) return;
     if (npEl) npEl.textContent = "Starting " + label + " on " + radioTarget + "…";
     if (npSubEl) npSubEl.textContent = "Tuning…";
     if (artImg) {
@@ -1135,11 +1184,15 @@ import { apiGet, apiPost, showToast } from "/static/js/api.js";
     });
   }
   document.addEventListener("click", e => {
-    if (e.target.closest('[data-modal-switch="modal-radio"]')) {
+    if (e.target.closest('[data-modal-switch="modal-radio"], [data-modal-open="modal-radio"]')) {
+      syncRadioTargetFromRoute();
       loadRadioPresets();
     }
   });
-  document.getElementById("btn-refresh-radio")?.addEventListener("click", loadRadioPresets);
+  document.getElementById("btn-refresh-radio")?.addEventListener("click", () => {
+    syncRadioTargetFromRoute();
+    loadRadioPresets();
+  });
   document.getElementById("btn-radio-stop")?.addEventListener("click", () => stopRadio(false));
   document.getElementById("btn-radio-standby")?.addEventListener("click", () => stopRadio(true));
   setInterval(() => {
