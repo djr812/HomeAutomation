@@ -292,6 +292,24 @@ class YamahaDriver:
             "albumart_id": raw.get("albumart_id"),
         }
 
+    async def get_signal_info(self) -> dict[str, Any]:
+        """Query local Yamaha YXC main/getSignalInfo (zero external API calls)."""
+        if self.mock:
+            return {"ok": True, "format": "FLAC", "fs": "44.1 kHz", "bit": "16-bit", "is_lossless": True}
+        raw = await self._yxc_get("main/getSignalInfo")
+        audio = raw.get("audio") or {}
+        fmt = str(audio.get("format") or "").strip()
+        fs = str(audio.get("fs") or "").strip()
+        bit = str(audio.get("bit") or "").strip()
+        is_lossless = fmt.upper() in ("FLAC", "ALAC", "WAV", "AIFF", "DSD")
+        return {
+            "ok": True,
+            "format": fmt,
+            "fs": fs,
+            "bit": bit,
+            "is_lossless": is_lossless,
+        }
+
     async def set_power(self, zone: str, on: bool) -> dict[str, Any]:
         zones = self._resolve_zones(zone)
         mode = "on" if on else "standby"

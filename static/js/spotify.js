@@ -47,6 +47,18 @@ function updateSummaryBadges() {
     modalBadge.className = `ha-pill ${pillClass}`;
     modalBadge.textContent = pb?.is_playing ? "Playing" : (linked ? "Ready" : "Not Linked");
   }
+  const losslessBadge = document.getElementById("spotify-lossless-badge");
+  if (losslessBadge) {
+    const sig = spData?.audio_signal;
+    if (pb?.is_playing && sig?.is_lossless) {
+      const spec = [sig.bit, sig.fs].filter(Boolean).join(" / ");
+      losslessBadge.textContent = spec ? `Lossless · ${spec}` : `Lossless · ${sig.format || "FLAC"}`;
+      losslessBadge.title = `Yamaha RX-V6A: ${sig.format || "FLAC"} ${spec}`.trim();
+      losslessBadge.hidden = false;
+    } else {
+      losslessBadge.hidden = true;
+    }
+  }
   if (tileMeta) {
     tileMeta.className = `ha-pill ${pillClass}`;
     tileMeta.textContent = label;

@@ -1965,9 +1965,15 @@ def build_api_router(
     async def api_spotify_status():
         summary = hw.spotify.status_summary()
         health = hw.spotify.get_health()
+        audio_signal = None
+        if getattr(hw, "yamaha", None):
+            try:
+                audio_signal = await hw.yamaha.get_signal_info()
+            except Exception:
+                audio_signal = None
         if hw.spotify.polling_paused:
             cached_pb = getattr(hw.spotify, "_playback_cache", None)
-            return {"ok": True, "spotify": summary, "health": health, "playback": cached_pb, "queue": []}
+            return {"ok": True, "spotify": summary, "health": health, "playback": cached_pb, "queue": [], "audio_signal": audio_signal}
         playback = None
         queue: list[dict[str, Any]] = []
         if hw.spotify.linked:
@@ -1979,7 +1985,7 @@ def build_api_router(
                 queue = await hw.spotify.get_queue(limit=5)
             except Exception:
                 queue = []
-        return {"ok": True, "spotify": summary, "health": hw.spotify.get_health(), "playback": playback, "queue": queue}
+        return {"ok": True, "spotify": summary, "health": hw.spotify.get_health(), "playback": playback, "queue": queue, "audio_signal": audio_signal}
 
     async def _sync_fosi_for_zone(zone: str) -> None:
         z = (zone or "").strip().lower()
