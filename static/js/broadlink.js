@@ -77,14 +77,16 @@ export function mountBroadlink() {
         </section>
       </div>
 
-      <section class="amp-card amp-resync-card">
-        <div class="amp-section-title">Tracked State Resync (No IR Sent)</div>
-        <div class="amp-resync-row">
-          <button type="button" class="ha-btn ha-btn-ghost" data-bl-resync="fosi_amp" data-bl-label="Fosi Amp">🔄 Sync: …</button>
-          <button type="button" class="ha-btn ha-btn-ghost" data-bl-resync-input="fosi_amp" data-bl-input="optical" data-bl-label="Fosi Input">🔄 Mark Optical</button>
-          <button type="button" class="ha-btn ha-btn-ghost" data-bl-resync-input="fosi_amp" data-bl-input="line" data-bl-label="Fosi Input">🔄 Mark Line</button>
+      <details class="amp-card amp-resync-card ha-mobile-drawer" ${window.matchMedia("(max-width: 640px)").matches ? "" : "open"}>
+        <summary class="ha-drawer-summary">Tracked State Resync (No IR Sent)</summary>
+        <div class="ha-drawer-body">
+          <div class="amp-resync-row">
+            <button type="button" class="ha-btn ha-btn-ghost" data-bl-resync="fosi_amp" data-bl-label="Fosi Amp">🔄 Sync: …</button>
+            <button type="button" class="ha-btn ha-btn-ghost" data-bl-resync-input="fosi_amp" data-bl-input="optical" data-bl-label="Fosi Input">🔄 Mark Optical</button>
+            <button type="button" class="ha-btn ha-btn-ghost" data-bl-resync-input="fosi_amp" data-bl-input="line" data-bl-label="Fosi Input">🔄 Mark Line</button>
+          </div>
         </div>
-      </section>
+      </details>
     `;
   }
 

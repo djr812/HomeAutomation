@@ -357,48 +357,51 @@ function render(slice) {
         ${renderZoneCard("zone2", "Zone 2 · Bar Line-Out", z2)}
       </div>
 
-      <section class="amp-card" style="display:flex; flex-direction:column; gap:12px;">
-        <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
-          <div>
-            <div class="amp-section-title" style="margin-bottom:2px;">Main Zone Sound Mode</div>
-            <div style="font-size:0.8rem; opacity:0.7;">Media Room DSP (does not affect Zone 2 line-out)</div>
-          </div>
-          <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-            ${[
-              ["straight", "Straight"],
-              ["all_ch_stereo", "7ch Stereo"],
-              ["surr_decoder", "Surround"],
-              ["pure_direct", "Pure Direct"],
-            ].map(([code, lbl]) => {
-              const isDirect = Boolean(zMain.direct);
-              const active = code === "pure_direct" ? isDirect : (!isDirect && zMain.sound_program === code);
-              return `<button type="button" class="ha-btn ${active ? "ha-btn-primary" : "ha-btn-ghost"}" data-ym-action="sound-mode" data-mode="${code}">${lbl}</button>`;
-            }).join("")}
-          </div>
-        </div>
-
-        <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; padding-top:10px; border-top:1px solid rgba(255,255,255,0.08);">
-          <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-            <span class="amp-section-title" style="margin:0 6px 0 0;">Audio</span>
-            ${[
-              ["enhancer", "Enhancer"],
-              ["extra_bass", "Extra Bass"],
-              ["adaptive_drc", "Adaptive DRC"],
-            ].map(([feat, lbl]) => {
-              const on = Boolean(zMain[feat]);
-              return `<button type="button" class="ha-btn ${on ? "ha-btn-primary" : "ha-btn-ghost"}" data-ym-action="audio-toggle" data-feature="${feat}" data-enable="${on ? "false" : "true"}">${lbl}</button>`;
-            }).join("")}
+      <details class="amp-card ha-mobile-drawer" data-ym-drawer="dsp" ${(document.querySelector('#modal-yamaha details[data-ym-drawer="dsp"]')?.open ?? !window.matchMedia("(max-width: 640px)").matches) ? "open" : ""}>
+        <summary class="ha-drawer-summary">Sound Mode, Audio &amp; Dialogue</summary>
+        <div class="ha-drawer-body">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+            <div>
+              <div class="amp-section-title" style="margin-bottom:2px;">Main Zone Sound Mode</div>
+              <div style="font-size:0.8rem; opacity:0.7;">Media Room DSP (does not affect Zone 2 line-out)</div>
+            </div>
+            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+              ${[
+                ["straight", "Straight"],
+                ["all_ch_stereo", "7ch Stereo"],
+                ["surr_decoder", "Surround"],
+                ["pure_direct", "Pure Direct"],
+              ].map(([code, lbl]) => {
+                const isDirect = Boolean(zMain.direct);
+                const active = code === "pure_direct" ? isDirect : (!isDirect && zMain.sound_program === code);
+                return `<button type="button" class="ha-btn ${active ? "ha-btn-primary" : "ha-btn-ghost"}" data-ym-action="sound-mode" data-mode="${code}">${lbl}</button>`;
+              }).join("")}
+            </div>
           </div>
 
-          <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-            <span class="amp-section-title" style="margin:0 4px 0 0;">Dialogue</span>
-            ${[0, 1, 2, 3].map((lvl) => {
-              const active = Number(zMain.dialogue_level ?? 0) === lvl;
-              return `<button type="button" class="ha-btn ${active ? "ha-btn-primary" : "ha-btn-ghost"}" data-ym-action="dialogue-level" data-level="${lvl}">${lvl === 0 ? "0" : `+${lvl}`}</button>`;
-            }).join("")}
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; padding-top:10px; border-top:1px solid rgba(255,255,255,0.08);">
+            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+              <span class="amp-section-title" style="margin:0 6px 0 0;">Audio</span>
+              ${[
+                ["enhancer", "Enhancer"],
+                ["extra_bass", "Extra Bass"],
+                ["adaptive_drc", "Adaptive DRC"],
+              ].map(([feat, lbl]) => {
+                const on = Boolean(zMain[feat]);
+                return `<button type="button" class="ha-btn ${on ? "ha-btn-primary" : "ha-btn-ghost"}" data-ym-action="audio-toggle" data-feature="${feat}" data-enable="${on ? "false" : "true"}">${lbl}</button>`;
+              }).join("")}
+            </div>
+
+            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+              <span class="amp-section-title" style="margin:0 4px 0 0;">Dialogue</span>
+              ${[0, 1, 2, 3].map((lvl) => {
+                const active = Number(zMain.dialogue_level ?? 0) === lvl;
+                return `<button type="button" class="ha-btn ${active ? "ha-btn-primary" : "ha-btn-ghost"}" data-ym-action="dialogue-level" data-level="${lvl}">${lvl === 0 ? "0" : `+${lvl}`}</button>`;
+              }).join("")}
+            </div>
           </div>
         </div>
-      </section>
+      </details>
     `;
   }
 }
