@@ -1831,6 +1831,20 @@ def build_api_router(
         _audit(user, request, "yamaha.subwave.stop", target=zone)
         return {"ok": True, "yamaha": state}
 
+    @router.get("/yamaha/subwave/avatar")
+    async def api_yamaha_subwave_avatar(request: Request, id: str = ""):
+        user, err = _require_auth(request)
+        if err is not None:
+            return err
+        pid = (id or "").strip()
+        if not pid or not all(c.isalnum() or c in "_-" for c in pid):
+            return _err("invalid avatar id", 400)
+        res = await hw.yamaha.fetch_subwave_avatar(pid)
+        if not res:
+            return _err("avatar not found", 404)
+        data, ctype = res
+        return Response(content=data, media_type=ctype, headers={"Cache-Control": "private, max-age=86400"})
+
 
     # --- Spotify Web API (OAuth2 + Playback + Jukebox Queue) ---
 

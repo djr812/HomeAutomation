@@ -164,23 +164,93 @@ function render(slice) {
   }
 
   const np = slice.now_playing || {};
-  const trackText = np.title
-    ? `${escapeHtml(np.artist || "SUB/WAVE")} — ${escapeHtml(np.title)}${np.show ? ` (${escapeHtml(np.show)})` : ""}`
-    : "The Furry Groove (SUB/WAVE)";
+  const swPlaying = Boolean(slice.subwave_playing);
+  const swOnline = np.stream_online !== false;
+  const swBadge = document.getElementById("subwave-summary-badge");
+  if (swBadge) {
+    if (swPlaying) {
+      swBadge.className = "ha-pill ha-pill-ok";
+      swBadge.textContent = "Playing";
+    } else if (swOnline) {
+      swBadge.className = "ha-pill ha-pill-accent";
+      swBadge.textContent = "On Air";
+    } else {
+      swBadge.className = "ha-pill ha-pill-offline";
+      swBadge.textContent = "Stream Offline";
+    }
+  }
 
   if (subwaveBody) {
+    const station = escapeHtml(np.station || "The Furry Groove");
+    const showName = np.show ? escapeHtml(np.show) : "";
+    const djName = np.dj ? escapeHtml(np.dj) : "";
+    const djTagline = np.dj_tagline ? escapeHtml(np.dj_tagline) : "";
+    const title = np.title ? escapeHtml(np.title) : "The Furry Groove";
+    const artist = np.artist ? escapeHtml(np.artist) : "SUB/WAVE Radio";
+    const albumLine = [np.album ? escapeHtml(np.album) : "", np.year ? escapeHtml(String(np.year)) : ""].filter(Boolean).join(" · ");
+
+    const chips = [];
+    if (np.genre) chips.push(`<span class="sw-chip">${escapeHtml(np.genre)}</span>`);
+    if (np.bpm) chips.push(`<span class="sw-chip sw-chip-muted">${Math.round(Number(np.bpm))} BPM</span>`);
+    if (np.musical_key) chips.push(`<span class="sw-chip sw-chip-muted">Key ${escapeHtml(np.musical_key)}</span>`);
+    if (np.energy) chips.push(`<span class="sw-chip sw-chip-muted">Energy: ${escapeHtml(np.energy)}</span>`);
+    if (Array.isArray(np.moods)) {
+      np.moods.slice(0, 3).forEach((m) => {
+        if (m) chips.push(`<span class="sw-chip sw-chip-muted">${escapeHtml(m)}</span>`);
+      });
+    }
+
+    const stationPills = [];
+    if (np.listeners !== null && np.listeners !== undefined) {
+      stationPills.push(`<span class="sw-chip sw-chip-muted">👥 ${escapeHtml(String(np.listeners))} ${Number(np.listeners) === 1 ? "Listener" : "Listeners"}</span>`);
+    }
+    if (np.bitrate) {
+      stationPills.push(`<span class="sw-chip sw-chip-muted">${escapeHtml(String(np.bitrate))} kbps</span>`);
+    }
+
+    const specBars = Array.from({ length: 10 }, () => "<span></span>").join("");
+    const zoneLabel = ({ main: "Main Zone", zone2: "Zone 2", both: "Both Zones", mc20: "MC20" })[selectedSubwaveZone] || selectedSubwaveZone;
+
     subwaveBody.innerHTML = `
-      <section style="border:1px solid var(--border, rgba(255,255,255,0.12)); border-radius:12px; padding:14px; display:flex; flex-direction:column; gap:12px;">
-        <div>
-          <div style="font-size:0.78rem; opacity:0.75; text-transform:uppercase; letter-spacing:0.04em;">Now Playing</div>
-          <div style="font-weight:600; margin-top:4px; line-height:1.35;">${trackText}</div>
-        </div>
-        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-          <a id="ym-subwave-zone" href="/audio" class="ha-btn ha-btn-ghost" style="text-decoration:none; font-size:0.85rem;" title="Change audio routing">Output: ${({ main: "Main Zone", zone2: "Zone 2", both: "Both Zones", mc20: "MC20" })[selectedSubwaveZone] || selectedSubwaveZone} · Change</a>
-          <button type="button" class="ha-btn ha-btn-primary" data-ym-action="subwave-play">▶ Play</button>
-          <button type="button" class="ha-btn ha-btn-ghost" data-ym-action="subwave-stop">■ Stop</button>
-        </div>
-      </section>
+      <div class="jb-stack">
+        <section class="jb-card">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+            <div style="display:flex; align-items:center; gap:12px; min-width:0; flex:1;">
+              ${np.dj_avatar_id ? `<img class="sw-avatar" src="/api/yamaha/subwave/avatar?id=${encodeURIComponent(np.dj_avatar_id)}" alt="${djName || "DJ"}" onerror="this.style.display='none'" />` : ""}
+              <div style="min-width:0;">
+                <div style="font-size:0.75rem; opacity:0.72; text-transform:uppercase; letter-spacing:0.06em;">Station &amp; Show</div>
+                <div style="font-size:1.15rem; font-weight:700; margin-top:2px;">${station}${showName ? ` · <span style="color:var(--accent);">${showName}</span>` : ""}</div>
+                ${djName ? `<div style="font-size:0.86rem; opacity:0.82; margin-top:3px;">🎙️ DJ ${djName}${djTagline ? ` — <span style="opacity:0.75;">${djTagline}</span>` : ""}</div>` : ""}
+              </div>
+            </div>
+            ${stationPills.length ? `<div style="display:flex; gap:6px; flex-wrap:wrap;">${stationPills.join("")}</div>` : ""}
+          </div>
+        </section>
+
+        <section class="jb-card">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:14px;">
+            ${np.subsonic_id ? `<img class="sw-art" src="/api/navidrome/art?id=${encodeURIComponent(np.subsonic_id)}&amp;size=300" alt="${albumLine || title}" onerror="this.style.display='none'" />` : ""}
+            <div style="min-width:0; flex:1;">
+              <div style="font-size:0.75rem; opacity:0.72; text-transform:uppercase; letter-spacing:0.06em;">Now Playing</div>
+              <div style="font-size:1.22rem; font-weight:700; margin-top:4px; line-height:1.25;">${title}</div>
+              <div style="font-size:0.98rem; opacity:0.88; margin-top:3px;">${artist}</div>
+              ${albumLine ? `<div style="font-size:0.82rem; opacity:0.68; margin-top:2px;">${albumLine}</div>` : ""}
+            </div>
+            <div class="jb-spec ${swPlaying ? "is-playing" : ""}" aria-hidden="true">${specBars}</div>
+          </div>
+          ${chips.length ? `<div class="sw-meta-chips">${chips.join("")}</div>` : ""}
+        </section>
+
+        <section class="jb-card">
+          <div style="display:flex; gap:10px; align-items:center; justify-content:space-between; flex-wrap:wrap;">
+            <a id="ym-subwave-zone" href="/audio" class="ha-btn ha-btn-ghost" style="text-decoration:none; font-size:0.88rem;" title="Change audio routing">Output: ${escapeHtml(zoneLabel)} · Change</a>
+            <div style="display:flex; gap:8px; align-items:center;">
+              <button type="button" class="ha-btn ha-btn-primary" data-ym-action="subwave-play">▶ Play</button>
+              <button type="button" class="ha-btn ha-btn-ghost" data-ym-action="subwave-stop">■ Stop</button>
+            </div>
+          </div>
+        </section>
+      </div>
     `;
   }
 

@@ -3380,3 +3380,69 @@ body.ha-modal-open {
 #modal-music .picker-tile[data-modal-switch="modal-subwave"]        { --picker-rgb: 245, 158, 11; }
 #modal-music .picker-tile[data-modal-switch="modal-radio"]          { --picker-rgb: 168, 85, 247; }
 #modal-music .picker-tile[data-modal-switch="modal-spotify-health"] { --picker-rgb: 244, 63, 94; }
+
+
+/* === SUB/WAVE Radio Modal Theme === */
+.jb-theme-subwave {
+  --accent: #f59e0b;
+  --accent-hover: #fbbf24;
+  --jb-accent-rgb: 245, 158, 11;
+}
+
+.jb-theme-subwave .ha-modal-panel {
+  background:
+    radial-gradient(circle at 88% 8%, rgba(var(--jb-accent-rgb), 0.22), transparent 55%),
+    linear-gradient(165deg, rgba(var(--jb-accent-rgb), 0.14) 0%, rgba(var(--jb-accent-rgb), 0.05) 55%, rgba(13, 19, 28, 0.96) 100%),
+    var(--card-bg, #0d131c);
+  border-color: rgba(var(--jb-accent-rgb), 0.28);
+}
+
+.jb-theme-subwave .ha-modal-head {
+  background: linear-gradient(90deg, rgba(var(--jb-accent-rgb), 0.18), transparent 72%);
+  border-bottom-color: rgba(var(--jb-accent-rgb), 0.22);
+}
+
+.sw-meta-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.sw-chip {
+  font-size: 0.76rem;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(var(--jb-accent-rgb), 0.14);
+  border: 1px solid rgba(var(--jb-accent-rgb), 0.3);
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.sw-chip-muted {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.14);
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.sw-art {
+  width: 96px;
+  height: 96px;
+  border-radius: 10px;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 1px solid rgba(var(--jb-accent-rgb), 0.35);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.sw-avatar {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 2px solid rgba(var(--jb-accent-rgb), 0.55);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+  background: rgba(255, 255, 255, 0.05);
+}

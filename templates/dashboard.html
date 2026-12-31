@@ -682,15 +682,16 @@ import { apiGet, apiPost, showToast } from "/static/js/api.js";
 </div>
 
 <!-- Tier 3: SUB/WAVE Radio -->
-<div id="modal-subwave" class="ha-modal" role="dialog" aria-modal="true" aria-labelledby="heading-subwave" hidden>
+<div id="modal-subwave" class="ha-modal jb-modal jb-theme-subwave" role="dialog" aria-modal="true" aria-labelledby="heading-subwave" hidden>
   <div class="ha-modal-backdrop" data-modal-close></div>
-  <article class="card ha-modal-panel">
+  <article class="card ha-modal-panel ha-modal-panel-wide">
     <div class="dash-card-head ha-modal-head">
       <div class="dash-card-title ha-modal-title-with-back">
         <button type="button" class="ha-btn ha-btn-ghost ha-modal-back-btn" data-modal-switch="modal-music">← Music</button>
         <h2 id="heading-subwave">SUB/WAVE Radio</h2>
       </div>
-      <div class="dash-card-meta">
+      <div class="dash-card-meta" style="display:flex; align-items:center; gap:8px;">
+        <span id="subwave-summary-badge" class="ha-pill ha-pill-muted">Loading…</span>
         <button type="button" class="ha-btn ha-btn-ghost ha-modal-close-btn" data-modal-close aria-label="Close">✕</button>
       </div>
     </div>
@@ -1561,7 +1562,7 @@ import { apiGet, apiPost, showToast } from "/static/js/api.js";
 {% endblock %}
 
 {% block scripts %}
-<script type="module" src="/static/js/app.js?v=1798686299"></script>
+<script type="module" src="/static/js/app.js?v=1798690269"></script>
 <script type="module" src="/static/js/modals.js?v=1798665860"></script>
 <script type="module" src="/static/js/navidrome.js?v=1798576397"></script>
 <script type="module" src="/static/js/bar_autofan.js?v=2"></script>

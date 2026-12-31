@@ -215,13 +215,28 @@ class YamahaDriver:
                 np = data.get("nowPlaying") or {}
                 dj = data.get("dj") or {}
                 show = data.get("activeShow") or {}
+                listeners = data.get("listeners") or {}
+                stream = data.get("stream") or {}
+                ctx = data.get("context") or {}
                 return {
                     "title": np.get("title") or "",
                     "artist": np.get("artist") or "",
                     "album": np.get("album") or "",
+                    "subsonic_id": np.get("subsonic_id") or "",
+                    "year": np.get("year"),
+                    "genre": np.get("genre") or "",
+                    "bpm": np.get("bpm"),
+                    "musical_key": np.get("musicalKey") or "",
+                    "moods": np.get("moods") if isinstance(np.get("moods"), list) else [],
+                    "energy": np.get("energy") or "",
                     "show": show.get("name") or "",
                     "dj": dj.get("name") or "",
+                    "dj_tagline": dj.get("tagline") or "",
+                    "dj_avatar_id": (str(dj.get("avatar") or "").rstrip("/").split("/")[-1]),
                     "station": dj.get("station") or "The Furry Groove",
+                    "listeners": listeners.get("current"),
+                    "bitrate": data.get("streamBitrate") or stream.get("bitrate"),
+                    "dominant_mood": ctx.get("dominantMood") or "",
                     "stream_online": bool(data.get("streamOnline", True)),
                 }
         except Exception:
@@ -252,10 +267,7 @@ class YamahaDriver:
             if not any_server_on:
                 self._state["subwave_playing"] = False
 
-            if self._state["subwave_playing"] or any_server_on:
-                self._state["now_playing"] = await self._fetch_now_playing()
-            else:
-                self._state["now_playing"] = None
+            self._state["now_playing"] = await self._fetch_now_playing()
 
             self._state["last_updated_utc"] = utc_now_iso()
         except Exception as exc:
@@ -291,6 +303,24 @@ class YamahaDriver:
             "albumart_path": art_path,
             "albumart_id": raw.get("albumart_id"),
         }
+
+    async def fetch_subwave_avatar(self, persona_id: str) -> tuple[bytes, str] | None:
+        """Fetch a SUB/WAVE DJ persona avatar over the LAN."""
+        pid = (persona_id or "").strip()
+        if not pid or not self.subwave_now_playing_url:
+            return None
+        base = self.subwave_now_playing_url.split("/api/")[0].rstrip("/")
+        url = f"{base}/api/persona-avatar/{pid}"
+        try:
+            session = await self._ensure_session()
+            async with session.get(url) as resp:
+                if resp.status != 200:
+                    return None
+                ctype = resp.headers.get("Content-Type") or "image/webp"
+                data = await resp.read()
+                return (data, ctype) if data else None
+        except Exception:
+            return None
 
     async def get_signal_info(self) -> dict[str, Any]:
         """Query local Yamaha YXC main/getSignalInfo (zero external API calls)."""
