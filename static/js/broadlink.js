@@ -41,29 +41,48 @@ export function mountBroadlink() {
 
   if (fosiBody) {
     fosiBody.innerHTML = `
-      <div class="bl-feedback" style="margin-bottom:10px; font-size:0.85rem; opacity:0.85;">
-        Ready — tap any button to transmit IR.
-      </div>
-      <div id="fosi-state-badge" style="margin-bottom:12px; padding:8px 12px; border-radius:10px; background:rgba(255,255,255,0.06); font-size:0.88rem; display:inline-block;">
-        Power: … · Input: …
-      </div>
-      <section class="bl-group">
-        <div style="font-size:0.82rem; opacity:0.75; margin-bottom:6px;">Power &amp; Volume (IR)</div>
-        <div style="display:flex; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
-          <button type="button" class="ha-btn" data-bl-dev="fosi_amp" data-bl-cmd="power" data-bl-label="Fosi Power">⏻ Power</button>
-          <button type="button" class="ha-btn" data-bl-dev="fosi_amp" data-bl-cmd="volume_down" data-bl-label="Fosi Vol −">🔉 Vol −</button>
-          <button type="button" class="ha-btn" data-bl-dev="fosi_amp" data-bl-cmd="volume_up" data-bl-label="Fosi Vol +">🔊 Vol +</button>
-          <button type="button" class="ha-btn" data-bl-resync="fosi_amp" data-bl-label="Fosi Amp">🔄 Sync: …</button>
+      <section class="amp-card amp-hero">
+        <div class="amp-hero-left">
+          <div class="amp-hero-icon" aria-hidden="true">🔊</div>
+          <div style="min-width:0; flex:1;">
+            <div class="amp-hero-title">Fosi Audio HT4S · Bar Amp</div>
+            <div class="amp-hero-pills">
+              <span id="fosi-power-pill" class="ha-pill ha-pill-muted">Power: …</span>
+              <span id="fosi-input-pill" class="ha-pill ha-pill-muted">Input: …</span>
+            </div>
+            <div class="bl-feedback amp-feedback">Ready — tap any button to transmit IR.</div>
+          </div>
         </div>
-        <div style="font-size:0.82rem; opacity:0.75; margin-bottom:6px;">Input Select (IR)</div>
-        <div style="display:flex; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
-          <button type="button" class="ha-btn" data-bl-dev="fosi_amp" data-bl-cmd="input_optical" data-bl-label="Fosi Optical (Bar TV)">📺 Optical (Bar TV)</button>
-          <button type="button" class="ha-btn" data-bl-dev="fosi_amp" data-bl-cmd="input_line" data-bl-label="Fosi Line (Zone 2)">🎵 Line (Zone 2)</button>
+        <div class="amp-hero-actions">
+          <button id="fosi-power-btn" type="button" class="ha-btn ha-btn-primary" data-bl-dev="fosi_amp" data-bl-cmd="power" data-bl-label="Fosi Power">⏻ Power</button>
+          <a href="/audio" class="ha-btn ha-btn-ghost" style="text-decoration:none; font-size:0.85rem;">🎛️ Audio Router</a>
         </div>
-        <div style="font-size:0.82rem; opacity:0.75; margin-bottom:6px;">Resync Tracked Input (No IR Sent)</div>
-        <div style="display:flex; flex-wrap:wrap; gap:10px;">
-          <button type="button" class="ha-btn" data-bl-resync-input="fosi_amp" data-bl-input="optical" data-bl-label="Fosi Input">🔄 Mark Optical</button>
-          <button type="button" class="ha-btn" data-bl-resync-input="fosi_amp" data-bl-input="line" data-bl-label="Fosi Input">🔄 Mark Line</button>
+      </section>
+
+      <div class="amp-grid-2 bl-group">
+        <section class="amp-card">
+          <div class="amp-section-title">Volume (IR)</div>
+          <div class="amp-btn-row">
+            <button type="button" class="ha-btn amp-btn-lg" data-bl-dev="fosi_amp" data-bl-cmd="volume_down" data-bl-label="Fosi Vol −">🔉 Vol −</button>
+            <button type="button" class="ha-btn amp-btn-lg" data-bl-dev="fosi_amp" data-bl-cmd="volume_up" data-bl-label="Fosi Vol +">🔊 Vol +</button>
+          </div>
+        </section>
+
+        <section class="amp-card">
+          <div class="amp-section-title">Input Select (IR)</div>
+          <div class="amp-btn-row">
+            <button id="fosi-in-optical" type="button" class="ha-btn amp-btn-lg" data-bl-dev="fosi_amp" data-bl-cmd="input_optical" data-bl-label="Fosi Optical (Bar TV)">📺 Optical</button>
+            <button id="fosi-in-line" type="button" class="ha-btn amp-btn-lg" data-bl-dev="fosi_amp" data-bl-cmd="input_line" data-bl-label="Fosi Line (Zone 2)">🎵 Line (Z2)</button>
+          </div>
+        </section>
+      </div>
+
+      <section class="amp-card amp-resync-card">
+        <div class="amp-section-title">Tracked State Resync (No IR Sent)</div>
+        <div class="amp-resync-row">
+          <button type="button" class="ha-btn ha-btn-ghost" data-bl-resync="fosi_amp" data-bl-label="Fosi Amp">🔄 Sync: …</button>
+          <button type="button" class="ha-btn ha-btn-ghost" data-bl-resync-input="fosi_amp" data-bl-input="optical" data-bl-label="Fosi Input">🔄 Mark Optical</button>
+          <button type="button" class="ha-btn ha-btn-ghost" data-bl-resync-input="fosi_amp" data-bl-input="line" data-bl-label="Fosi Input">🔄 Mark Line</button>
         </div>
       </section>
     `;
@@ -152,12 +171,13 @@ export function mountBroadlink() {
 
   function applyBroadlinkState(payload) {
     const root = payload?.broadlink || payload || {};
-    const bag = root.state || root.assumed_power || root.devices || root;
+    const bag = root.assumed_state || root.state || root.assumed_power || root.devices || root;
     if (bag && typeof bag === "object") {
       for (const [k, v] of Object.entries(bag)) {
         if (typeof v === "boolean") blPower[k] = v;
         else if (v && typeof v === "object") {
           if (typeof v.power === "boolean") blPower[k] = v.power;
+          else if (typeof v.power === "string") blPower[k] = v.power.toLowerCase() === "on";
           if (typeof v.input === "string") blInput[k] = v.input.toLowerCase();
         }
       }
@@ -168,11 +188,25 @@ export function mountBroadlink() {
       b.textContent = `🔄 Tracked: ${on ? "ON" : "OFF"} (Flip)`;
       b.title = "Flip tracked state without sending IR/RF";
     });
-    const fosiBadge = document.getElementById("fosi-state-badge");
-    if (fosiBadge) {
-      const pwr = blPower.fosi_amp ? "ON" : "OFF";
+    const fosiPwrPill = document.getElementById("fosi-power-pill");
+    if (fosiPwrPill) {
+      const isOn = Boolean(blPower.fosi_amp);
+      fosiPwrPill.textContent = isOn ? "Power: ON" : "Power: OFF";
+      fosiPwrPill.className = isOn ? "ha-pill ha-pill-ok" : "ha-pill ha-pill-muted";
+    }
+    const fosiInPill = document.getElementById("fosi-input-pill");
+    if (fosiInPill) {
       const inp = blInput.fosi_amp === "optical" ? "Optical (Bar TV)" : (blInput.fosi_amp === "line" ? "Line (Zone 2)" : "Unknown");
-      fosiBadge.textContent = `Tracked State — Power: ${pwr} · Input: ${inp}`;
+      fosiInPill.textContent = `Input: ${inp}`;
+      fosiInPill.className = blInput.fosi_amp ? "ha-pill" : "ha-pill ha-pill-muted";
+    }
+    const optBtn = document.getElementById("fosi-in-optical");
+    const lineBtn = document.getElementById("fosi-in-line");
+    if (optBtn) optBtn.classList.toggle("ha-btn-primary", blInput.fosi_amp === "optical");
+    if (lineBtn) lineBtn.classList.toggle("ha-btn-primary", blInput.fosi_amp === "line");
+    const fosiModal = document.getElementById("modal-broadlink");
+    if (fosiModal) {
+      fosiModal.classList.toggle("fosi-input-optical", blInput.fosi_amp === "optical");
     }
     document.querySelectorAll("button[data-bl-resync-input]").forEach((b) => {
       const dev = b.dataset.blResyncInput;
@@ -186,11 +220,17 @@ export function mountBroadlink() {
 
   async function refreshBroadlinkState() {
     try {
-      const r = await fetch("/api/broadlink/status");
+      const r = await fetch("/api/broadlink/status", { cache: "no-store" });
       const data = await r.json();
       if (data?.ok) applyBroadlinkState(data);
     } catch (_) {}
   }
+
+  document.addEventListener("click", (ev) => {
+    if (ev.target.closest('[data-modal-switch="modal-broadlink"], [data-modal-open="modal-broadlink"]')) {
+      refreshBroadlinkState();
+    }
+  });
 
   // Single lightweight status check on page load
   fetch("/api/broadlink/status")

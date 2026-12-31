@@ -18,7 +18,7 @@ import { mountPoolTableLights } from "./pool_table_lights.js?v=3";
 import { mountYamaha } from "./yamaha.js?v=1798691219";
 import { mountSpotify } from "./spotify.js?v=1798690978";
 import { mountFireTV } from "./firetv.js?v=1798674331";
-import { mountBroadlink } from "./broadlink.js?v=1798087696";
+import { mountBroadlink } from "./broadlink.js?v=1798697644";
 /* === CARD-IMPORTS === */
 
 const DOMAINS = ["bar_lights", "pool_table_lights", "plugs", "aircon", "yamaha", "lightning", "scenes"];
