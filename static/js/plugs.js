@@ -14,6 +14,10 @@ const COUNTDOWN_PRESETS_MIN = [
   { label: "4h", minutes: 240 },
 ];
 
+const GUARDED_OFF_PLUGS = {
+  pool_table_lights: "⚠ Keep On — Smart Bulbs",
+};
+
 const RELAY_MODES = [
   { value: "off", label: "Stay off" },
   { value: "on", label: "Turn on" },
@@ -110,6 +114,24 @@ export function mountPlugs(dashboard) {
   let latestSlice = null;
   let latestPlugs = [];
   const latestBySlug = new Map();
+  const confirmOffTimers = new Map();
+
+  function clearConfirmOff(slug) {
+    const entry = confirmOffTimers.get(slug);
+    if (!entry) return;
+    window.clearTimeout(entry.timer);
+    confirmOffTimers.delete(slug);
+    if (entry.button) {
+      entry.button.classList.remove("is-confirm-off");
+      const stateEl = entry.button.querySelector(".plug-power-state");
+      const subEl = entry.button.querySelector(".plug-power-sub");
+      const plug = latestBySlug.get(slug);
+      if (plug && stateEl && subEl) {
+        stateEl.textContent = plug.on ? "On" : "Off";
+        subEl.textContent = plug.on ? "Tap to turn off" : "Tap to turn on";
+      }
+    }
+  }
 
   let groupSig = "";
   let plugOrderSig = "";
@@ -198,6 +220,20 @@ export function mountPlugs(dashboard) {
     const plug = latestBySlug.get(slug);
     if (!plug || !plug.online || plug.locked) {
       return;
+    }
+    if (plug.on && GUARDED_OFF_PLUGS[slug]) {
+      if (!confirmOffTimers.has(slug)) {
+        button.classList.add("is-confirm-off");
+        const stateEl = button.querySelector(".plug-power-state");
+        const subEl = button.querySelector(".plug-power-sub");
+        if (stateEl) stateEl.textContent = "Confirm Off?";
+        if (subEl) subEl.textContent = "Tap again to cut power";
+        showToast("Tap again within 3.5s to cut mains power to smart bulbs.", "warn");
+        const timer = window.setTimeout(() => clearConfirmOff(slug), 3500);
+        confirmOffTimers.set(slug, { timer, button });
+        return;
+      }
+      clearConfirmOff(slug);
     }
     await dashboard.sendCommand(
       `/api/plugs/${encodeURIComponent(slug)}/power`,
@@ -392,6 +428,11 @@ export function mountPlugs(dashboard) {
       createEl("div", { className: "plug-head-right" }, cdPill, lockPill, offlinePill, refreshBtn)
     );
 
+    const guardMsg = GUARDED_OFF_PLUGS[slug];
+    const guardWarnEl = guardMsg
+      ? createEl("div", { className: "plug-guard-warn", role: "note", text: guardMsg })
+      : null;
+
     const errorEl = createEl("div", {
       className: "ha-alert ha-alert-warn plug-error",
       role: "status",
@@ -547,6 +588,7 @@ export function mountPlugs(dashboard) {
       "section",
       { className: "plug-tile", dataset: { slug }, "aria-label": getPlugDisplayName(plug) },
       head,
+      ...(guardWarnEl ? [guardWarnEl] : []),
       errorEl,
       powerBtn,
       metricsRow,

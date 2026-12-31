@@ -3891,3 +3891,27 @@ details.ha-mobile-drawer > .ha-drawer-body {
     opacity: 0.7;
   }
 }
+
+
+/* ==========================================================================
+   Guarded Smart Plug Warning & Two-Tap Confirm Off
+   ========================================================================== */
+.plug-guard-warn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(239, 68, 68, 0.14);
+  border: 1px solid rgba(239, 68, 68, 0.45);
+  color: #fca5a5;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+.plug-power-btn.is-confirm-off {
+  background: rgba(220, 38, 38, 0.28) !important;
+  border-color: #ef4444 !important;
+  color: #fee2e2 !important;
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.35);
+}
