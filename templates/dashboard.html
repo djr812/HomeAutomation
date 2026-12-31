@@ -264,46 +264,66 @@
   <div class="ha-modal-backdrop" data-modal-close></div>
   <article id="card-front-door-light" class="card ha-modal-panel">
     <div class="dash-card-head ha-modal-head">
-      <div class="dash-card-title">
+      <div class="dash-card-title ha-modal-title-with-back">
+        <button type="button" class="ha-btn ha-btn-ghost ha-modal-back-btn" data-modal-switch="modal-lights">← Lights</button>
         <h2 id="heading-front-door-light">Front Door Light</h2>
-        <span id="front-door-light-modal-status" class="ha-pill ha-pill-muted">Off</span>
       </div>
       <div class="dash-card-meta">
         <button type="button" class="ha-btn ha-btn-ghost ha-modal-close-btn" data-modal-close aria-label="Close">✕</button>
       </div>
     </div>
-    <div class="dash-card-body ha-modal-body" style="display:flex; flex-direction:column; gap:14px;">
-      <p class="muted small" style="margin:0;">WiZ Front Door bulb (10.1.1.150) — excluded from Bar All Off.</p>
+    <div class="dash-card-body ha-modal-body">
+      <div class="lt-stack lt-theme-frontdoor">
+        <section class="lt-card lt-hero">
+          <div class="lt-hero-icon" aria-hidden="true">🚪</div>
+          <div class="lt-hero-meta">
+            <div class="lt-hero-title">Front Door · WiZ Bulb</div>
+            <div class="lt-hero-pills">
+              <span id="front-door-light-modal-status" class="ha-pill ha-pill-muted">Off</span>
+              <span class="ha-pill ha-pill-muted">Excluded from All Off</span>
+            </div>
+            <div class="lt-sub">WiZ bulb (10.1.1.150) · Frigate frontpath automation</div>
+          </div>
+        </section>
 
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
-        <button type="button" class="ha-btn ha-btn-primary" data-fdl-power="on">Turn On</button>
-        <button type="button" class="ha-btn" data-fdl-power="off">Turn Off</button>
+        <section class="lt-card">
+          <div class="lt-card-head">
+            <span class="lt-kicker"><span class="lt-dot"></span>Power</span>
+          </div>
+          <div class="lt-power-row">
+            <button type="button" class="ha-btn lt-btn-on" data-fdl-power="on">⏻ Turn On</button>
+            <button type="button" class="ha-btn lt-btn-off" data-fdl-power="off">⏾ Turn Off</button>
+          </div>
+        </section>
+
+        <section class="lt-card">
+          <div class="lt-auto-row">
+            <div>
+              <div class="lt-kicker"><span class="lt-dot"></span>Night Motion Automation</div>
+              <div id="fdl-auto-sub" class="lt-sub" style="margin-top:3px;">Frigate frontpath person trigger</div>
+            </div>
+            <button type="button" id="btn-fdl-auto" class="ha-btn lt-btn-auto">Pause Auto</button>
+          </div>
+        </section>
+
+        <section class="lt-card lt-sliders">
+          <div class="lt-slider-group">
+            <div class="lt-slider-head">
+              <label for="fdl-brightness">Brightness</label>
+              <span id="fdl-brightness-val" class="lt-slider-val">100%</span>
+            </div>
+            <input id="fdl-brightness" type="range" min="10" max="100" value="100" class="lt-range" />
+          </div>
+
+          <div class="lt-slider-group">
+            <div class="lt-slider-head">
+              <label for="fdl-temp">Colour Temperature</label>
+              <span id="fdl-temp-val" class="lt-slider-val">2700K</span>
+            </div>
+            <input id="fdl-temp" type="range" min="2200" max="6500" step="100" value="2700" class="lt-range" />
+          </div>
+        </section>
       </div>
-
-      <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 12px; border-radius:10px; background:rgba(255,255,255,0.04);">
-        <div>
-          <div style="font-weight:600; font-size:0.92rem;">Night Motion Automation</div>
-          <div id="fdl-auto-sub" class="muted small">Frigate frontpath person trigger</div>
-        </div>
-        <button type="button" id="btn-fdl-auto" class="ha-btn">Pause Auto</button>
-      </div>
-
-      <div style="display:flex; flex-direction:column; gap:6px;">
-        <div style="display:flex; justify-content:space-between; font-size:0.9rem;">
-          <label for="fdl-brightness">Brightness</label>
-          <span id="fdl-brightness-val" class="muted">100%</span>
-        </div>
-        <input id="fdl-brightness" type="range" min="10" max="100" value="100" style="width:100%;" />
-      </div>
-
-      <div style="display:flex; flex-direction:column; gap:6px;">
-        <div style="display:flex; justify-content:space-between; font-size:0.9rem;">
-          <label for="fdl-temp">Colour Temperature</label>
-          <span id="fdl-temp-val" class="muted">2700K</span>
-        </div>
-        <input id="fdl-temp" type="range" min="2200" max="6500" step="100" value="2700" style="width:100%;" />
-      </div>
-
     </div>
   </article>
 </div>
@@ -419,22 +439,43 @@ import { apiPost, showToast } from "/static/js/api.js";
   <div class="ha-modal-backdrop" data-modal-close></div>
   <article id="card-servery-light" class="card ha-modal-panel">
     <div class="dash-card-head ha-modal-head">
-      <div class="dash-card-title">
+      <div class="dash-card-title ha-modal-title-with-back">
+        <button type="button" class="ha-btn ha-btn-ghost ha-modal-back-btn" data-modal-switch="modal-lights">← Lights</button>
         <h2 id="heading-servery-light">Bar Servery Light</h2>
-        <span id="servery-light-modal-status" class="ha-pill ha-pill-muted">IR</span>
       </div>
       <div class="dash-card-meta">
         <button type="button" class="ha-btn ha-btn-ghost ha-modal-close-btn" data-modal-close aria-label="Close">✕</button>
       </div>
     </div>
-    <div class="dash-card-body ha-modal-body" style="display:flex; flex-direction:column; gap:14px;">
-      <p class="muted small" style="margin:0;">Broadlink IR control for the undercounter LED lamp.</p>
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
-        <button type="button" class="ha-btn ha-btn-primary" data-servery-power="on">Turn On</button>
-        <button type="button" class="ha-btn ha-btn-ghost" data-servery-power="off">Turn Off</button>
-      </div>
-      <div>
-        <button type="button" id="btn-servery-resync" class="ha-btn" style="width:100%;" title="Flip tracked state without sending IR">🔄 Tracked: … (Flip)</button>
+    <div class="dash-card-body ha-modal-body">
+      <div class="lt-stack lt-theme-servery">
+        <section class="lt-card lt-hero">
+          <div class="lt-hero-icon" aria-hidden="true">✨</div>
+          <div class="lt-hero-meta">
+            <div class="lt-hero-title">Bar Servery · Undercounter LED</div>
+            <div class="lt-hero-pills">
+              <span id="servery-light-modal-status" class="ha-pill ha-pill-muted">IR</span>
+            </div>
+            <div class="lt-sub">Broadlink RM4 Pro discrete IR On / Off</div>
+          </div>
+        </section>
+
+        <section class="lt-card">
+          <div class="lt-card-head">
+            <span class="lt-kicker"><span class="lt-dot"></span>Power</span>
+          </div>
+          <div class="lt-power-row">
+            <button type="button" class="ha-btn lt-btn-on" data-servery-power="on">⏻ Turn On</button>
+            <button type="button" class="ha-btn lt-btn-off" data-servery-power="off">⏾ Turn Off</button>
+          </div>
+        </section>
+
+        <details class="lt-card lt-resync-card ha-mobile-drawer" open>
+          <summary class="ha-drawer-summary">Tracked State Resync (No IR Sent)</summary>
+          <div class="ha-drawer-body" style="padding-top:0.45rem;">
+            <button type="button" id="btn-servery-resync" class="ha-btn ha-btn-ghost" style="width:100%; min-height:44px;" title="Flip tracked state without sending IR">🔄 Tracked: … (Flip)</button>
+          </div>
+        </details>
       </div>
     </div>
   </article>
