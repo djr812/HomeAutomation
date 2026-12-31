@@ -1,3 +1,4 @@
+import { apiPost } from "/static/js/api.js";
 // Bar TV DTV Modal — Brisbane HD Guide + Network Channel/Volume Controls
 async function apiJson(url, method = "GET", body = null) {
   const opts = { method, headers: { "Content-Type": "application/json" } };
@@ -429,7 +430,9 @@ function renderDtvModal(container, guide) {
     </style>
 
     <div class="ha-dtv-toolbar">
-      <button type="button" class="ha-btn ha-btn-primary" data-dtv-source>Source / Input</button>
+      <button type="button" class="ha-btn ha-btn-primary" data-dtv-watch>📺 Watch DTV</button>
+      <button type="button" class="ha-btn ha-btn-ghost" data-dtv-optical title="Switch Fosi bar amp to TV Optical audio">🔊 TV Sound</button>
+      <button type="button" class="ha-btn ha-btn-ghost" data-dtv-source>Source / Input</button>
       <button type="button" class="ha-btn ha-btn-ghost" data-dtv-key="CHANNEL_DOWN" data-dtv-lbl="CH -">CH −</button>
       <button type="button" class="ha-btn ha-btn-ghost" data-dtv-key="CHANNEL_UP" data-dtv-lbl="CH +">CH +</button>
       <button type="button" class="ha-btn ha-btn-ghost" data-dtv-key="LAST_CHANNEL" data-dtv-lbl="Last Ch">Last Ch</button>
@@ -470,6 +473,29 @@ function renderDtvModal(container, guide) {
 
   dtvStatusEl = container.querySelector("#dtv-status-line");
   renderDtvGrid(container, channels);
+
+  container.querySelector("[data-dtv-watch]")?.addEventListener("click", async () => {
+    setDtvStatus("Switching Bar TV to DTV (keeping music)…");
+    try {
+      const res = await apiPost("/api/bartv/input", { mode: "dtv", sync_fosi: false });
+      setDtvStatus(res.ok ? "Bar TV on DTV (music kept)" : `Error: ${res.error}`);
+      if (res.ok) {
+        window.dispatchEvent(new CustomEvent("ha:bartv-updated", { detail: { is_on: true, online: true, mode: "dtv" } }));
+      }
+    } catch (err) {
+      setDtvStatus(`Error: ${err.message}`);
+    }
+  });
+
+  container.querySelector("[data-dtv-optical]")?.addEventListener("click", async () => {
+    setDtvStatus("Switching Fosi amp to Optical (TV Sound)…");
+    try {
+      const res = await apiPost("/api/bartv/audio/optical", {});
+      setDtvStatus(res.ok ? "Bar audio switched to TV (Optical)" : `Error: ${res.error}`);
+    } catch (err) {
+      setDtvStatus(`Error: ${err.message}`);
+    }
+  });
 
   container.querySelector("[data-dtv-source]")?.addEventListener("click", async () => {
     setDtvStatus("Switching Source / Input…");

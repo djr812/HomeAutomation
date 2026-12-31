@@ -1172,15 +1172,15 @@ export function mountFireTV() {
         sendAction("/api/firetv/wake", {}, "Waking Firestick…").catch(() => {});
         return;
       }
-      const labels = {
-        home: "Turning Bar TV On (Home Screen)…",
-        dtv: "Switching Bar TV to DTV…",
-      };
-      await sendAction("/api/bartv/input", { mode }, labels[mode] || "Switching Bar TV…");
       if (mode === "dtv") {
         switchModal("modal-firetv", "modal-bartv-dtv");
         window.dispatchEvent(new CustomEvent("ha:open-dtv"));
+        return;
       }
+      const labels = {
+        home: "Turning Bar TV On (Home Screen)…",
+      };
+      await sendAction("/api/bartv/input", { mode }, labels[mode] || "Switching Bar TV…");
       return;
     }
     const tvPwr = e.target.closest("[data-tv-power]");

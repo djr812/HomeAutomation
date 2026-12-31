@@ -2934,8 +2934,9 @@ def build_api_router(
             return err
         assert user is not None
         try:
-            data = await _read_json(request, allowed={"mode"}, allow_empty=False)
+            data = await _read_json(request, allowed={"mode", "sync_fosi"}, allow_empty=False)
             mode = str(data.get("mode", "")).strip().lower()
+            sync_fosi = bool(data.get("sync_fosi", True))
             if mode not in {"home", "firestick", "dtv"}:
                 return _err(f"Unsupported mode: {mode}", 400)
             if mode == "firestick":
@@ -2943,7 +2944,7 @@ def build_api_router(
                 _audit(user, request, "firetv.wake", target="bar_firetv")
                 return {"ok": True, "mode": mode, "bartv": None, "firetv": fs_state}
 
-            tv_state = await hw.bartv.set_power(True)
+            tv_state = await hw.bartv.set_power(True, sync_fosi=sync_fosi)
             fs_state = None
             woke_via_ir = isinstance(tv_state, dict) and tv_state.get("via") == "broadlink_ir"
 
@@ -2991,6 +2992,21 @@ def build_api_router(
         _audit(user, request, "bartv.input", target="bar_tv", detail=_fmt_detail({"mode": mode}))
         hw.bartv._active_mode = mode
         return {"ok": True, "mode": mode, "bartv": _enrich_bartv(tv_state), "firetv": fs_state}
+
+    @router.post("/bartv/audio/optical")
+    async def api_bartv_audio_optical(request: Request):
+        user, err = _require_write(request)
+        if err is not None:
+            return err
+        assert user is not None
+        try:
+            res = await asyncio.to_thread(
+                hw.broadlink.ensure_power_and_input, "fosi_amp", "optical", 2.5
+            )
+            _audit(user, request, "bartv.audio_optical", target="fosi_amp")
+            return {"ok": True, "fosi": res}
+        except Exception as exc:
+            return _err(f"Fosi Optical switch failed: {exc}", 502)
 
     @router.post("/bartv/source")
     async def api_bartv_source():

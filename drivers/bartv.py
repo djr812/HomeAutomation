@@ -137,7 +137,7 @@ class BarTVDriver:
                     "last_error": repr(exc),
                 }
 
-    async def set_power(self, on: bool) -> dict[str, Any]:
+    async def set_power(self, on: bool, sync_fosi: bool = True) -> dict[str, Any]:
         async with self._lock:
             has_ir = bool(self._broadlink and getattr(self._broadlink, "enabled", False))
             attempts = 1 if has_ir else 2
@@ -153,7 +153,8 @@ class BarTVDriver:
                         await asyncio.sleep(1.5 if on else 0.8)
                     self._last_error = None
                     if on:
-                        self._schedule_fosi_optical()
+                        if sync_fosi:
+                            self._schedule_fosi_optical()
                     else:
                         self._schedule_fosi_off_if_optical()
                     return self._state_dict(r)
@@ -169,7 +170,8 @@ class BarTVDriver:
                 await asyncio.sleep(0.5)
                 self._last_error = None
                 if on:
-                    self._schedule_fosi_optical()
+                    if sync_fosi:
+                        self._schedule_fosi_optical()
                 else:
                     self._schedule_fosi_off_if_optical()
                 return {"ip": self.ip, "online": True, "is_on": bool(on), "via": "broadlink_ir"}
