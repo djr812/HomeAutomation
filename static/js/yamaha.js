@@ -99,35 +99,43 @@ function renderZoneCard(zoneKey, label, z) {
   const input = z?.input_text || z?.input || "—";
 
   return `
-    <section class="ym-zone-card" data-zone="${zoneKey}" style="border:1px solid var(--border, rgba(255,255,255,0.12)); border-radius:12px; padding:12px; display:flex; flex-direction:column; gap:10px;">
-      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
-        <div>
+    <section class="amp-card amp-zone-card ym-zone-card ${on ? "is-on" : ""}" data-zone="${zoneKey}">
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+        <div style="display:flex; align-items:center; gap:8px;">
           <strong style="font-size:1rem;">${label}</strong>
-          <span class="ha-pill ${on ? "ha-pill-ok" : "ha-pill-muted"}" style="margin-left:6px;">${on ? escapeHtml(input) : "Standby"}</span>
+          <span class="ha-pill ${on ? "ha-pill-ok" : "ha-pill-muted"}">${on ? escapeHtml(input) : "Standby"}</span>
         </div>
         <div style="display:flex; gap:6px;">
           <button type="button" class="ha-btn ${mute ? "ha-btn-warn" : "ha-btn-ghost"}" data-ym-action="mute" data-zone="${zoneKey}" data-val="${mute ? "0" : "1"}">${mute ? "Unmute" : "Mute"}</button>
-          <button type="button" class="ha-btn ${on ? "ha-btn-primary" : "ha-btn-ghost"}" data-ym-action="power" data-zone="${zoneKey}" data-val="${on ? "0" : "1"}">${on ? "On" : "Off"}</button>
+          <button type="button" class="ha-btn ${on ? "ha-btn-primary" : "ha-btn-ghost"}" data-ym-action="power" data-zone="${zoneKey}" data-val="${on ? "0" : "1"}">${on ? "⏻ On" : "Standby"}</button>
         </div>
       </div>
 
       ${zoneKey === "main" ? `
-      <div style="display:flex; align-items:center; gap:8px;">
-        <button type="button" class="ha-btn ha-btn-ghost" data-ym-action="vol-step" data-zone="${zoneKey}" data-delta="-2.5">−2.5</button>
-        <input type="range" min="0" max="${maxVol}" step="0.5" value="${vol}" data-ym-slider="${zoneKey}" style="flex:1; accent-color:var(--accent, #38bdf8);" />
-        <span data-ym-vol-label="${zoneKey}" style="min-width:44px; text-align:right; font-variant-numeric:tabular-nums; font-weight:600;">${vol.toFixed(1)}</span>
-        <button type="button" class="ha-btn ha-btn-ghost" data-ym-action="vol-step" data-zone="${zoneKey}" data-delta="2.5">+2.5</button>
-      </div>
-      ` : `<div style="font-size:0.85rem; opacity:0.75;">Line-out to Bar Amp (volume controlled at bar amp)</div>`}
-
-      <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; justify-content:space-between;">
-        ${zoneKey === "main" ? `
-        <div style="display:flex; gap:6px;">
+      <div>
+        <div class="amp-section-title" style="margin-bottom:6px;">Volume</div>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <button type="button" class="ha-btn ha-btn-ghost" data-ym-action="vol-step" data-zone="${zoneKey}" data-delta="-2.5">−2.5</button>
+          <input type="range" min="0" max="${maxVol}" step="0.5" value="${vol}" data-ym-slider="${zoneKey}" style="flex:1; accent-color:var(--accent, #3b82f6);" />
+          <span data-ym-vol-label="${zoneKey}" style="min-width:44px; text-align:right; font-variant-numeric:tabular-nums; font-weight:700;">${vol.toFixed(1)}</span>
+          <button type="button" class="ha-btn ha-btn-ghost" data-ym-action="vol-step" data-zone="${zoneKey}" data-delta="2.5">+2.5</button>
+        </div>
+        <div style="display:flex; gap:6px; margin-top:8px;">
           <button type="button" class="ha-btn ha-btn-ghost" data-ym-action="vol-set" data-zone="${zoneKey}" data-level="35">35</button>
           <button type="button" class="ha-btn ha-btn-ghost" data-ym-action="vol-set" data-zone="${zoneKey}" data-level="50">50</button>
           <button type="button" class="ha-btn ha-btn-ghost" data-ym-action="vol-set" data-zone="${zoneKey}" data-level="65">65</button>
-        </div>` : `<div></div>`}
-        <div style="display:flex; gap:6px;">
+        </div>
+      </div>
+      ` : `
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; padding:8px 10px; border-radius:10px; background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.08);">
+        <span style="font-size:0.84rem; opacity:0.8;">Line-out feeds the Bar Amp</span>
+        <button type="button" class="ha-btn ha-btn-ghost" data-modal-switch="modal-broadlink" style="font-size:0.82rem;">🔊 Open Fosi Bar Amp</button>
+      </div>
+      `}
+
+      <div>
+        <div class="amp-section-title" style="margin-bottom:6px;">Input Select</div>
+        <div style="display:flex; flex-wrap:wrap; gap:6px;">
           <button type="button" class="ha-btn ${z?.input === "server" ? "ha-btn-primary" : "ha-btn-ghost"}" data-ym-action="input" data-zone="${zoneKey}" data-input="server">SERVER</button>
           <button type="button" class="ha-btn ${z?.input === "spotify" ? "ha-btn-primary" : "ha-btn-ghost"}" data-ym-action="input" data-zone="${zoneKey}" data-input="spotify">Spotify</button>
           <button type="button" class="ha-btn ${z?.input === "hdmi5" ? "ha-btn-primary" : "ha-btn-ghost"}" data-ym-action="input" data-zone="${zoneKey}" data-input="hdmi5">FireStick</button>
@@ -307,33 +315,90 @@ function render(slice) {
     `;
   }
 
+  const ymModal = document.getElementById("modal-yamaha");
+  if (ymModal) ymModal.classList.toggle("ym-party-active", Boolean(slice.party_mode));
+
   if (body) {
+    const zMain = slice.zones?.main || {};
+    const z2 = slice.zones?.zone2 || {};
+    const mainLabel = zMain.on ? `Main: ${formatZoneSource(zMain, swPlaying)}` : "Main: Standby";
+    const z2Label = z2.on ? `Z2: ${formatZoneSource(z2, swPlaying)}` : "Z2: Standby";
+    const heroSub = swPlaying && np.title
+      ? `SUB/WAVE · ${escapeHtml(np.title)}${np.artist ? ` — ${escapeHtml(np.artist)}` : ""}`
+      : (slice.party_mode ? "Party Mode active — Main Zone & Zone 2 mirrored" : "Ready — independent dual-zone routing");
+
     body.innerHTML = `
-      <div style="display:flex; flex-direction:column; gap:12px;">
-        <section style="border:1px solid var(--border, rgba(255,255,255,0.12)); border-radius:12px; padding:12px; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
-          <div style="display:flex; align-items:center; gap:8px;">
-            <span style="font-size:0.78rem; opacity:0.75; text-transform:uppercase; letter-spacing:0.04em;">Party Mode</span>
-            <button type="button"
-                    class="ha-btn ${slice.party_mode ? "ha-btn-primary" : "ha-btn-ghost"}"
-                    data-ym-action="party-mode"
-                    data-enable="${slice.party_mode ? "false" : "true"}">
-              ${slice.party_mode ? "🎉 On (Mirrored)" : "Off"}
-            </button>
+      <section class="amp-card amp-hero">
+        <div class="amp-hero-left">
+          <div class="amp-hero-icon" aria-hidden="true">🎛️</div>
+          <div style="min-width:0; flex:1;">
+            <div class="amp-hero-title">Yamaha RX-V6A · 7.2ch Network AVR</div>
+            <div class="amp-hero-pills">
+              <span class="ha-pill ${zMain.on ? "ha-pill-ok" : "ha-pill-muted"}">${escapeHtml(mainLabel)}</span>
+              <span class="ha-pill ${z2.on ? "ha-pill-ok" : "ha-pill-muted"}">${escapeHtml(z2Label)}</span>
+              ${slice.party_mode ? `<span class="ha-pill ha-pill-accent">🎉 Party: 4 Speaker</span>` : ""}
+            </div>
+            <div class="amp-feedback">${heroSub}</div>
+          </div>
+        </div>
+        <div class="amp-hero-actions">
+          <button type="button"
+                  class="ha-btn ${slice.party_mode ? "ha-btn-primary" : "ha-btn-ghost"}"
+                  data-ym-action="party-mode"
+                  data-enable="${slice.party_mode ? "false" : "true"}">
+            ${slice.party_mode ? "🎉 Party: 4 Speaker (On)" : "🎉 Party: 4 Speaker"}
+          </button>
+          <a href="/audio" class="ha-btn ha-btn-ghost" style="text-decoration:none; font-size:0.85rem;">🎛️ Audio Router</a>
+        </div>
+      </section>
+
+      <div class="amp-grid-2">
+        ${renderZoneCard("main", "Main Zone · Media Room", zMain)}
+        ${renderZoneCard("zone2", "Zone 2 · Bar Line-Out", z2)}
+      </div>
+
+      <section class="amp-card" style="display:flex; flex-direction:column; gap:12px;">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+          <div>
+            <div class="amp-section-title" style="margin-bottom:2px;">Main Zone Sound Mode</div>
+            <div style="font-size:0.8rem; opacity:0.7;">Media Room DSP (does not affect Zone 2 line-out)</div>
           </div>
           <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-            <span style="font-size:0.78rem; opacity:0.75; text-transform:uppercase; letter-spacing:0.04em;">Dialogue Boost</span>
+            ${[
+              ["straight", "Straight"],
+              ["all_ch_stereo", "7ch Stereo"],
+              ["surr_decoder", "Surround"],
+              ["pure_direct", "Pure Direct"],
+            ].map(([code, lbl]) => {
+              const isDirect = Boolean(zMain.direct);
+              const active = code === "pure_direct" ? isDirect : (!isDirect && zMain.sound_program === code);
+              return `<button type="button" class="ha-btn ${active ? "ha-btn-primary" : "ha-btn-ghost"}" data-ym-action="sound-mode" data-mode="${code}">${lbl}</button>`;
+            }).join("")}
+          </div>
+        </div>
+
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; padding-top:10px; border-top:1px solid rgba(255,255,255,0.08);">
+          <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+            <span class="amp-section-title" style="margin:0 6px 0 0;">Audio</span>
+            ${[
+              ["enhancer", "Enhancer"],
+              ["extra_bass", "Extra Bass"],
+              ["adaptive_drc", "Adaptive DRC"],
+            ].map(([feat, lbl]) => {
+              const on = Boolean(zMain[feat]);
+              return `<button type="button" class="ha-btn ${on ? "ha-btn-primary" : "ha-btn-ghost"}" data-ym-action="audio-toggle" data-feature="${feat}" data-enable="${on ? "false" : "true"}">${lbl}</button>`;
+            }).join("")}
+          </div>
+
+          <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+            <span class="amp-section-title" style="margin:0 4px 0 0;">Dialogue</span>
             ${[0, 1, 2, 3].map((lvl) => {
-              const active = Number(slice.zones?.main?.dialogue_level ?? 0) === lvl;
+              const active = Number(zMain.dialogue_level ?? 0) === lvl;
               return `<button type="button" class="ha-btn ${active ? "ha-btn-primary" : "ha-btn-ghost"}" data-ym-action="dialogue-level" data-level="${lvl}">${lvl === 0 ? "0" : `+${lvl}`}</button>`;
             }).join("")}
           </div>
-        </section>
-
-        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:12px;">
-          ${renderZoneCard("main", "Main Zone", slice.zones?.main)}
-          ${renderZoneCard("zone2", "Zone 2", slice.zones?.zone2)}
         </div>
-      </div>
+      </section>
     `;
   }
 }
@@ -405,6 +470,13 @@ export function mountYamaha(dashboard) {
     } else if (action === "dialogue-level") {
       const level = Number(btn.getAttribute("data-level"));
       await sendYamaha("/api/yamaha/dialogue-level", { level });
+    } else if (action === "sound-mode") {
+      const mode = btn.getAttribute("data-mode");
+      await sendYamaha("/api/yamaha/sound-mode", { mode });
+    } else if (action === "audio-toggle") {
+      const feature = btn.getAttribute("data-feature");
+      const enable = btn.getAttribute("data-enable") === "true";
+      await sendYamaha("/api/yamaha/audio-toggle", { feature, enable });
     } else if (action === "power") {
       sendYamaha("/api/yamaha/power", { zone, on: btn.getAttribute("data-val") === "1" });
     } else if (action === "mute") {

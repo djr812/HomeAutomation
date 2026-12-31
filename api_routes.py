@@ -1779,6 +1779,43 @@ def build_api_router(
         _audit(user, request, "yamaha.dialogue_level", target="main", detail=_fmt_detail({"level": int(level)}))
         return {"ok": True, "yamaha": state}
 
+    @router.post("/yamaha/sound-mode")
+    async def api_yamaha_sound_mode(request: Request):
+        user, err = _require_write(request)
+        if err is not None:
+            return err
+        assert user is not None
+        try:
+            data = await _read_json(request, allowed={"mode"})
+            mode = str(data.get("mode") or "").strip().lower()
+            if not mode:
+                raise ValueError("'mode' is required.")
+            state = await hw.yamaha.set_sound_mode(mode)
+        except ValueError as exc:
+            return _err(str(exc), 400)
+        except Exception as exc:
+            return _err(f"Yamaha sound mode command failed: {exc}", 502)
+        _audit(user, request, "yamaha.sound_mode", target="main", detail=_fmt_detail({"mode": mode}))
+        return {"ok": True, "yamaha": state}
+
+    @router.post("/yamaha/audio-toggle")
+    async def api_yamaha_audio_toggle(request: Request):
+        user, err = _require_write(request)
+        if err is not None:
+            return err
+        assert user is not None
+        try:
+            data = await _read_json(request, allowed={"feature", "enable"})
+            feature = str(data.get("feature") or "").strip().lower()
+            enable = _req_bool(data, "enable")
+            state = await hw.yamaha.set_audio_toggle(feature, enable)
+        except ValueError as exc:
+            return _err(str(exc), 400)
+        except Exception as exc:
+            return _err(f"Yamaha audio toggle failed: {exc}", 502)
+        _audit(user, request, f"yamaha.{feature}", target="main", detail=_fmt_detail({"enable": enable}))
+        return {"ok": True, "yamaha": state}
+
     @router.post("/yamaha/subwave/play")
     async def api_yamaha_subwave_play(request: Request):
         user, err = _require_write(request)

@@ -3472,6 +3472,31 @@ body.ha-modal-open {
   --jb-accent-rgb: 99, 102, 241;
 }
 
+.amp-theme-yamaha {
+  --accent: #3b82f6;
+  --accent-hover: #60a5fa;
+  --jb-accent-rgb: 59, 130, 246;
+}
+
+.amp-theme-yamaha.ym-party-active {
+  --accent: #d946ef;
+  --accent-hover: #e879f9;
+  --jb-accent-rgb: 217, 70, 239;
+}
+
+.amp-zone-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  transition: border-color 0.25s ease, background 0.25s ease;
+}
+
+.amp-zone-card.is-on {
+  border-color: rgba(var(--jb-accent-rgb), 0.38);
+  background: linear-gradient(160deg, rgba(var(--jb-accent-rgb), 0.10), rgba(255, 255, 255, 0.03));
+}
+
+
 
 
 .amp-modal .ha-modal-panel {

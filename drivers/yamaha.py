@@ -199,6 +199,11 @@ class YamahaDriver:
             "input": str(raw.get("input") or ""),
             "input_text": str(raw.get("input_text") or "").strip(),
             "dialogue_level": clamp_int(raw.get("dialogue_level", 0), 0, 3),
+            "sound_program": str(raw.get("sound_program") or "").strip().lower(),
+            "direct": bool(raw.get("direct", False)),
+            "enhancer": bool(raw.get("enhancer", False)),
+            "extra_bass": bool(raw.get("extra_bass", False)),
+            "adaptive_drc": bool(raw.get("adaptive_drc", False)),
         }
 
     async def _fetch_now_playing(self) -> dict[str, Any] | None:
@@ -445,6 +450,49 @@ class YamahaDriver:
             return self.snapshot()
         await self._yxc_get(f"system/setPartyMode?enable={flag}")
         await asyncio.sleep(0.25)
+        return await self.refresh()
+
+    async def set_sound_mode(self, mode: str) -> dict[str, Any]:
+        clean = str(mode or "").strip().lower()
+        allowed = {"straight", "all_ch_stereo", "surr_decoder", "pure_direct"}
+        if clean not in allowed:
+            raise ValueError(f"Unsupported sound mode: {mode}")
+        if self.mock:
+            main = self._state["zones"]["main"]
+            if clean == "pure_direct":
+                main["direct"] = True
+            else:
+                main["direct"] = False
+                main["sound_program"] = clean
+            self._state["last_updated_utc"] = utc_now_iso()
+            self._publish()
+            return self.snapshot()
+        if clean == "pure_direct":
+            await self._yxc_get("main/setDirect?enable=true")
+        else:
+            if self._state.get("zones", {}).get("main", {}).get("direct"):
+                await self._yxc_get("main/setDirect?enable=false")
+            await self._yxc_get(f"main/setSoundProgram?program={clean}")
+        await asyncio.sleep(0.2)
+        return await self.refresh()
+
+    async def set_audio_toggle(self, feature: str, enable: bool) -> dict[str, Any]:
+        clean = str(feature or "").strip().lower()
+        endpoints = {
+            "enhancer": "main/setEnhancer",
+            "extra_bass": "main/setExtraBass",
+            "adaptive_drc": "main/setAdaptiveDrc",
+        }
+        if clean not in endpoints:
+            raise ValueError(f"Unsupported audio toggle: {feature}")
+        flag = "true" if enable else "false"
+        if self.mock:
+            self._state["zones"]["main"][clean] = bool(enable)
+            self._state["last_updated_utc"] = utc_now_iso()
+            self._publish()
+            return self.snapshot()
+        await self._yxc_get(f"{endpoints[clean]}?enable={flag}")
+        await asyncio.sleep(0.2)
         return await self.refresh()
 
     async def set_dialogue_level(self, level: int) -> dict[str, Any]:
