@@ -1,0 +1,350 @@
+{% extends "base.html" %}
+{% block title %}Scene Studio · {{ app_name or "HA" }}{% endblock %}
+{% block main_class %}scenes-studio-shell{% endblock %}
+
+{% block content %}
+<link rel="stylesheet" href="/static/scenes_studio.css?v=1798684569">
+
+<section class="ss-toolbar">
+  <div class="ss-toolbar-left">
+    <h1 class="ss-title">Scene Studio</h1>
+    <span id="ss-mode-pill" class="ha-pill ha-pill-muted">New Custom Scene</span>
+  </div>
+  <div class="ss-toolbar-center">
+    <a class="ha-btn dash-audio-router-btn" href="/">Dashboard</a>
+  </div>
+  <div class="ss-toolbar-right">
+    <button id="ss-btn-new" class="ha-btn ha-btn-primary" type="button">+ New Scene</button>
+    <button id="ss-btn-refresh" class="ha-btn ha-btn-ghost" type="button" title="Reload scenes &amp; devices">↻ Refresh</button>
+  </div>
+</section>
+
+<div id="ss-toast" class="ss-toast" hidden></div>
+
+<div class="ss-layout">
+  <!-- LEFT: Scene Library -->
+  <aside class="ss-library">
+    <div class="ss-panel-head">
+      <h2>Scene Library</h2>
+      <span id="ss-lib-count" class="small muted">0</span>
+    </div>
+    <div class="ss-lib-controls">
+      <input id="ss-lib-search" type="search" placeholder="Search scenes…" autocomplete="off" />
+      <div class="ss-lib-tabs" id="ss-lib-tabs">
+        <button type="button" class="ss-tab is-active" data-lib-filter="all">All</button>
+        <button type="button" class="ss-tab" data-lib-filter="custom">Custom</button>
+        <button type="button" class="ss-tab" data-lib-filter="builtin">Built-in</button>
+        <button type="button" class="ss-tab" data-lib-filter="google">Google</button>
+      </div>
+    </div>
+    <div id="ss-lib-list" class="ss-lib-list">
+      <div class="small muted" style="padding:12px;">Loading scenes…</div>
+    </div>
+  </aside>
+
+  <!-- CENTRE: Scene Editor & Device Cards -->
+  <main class="ss-editor">
+    <div id="ss-readonly-banner" class="ss-readonly-banner" hidden>
+      <div>
+        <strong>Built-in Scene (Read-Only):</strong> You are inspecting a default scene. Clone it to customise and save your own version.
+      </div>
+      <button id="ss-btn-clone-banner" type="button" class="ha-btn ha-btn-primary">📋 Duplicate to New Scene</button>
+    </div>
+
+    <div class="ss-cards-grid" id="ss-editor-form">
+      <!-- Card 1: Details & Google -->
+      <section class="ss-card ss-card-meta ss-span-2">
+        <div class="ss-card-head">
+          <span class="ss-dot" style="background:#38bdf8;"></span>
+          <h3>Scene Details &amp; Voice Trigger</h3>
+        </div>
+        <div class="ss-form-grid">
+          <label class="ss-field">
+            <span>Scene Name *</span>
+            <input id="f-label" type="text" maxlength="60" placeholder="e.g. Friday Footy Night" />
+          </label>
+          <label class="ss-field">
+            <span>Category</span>
+            <select id="f-category">
+              <option value="custom">Custom</option>
+              <option value="everyday">Everyday</option>
+              <option value="mood">Mood</option>
+              <option value="animated">Animated</option>
+            </select>
+          </label>
+          <label class="ss-field ss-span-2">
+            <span>Description</span>
+            <input id="f-description" type="text" maxlength="200" placeholder="Short summary of what this scene sets up…" />
+          </label>
+        </div>
+        <div class="ss-checks-row">
+          <label class="ss-check"><input id="f-pinned" type="checkbox" /> Pin to Dashboard quick scenes</label>
+          <label class="ss-check"><input id="f-mutes-lightning" type="checkbox" /> Mute Lightning Chaser</label>
+          <label class="ss-check ss-check-google"><input id="f-google-enabled" type="checkbox" /> 🎙️ Enable Google / Webhook Trigger</label>
+        </div>
+        <div id="ss-webhook-box" class="ss-webhook-box" hidden>
+          <span class="small muted">Webhook endpoint:</span>
+          <code id="ss-webhook-url">POST /api/webhook/scene/...</code>
+          <button id="ss-btn-copy-webhook" type="button" class="ha-btn ha-btn-ghost" style="padding:3px 9px; font-size:0.74rem;">Copy URL</button>
+        </div>
+      </section>
+
+      <!-- Card 2: Bar Downlights -->
+      <section class="ss-card ss-card-amber">
+        <div class="ss-card-head">
+          <span class="ss-dot" style="background:#fbbf24;"></span>
+          <h3>Bar Downlights (WiZ 1–7)</h3>
+        </div>
+        <label class="ss-field">
+          <span>Mode</span>
+          <select id="f-bar-mode">
+            <option value="unchanged">Leave Unchanged</option>
+            <option value="white">Warm / Cool White</option>
+            <option value="colour">RGB Colour</option>
+            <option value="off">Turn Off</option>
+          </select>
+        </label>
+        <div id="f-bar-white-wrap" class="ss-sub-controls" hidden>
+          <label class="ss-range">
+            <span>Brightness <strong id="v-bar-bri">50%</strong></span>
+            <input id="f-bar-bri" type="range" min="10" max="1000" step="10" value="500" />
+          </label>
+          <label class="ss-range">
+            <span>Colour Temp (Warm → Cool) <strong id="v-bar-temp">300</strong></span>
+            <input id="f-bar-temp" type="range" min="0" max="1000" step="10" value="300" />
+          </label>
+        </div>
+        <div id="f-bar-colour-wrap" class="ss-sub-controls" hidden>
+          <div id="f-bar-swatch" class="ss-swatch"></div>
+          <label class="ss-range">
+            <span>Hue <strong id="v-bar-hue">0°</strong></span>
+            <input id="f-bar-hue" type="range" min="0" max="360" step="1" value="0" />
+          </label>
+          <label class="ss-range">
+            <span>Saturation <strong id="v-bar-sat">100%</strong></span>
+            <input id="f-bar-sat" type="range" min="0" max="1000" step="10" value="1000" />
+          </label>
+          <label class="ss-range">
+            <span>Brightness <strong id="v-bar-val">100%</strong></span>
+            <input id="f-bar-val" type="range" min="10" max="1000" step="10" value="1000" />
+          </label>
+        </div>
+      </section>
+
+      <!-- Card 3: Pool Table & Front Door -->
+      <section class="ss-card ss-card-teal">
+        <div class="ss-card-head">
+          <span class="ss-dot" style="background:#2dd4bf;"></span>
+          <h3>Pool Table &amp; Front Door</h3>
+        </div>
+        <label class="ss-field">
+          <span>Pool Table Bulbs</span>
+          <select id="f-pt-mode">
+            <option value="unchanged">Leave Unchanged</option>
+            <option value="white">White</option>
+            <option value="off">Turn Off</option>
+          </select>
+        </label>
+        <div id="f-pt-white-wrap" class="ss-sub-controls" hidden>
+          <label class="ss-range">
+            <span>Brightness <strong id="v-pt-bri">50%</strong></span>
+            <input id="f-pt-bri" type="range" min="10" max="1000" step="10" value="500" />
+          </label>
+          <label class="ss-range">
+            <span>Colour Temp <strong id="v-pt-temp">300</strong></span>
+            <input id="f-pt-temp" type="range" min="0" max="1000" step="10" value="300" />
+          </label>
+        </div>
+        <label class="ss-field" style="margin-top:8px;">
+          <span>Front Door Light</span>
+          <select id="f-front-door">
+            <option value="unchanged">Leave Unchanged</option>
+            <option value="on">Turn On</option>
+            <option value="off">Turn Off</option>
+            <option value="auto">Enable Auto Motion</option>
+          </select>
+        </label>
+      </section>
+
+      <!-- Card 4: Smart Plugs & Relays -->
+      <section class="ss-card ss-card-emerald ss-span-2">
+        <div class="ss-card-head">
+          <span class="ss-dot" style="background:#34d399;"></span>
+          <h3>Smart Plugs &amp; Shelly Relays</h3>
+          <span class="small muted" style="margin-left:auto;">Click to cycle: Unchanged → ON → OFF</span>
+        </div>
+        <div id="f-plugs-grid" class="ss-plugs-grid">
+          <span class="small muted">Loading smart plugs…</span>
+        </div>
+      </section>
+
+      <!-- Card 5: Bar TV / Firestick / DTV -->
+      <section class="ss-card ss-card-sky">
+        <div class="ss-card-head">
+          <span class="ss-dot" style="background:#38bdf8;"></span>
+          <h3>Bar TV · Firestick · DTV</h3>
+        </div>
+        <label class="ss-field">
+          <span>Bar TV Action</span>
+          <select id="f-bartv-action">
+            <option value="">Leave Unchanged</option>
+            <option value="home">TV Power On (Home)</option>
+            <option value="firestick">Switch to Firestick 4K</option>
+            <option value="kayo">Launch Kayo Sports</option>
+            <option value="ambient">Launch Ambient Visuals</option>
+            <option value="dtv">Switch to DTV Channel</option>
+            <option value="mute">Mute Bar TV</option>
+            <option value="off">Turn Bar TV Off</option>
+          </select>
+        </label>
+        <label id="f-dtv-ch-wrap" class="ss-field" hidden>
+          <span>DTV Channel</span>
+          <select id="f-bartv-channel">
+            <option value="">— Pick a channel —</option>
+          </select>
+        </label>
+      </section>
+
+      <!-- Card 6: Audio & Amps -->
+      <section class="ss-card ss-card-violet">
+        <div class="ss-card-head">
+          <span class="ss-dot" style="background:#a78bfa;"></span>
+          <h3>Audio &amp; Amps (Yamaha / Fosi)</h3>
+        </div>
+        <label class="ss-field">
+          <span>Yamaha RX-V6A Action</span>
+          <select id="f-yamaha-action">
+            <option value="">Leave Unchanged</option>
+            <option value="play_subwave">Play The Furry Groove (SUB/WAVE)</option>
+            <option value="stop_subwave">Stop SUB/WAVE</option>
+            <option value="play_spotify_liked">Play Spotify Liked Songs</option>
+            <option value="stop_spotify">Stop Spotify</option>
+          </select>
+        </label>
+        <label class="ss-field">
+          <span>Yamaha Zone</span>
+          <select id="f-yamaha-zone">
+            <option value="zone2">Zone 2 (Bar)</option>
+            <option value="main">Main Zone (Media Room)</option>
+            <option value="both">Both Zones</option>
+          </select>
+        </label>
+        <label class="ss-field">
+          <span>Fosi HT4S Amp</span>
+          <select id="f-fosi-action">
+            <option value="unchanged">Leave Unchanged</option>
+            <option value="on">Power On</option>
+            <option value="off">Power Off</option>
+            <option value="rca">Power On + RCA (Yamaha Zone 2)</option>
+            <option value="opt">Power On + Optical (Bar TV)</option>
+            <option value="bt">Power On + Bluetooth</option>
+            <option value="aux">Power On + AUX</option>
+          </select>
+        </label>
+      </section>
+
+      <!-- Card 7: Broadlink Fans & LED -->
+      <section class="ss-card ss-card-orange">
+        <div class="ss-card-head">
+          <span class="ss-dot" style="background:#fb923c;"></span>
+          <h3>Fans &amp; Servery LED (Broadlink)</h3>
+        </div>
+        <label class="ss-field">
+          <span>Undercounter Servery LED</span>
+          <select id="f-undercounter-led">
+            <option value="unchanged">Leave Unchanged</option>
+            <option value="on">Turn On</option>
+            <option value="off">Turn Off</option>
+          </select>
+        </label>
+        <label class="ss-field">
+          <span>Bar Ceiling Fans (Left &amp; Right)</span>
+          <select id="f-bar-fans">
+            <option value="unchanged">Leave Unchanged</option>
+            <option value="on">Turn On</option>
+            <option value="off">Turn Off</option>
+          </select>
+        </label>
+        <label class="ss-field">
+          <span>Bar Floor Fans</span>
+          <select id="f-bar-floor-fans">
+            <option value="unchanged">Leave Unchanged</option>
+            <option value="on">Turn On</option>
+            <option value="off">Turn Off</option>
+          </select>
+        </label>
+        <label class="ss-field">
+          <span>Media Room Ceiling Fans</span>
+          <select id="f-media-fans">
+            <option value="unchanged">Leave Unchanged</option>
+            <option value="on">Turn On</option>
+            <option value="off">Turn Off</option>
+          </select>
+        </label>
+      </section>
+
+      <!-- Card 8: Media Room A/C -->
+      <section class="ss-card ss-card-rose">
+        <div class="ss-card-head">
+          <span class="ss-dot" style="background:#fb7185;"></span>
+          <h3>Media Room A/C (Mitsubishi)</h3>
+        </div>
+        <label class="ss-field">
+          <span>A/C Action</span>
+          <select id="f-ac-action">
+            <option value="unchanged">Leave Unchanged</option>
+            <option value="off">Turn A/C Off</option>
+            <option value="preset">Run Saved A/C Preset</option>
+            <option value="manual">Manual Mode &amp; Temp</option>
+          </select>
+        </label>
+        <label id="f-ac-preset-wrap" class="ss-field" hidden>
+          <span>Saved Preset</span>
+          <select id="f-ac-preset">
+            <option value="">— Select preset —</option>
+          </select>
+        </label>
+        <div id="f-ac-manual-wrap" class="ss-sub-controls" hidden>
+          <label class="ss-field">
+            <span>Mode</span>
+            <select id="f-ac-mode">
+              <option value="cool">Cool</option>
+              <option value="dry">Dry</option>
+              <option value="fan">Fan</option>
+              <option value="heat">Heat</option>
+              <option value="auto">Auto</option>
+            </select>
+          </label>
+          <label class="ss-range">
+            <span>Target Temp <strong id="v-ac-temp">23°C</strong></span>
+            <input id="f-ac-temp" type="range" min="16" max="30" step="1" value="23" />
+          </label>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- RIGHT: Sticky Logic Tester & Pre-Flight -->
+  <aside class="ss-preflight">
+    <div class="ss-panel-head">
+      <h2>Logic Tester</h2>
+      <span id="ss-logic-badge" class="ss-badge ss-badge-ok">Ready</span>
+    </div>
+    <div id="ss-logic-issues" class="ss-logic-issues"></div>
+    <div class="ss-plan-wrap">
+      <div class="ss-plan-title">Execution Plan</div>
+      <ul id="ss-plan-list" class="ss-plan-list"></ul>
+    </div>
+    <div class="ss-preflight-actions">
+      <button id="ss-btn-preview" type="button" class="ha-btn ha-btn-ghost" style="width:100%;">🧪 Test Live Preview</button>
+      <button id="ss-btn-save" type="button" class="ha-btn ha-btn-primary" style="width:100%;">💾 Save Custom Scene</button>
+      <div style="display:flex; gap:8px;">
+        <button id="ss-btn-reset" type="button" class="ha-btn ha-btn-ghost" style="flex:1;">↺ Reset Form</button>
+        <button id="ss-btn-delete" type="button" class="ha-btn ha-btn-ghost ss-btn-danger" style="flex:1;" hidden>🗑 Delete</button>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<script type="module" src="/static/js/scenes_studio.js?v=1798683975"></script>
+{% endblock %}

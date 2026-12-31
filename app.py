@@ -323,6 +323,20 @@ def create_app(
             },
         )
 
+    @app.get("/scenes", response_class=HTMLResponse)
+    async def scenes_studio(request: Request):
+        user = current_user(request)
+        if not user:
+            return RedirectResponse(url="/login?next=/scenes", status_code=303)
+        return render(
+            request,
+            "scenes.html",
+            {
+                "user": user,
+                "client_ip": client_ip(request),
+            },
+        )
+
     @app.get("/login", response_class=HTMLResponse)
     async def login_get(request: Request, next: str = "/", msg: str = ""):
         dest = safe_next_url(next)
