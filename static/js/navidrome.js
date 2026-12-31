@@ -9,6 +9,38 @@ const TARGETS = [
 ];
 
 let state = null;
+let ndAudioRoute = null;
+
+function getNavidromeRouteInfo() {
+  const r = ndAudioRoute || {};
+  const targets = Array.isArray(r.targets) ? r.targets : [];
+  const isRouted = r.source === "navidrome" && targets.length > 0;
+  const targetNames = { main: "Media Room", zone2: "Bar (Zone 2)", mc20: "Office (MC20)" };
+  const routeLabel = targets.map((t) => targetNames[t] || t).join(" + ");
+  const sourceNames = {
+    spotify: "Spotify",
+    navidrome: "Navidrome",
+    subwave: "SUB/WAVE",
+    net_radio: "Internet Radio",
+    firetv: "Firestick",
+    bartv: "Bar TV",
+  };
+  const otherSource = r.source && r.source !== "navidrome" ? (sourceNames[r.source] || r.source) : "";
+  return { isRouted, targets, routeLabel, otherSource };
+}
+
+function deriveNavidromeTarget(targets) {
+  if (!Array.isArray(targets) || !targets.length) return null;
+  const hasMain = targets.includes("main");
+  const hasZ2 = targets.includes("zone2");
+  const hasMc = targets.includes("mc20");
+  if (hasMain && (hasZ2 || hasMc)) return "all";
+  if (hasZ2 && hasMc) return "zone2+mc20";
+  if (hasMain) return "main";
+  if (hasZ2) return "zone2";
+  if (hasMc) return "mc20";
+  return null;
+}
 let pollTimer = null;
 let tickTimer = null;
 let lastSyncAt = 0;
@@ -70,9 +102,13 @@ function modalIsOpen() {
 function renderTargets(activeTarget) {
   const wrap = el("nd-targets");
   if (!wrap) return;
-  const activeObj = (state.targets || []).find(t => t.id === state.target);
-  const activeLabel = activeObj ? activeObj.label : (state.target || "Zone 2");
-  wrap.innerHTML = `<a href="/audio" class="ha-btn ha-btn-ghost" style="text-decoration:none; font-size:0.85rem;" title="Change audio routing">Output: ${esc(activeLabel)} · Change</a>`;
+  const rInfo = getNavidromeRouteInfo();
+  if (rInfo.isRouted) {
+    wrap.innerHTML = `<a href="/audio" class="ha-btn ha-btn-ghost" style="text-decoration:none; font-size:0.85rem;" title="Change audio routing">🎛️ Route: ${esc(rInfo.routeLabel)} · Change</a>`;
+  } else {
+    const title = rInfo.otherSource ? `Currently routed to ${esc(rInfo.otherSource)}` : "No Navidrome route set";
+    wrap.innerHTML = `<a href="/audio" class="ha-btn ha-btn-primary" style="text-decoration:none; font-size:0.85rem;" title="${title}">🎛️ Set Route in Audio Router${rInfo.otherSource ? ` (${esc(rInfo.otherSource)} active)` : ""}</a>`;
+  }
 }
 
 function renderState(nd) {
@@ -125,8 +161,15 @@ function renderState(nd) {
 
   const playBtn = el("nd-btn-play");
   if (playBtn) {
-    playBtn.textContent = nd.playback === "playing" ? "⏸" : "▶";
-    playBtn.setAttribute("aria-label", nd.playback === "playing" ? "Pause" : "Play");
+    const isPlaying = nd.playback === "playing";
+    const { isRouted } = getNavidromeRouteInfo();
+    const disablePlay = !isPlaying && !isRouted;
+    playBtn.textContent = isPlaying ? "⏸" : "▶";
+    playBtn.setAttribute("aria-label", isPlaying ? "Pause" : "Play");
+    playBtn.disabled = disablePlay;
+    playBtn.style.opacity = disablePlay ? "0.42" : "";
+    playBtn.style.cursor = disablePlay ? "not-allowed" : "";
+    playBtn.title = disablePlay ? "Set a Navidrome route in Audio Router first" : (isPlaying ? "Pause" : "Play");
   }
 
   const shufBtn = el("nd-btn-shuffle");
@@ -233,7 +276,13 @@ function renderSearchResults(songs) {
 
 async function fetchState() {
   try {
-    const res = await apiGet("/api/navidrome/state");
+    const [res, routeRes] = await Promise.all([
+      apiGet("/api/navidrome/state"),
+      apiGet("/api/audio/route").catch(() => null),
+    ]);
+    if (routeRes && routeRes.ok && routeRes.route) {
+      ndAudioRoute = routeRes.route;
+    }
     if (res && res.ok) renderState(res.navidrome);
   } catch (_) {}
 }
@@ -285,9 +334,12 @@ function bindEvents() {
 
     const plBtn = e.target.closest("[data-nd-playlist]");
     if (plBtn) {
+      const rInfo = getNavidromeRouteInfo();
+      if (!rInfo.isRouted) return;
+      const target = deriveNavidromeTarget(rInfo.targets) || state?.target || "zone2";
       const res = await apiPost("/api/navidrome/play/playlist", {
         playlist_id: plBtn.dataset.ndPlaylist,
-        target: state?.target || "zone2",
+        target,
       });
       if (res && res.ok) renderState(res.navidrome);
       return;
@@ -295,6 +347,7 @@ function bindEvents() {
 
     const idxBtn = e.target.closest("[data-nd-play-idx]");
     if (idxBtn) {
+      if (!getNavidromeRouteInfo().isRouted) return;
       const res = await apiPost("/api/navidrome/play/index", {
         index: Number(idxBtn.dataset.ndPlayIdx),
       });
