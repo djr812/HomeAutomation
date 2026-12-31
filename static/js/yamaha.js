@@ -3,6 +3,49 @@ import { apiGet, apiPost, debounce, showToast } from "./api.js?v=1";
 let lastState = null;
 let spotifyState = null;
 let selectedSubwaveZone = "both";
+let subwaveAudioRoute = null;
+
+function getSubwaveRouteInfo() {
+  const r = subwaveAudioRoute || {};
+  const targets = Array.isArray(r.targets) ? r.targets : [];
+  const isRouted = r.source === "subwave" && targets.length > 0;
+  const targetNames = { main: "Media Room", zone2: "Bar (Zone 2)", mc20: "Office (MC20)" };
+  const routeLabel = targets.map((t) => targetNames[t] || t).join(" + ");
+  const sourceNames = {
+    spotify: "Spotify",
+    navidrome: "Navidrome",
+    subwave: "SUB/WAVE",
+    net_radio: "Internet Radio",
+    firetv: "Firestick",
+    bartv: "Bar TV",
+  };
+  const otherSource = r.source && r.source !== "subwave" ? (sourceNames[r.source] || r.source) : "";
+  return { isRouted, targets, routeLabel, otherSource };
+}
+
+function syncSubwaveZoneFromRoute() {
+  const { isRouted, targets } = getSubwaveRouteInfo();
+  if (!isRouted) return;
+  const hasMain = targets.includes("main");
+  const hasZ2 = targets.includes("zone2");
+  if (hasMain && hasZ2) selectedSubwaveZone = "both";
+  else if (hasMain) selectedSubwaveZone = "main";
+  else if (hasZ2) selectedSubwaveZone = "zone2";
+  else if (targets.includes("mc20")) selectedSubwaveZone = "mc20";
+}
+
+async function fetchSubwaveAudioRoute() {
+  try {
+    const res = await apiGet("/api/audio/route");
+    if (res?.ok && res.route) {
+      subwaveAudioRoute = res.route;
+      syncSubwaveZoneFromRoute();
+      if (lastState) render(lastState);
+    }
+  } catch (_) {
+    // Silent fallback
+  }
+}
 let selectedSpotifyZone = "zone2";
 let pendingApply = null;
 let lastSpotifyFetchAt = 0;
@@ -241,15 +284,25 @@ function render(slice) {
           ${chips.length ? `<div class="sw-meta-chips">${chips.join("")}</div>` : ""}
         </section>
 
+        ${(() => {
+          const rInfo = getSubwaveRouteInfo();
+          const playDisAttr = !rInfo.isRouted
+            ? 'disabled style="opacity:0.42; cursor:not-allowed;" title="Set a SUB/WAVE route in Audio Router first"'
+            : "";
+          const routeBtn = rInfo.isRouted
+            ? `<a id="ym-subwave-zone" href="/audio" class="ha-btn ha-btn-ghost" style="text-decoration:none; font-size:0.88rem;" title="Change audio routing">🎛️ Route: ${escapeHtml(rInfo.routeLabel)} · Change</a>`
+            : `<a id="ym-subwave-zone" href="/audio" class="ha-btn ha-btn-primary" style="text-decoration:none; font-size:0.88rem;" title="${rInfo.otherSource ? `Currently routed to ${escapeHtml(rInfo.otherSource)}` : "No SUB/WAVE route set"}">🎛️ Set Route in Audio Router${rInfo.otherSource ? ` (${escapeHtml(rInfo.otherSource)} active)` : ""}</a>`;
+          return `
         <section class="jb-card">
           <div style="display:flex; gap:10px; align-items:center; justify-content:space-between; flex-wrap:wrap;">
-            <a id="ym-subwave-zone" href="/audio" class="ha-btn ha-btn-ghost" style="text-decoration:none; font-size:0.88rem;" title="Change audio routing">Output: ${escapeHtml(zoneLabel)} · Change</a>
+            ${routeBtn}
             <div style="display:flex; gap:8px; align-items:center;">
-              <button type="button" class="ha-btn ha-btn-primary" data-ym-action="subwave-play">▶ Play</button>
+              <button type="button" class="ha-btn ha-btn-primary" data-ym-action="subwave-play" ${playDisAttr}>▶ Play</button>
               <button type="button" class="ha-btn ha-btn-ghost" data-ym-action="subwave-stop">■ Stop</button>
             </div>
           </div>
-        </section>
+        </section>`;
+        })()}
       </div>
     `;
   }
@@ -428,6 +481,15 @@ export function mountYamaha(dashboard) {
     }
   }, 15000);
 
+  document.addEventListener("click", (e) => {
+    if (
+      e.target.closest('[data-modal-open="modal-subwave"]') ||
+      e.target.closest('[data-modal-switch="modal-subwave"]')
+    ) {
+      fetchSubwaveAudioRoute();
+    }
+  });
+  fetchSubwaveAudioRoute();
   fetchSpotifyStatus();
   if (lastState) render(lastState);
 }

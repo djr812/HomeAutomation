@@ -58,6 +58,11 @@ function showJukeboxPrompt(sourceId) {
     if (jpTitleEl) jpTitleEl.textContent = "Open Internet Radio?";
     if (jpSubEl) jpSubEl.textContent = "Route applied. Jump to Internet Radio to pick a station and start listening?";
     if (jpOpenBtn) jpOpenBtn.textContent = "Open Internet Radio";
+  } else if (sourceId === "subwave") {
+    jpTargetModal = "modal-subwave";
+    if (jpTitleEl) jpTitleEl.textContent = "Open SUB/WAVE Radio?";
+    if (jpSubEl) jpSubEl.textContent = "Route applied. Jump to SUB/WAVE Radio to start playback?";
+    if (jpOpenBtn) jpOpenBtn.textContent = "Open SUB/WAVE Radio";
   } else {
     return;
   }
