@@ -3343,3 +3343,40 @@ body.ha-modal-open {
   border-style: dashed;
   border-color: rgba(255, 255, 255, 0.16);
 }
+
+
+/* === Music Modal: 1x5 Column & Per-Tile Colour Washes === */
+#modal-music .ha-modal-panel-picker {
+  max-width: 440px;
+}
+
+#modal-music .picker-grid {
+  grid-template-columns: 1fr;
+  gap: 0.7rem;
+}
+
+#modal-music .picker-tile {
+  --picker-rgb: 148, 163, 184;
+  background:
+    radial-gradient(circle at 85% 20%, rgba(var(--picker-rgb), 0.22), transparent 65%),
+    linear-gradient(135deg, rgba(var(--picker-rgb), 0.14) 0%, rgba(var(--picker-rgb), 0.04) 100%),
+    rgba(255, 255, 255, 0.03);
+  border-color: rgba(var(--picker-rgb), 0.32);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+#modal-music .picker-tile:hover,
+#modal-music .picker-tile:focus-visible {
+  background:
+    radial-gradient(circle at 85% 20%, rgba(var(--picker-rgb), 0.32), transparent 65%),
+    linear-gradient(135deg, rgba(var(--picker-rgb), 0.22) 0%, rgba(var(--picker-rgb), 0.08) 100%),
+    rgba(255, 255, 255, 0.05);
+  border-color: rgba(var(--picker-rgb), 0.62);
+  box-shadow: 0 0 18px rgba(var(--picker-rgb), 0.22);
+}
+
+#modal-music .picker-tile[data-modal-switch="modal-spotify"]        { --picker-rgb: 29, 185, 84; }
+#modal-music .picker-tile[data-modal-switch="modal-navidrome"]      { --picker-rgb: 76, 141, 255; }
+#modal-music .picker-tile[data-modal-switch="modal-subwave"]        { --picker-rgb: 245, 158, 11; }
+#modal-music .picker-tile[data-modal-switch="modal-radio"]          { --picker-rgb: 168, 85, 247; }
+#modal-music .picker-tile[data-modal-switch="modal-spotify-health"] { --picker-rgb: 244, 63, 94; }
