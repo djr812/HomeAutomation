@@ -1914,6 +1914,12 @@ def build_api_router(
         if not provided or not hmac.compare_digest(provided, expected):
             return JSONResponse({"ok": False, "error": "Unauthorized"}, status_code=401)
         clean = slug.strip().lower()
+        spec = getattr(scenes, "_scenes", {}).get(clean)
+        if spec is not None and spec.custom and not spec.google_enabled:
+            return JSONResponse(
+                {"ok": False, "error": f"Custom scene '{clean}' is not enabled for Google/webhook triggers."},
+                status_code=403,
+            )
         res = await scenes.activate(clean)
         _audit("google-voice", request, "scene.webhook", target=clean, detail=f"ok={res.get('ok')}")
         return JSONResponse(res, status_code=200 if res.get("ok") else 400)

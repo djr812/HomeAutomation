@@ -82,6 +82,17 @@ class SceneSpec:
     yamaha_zone: str = "zone2"  # "main" | "zone2" | "both"
     bartv_action: str | None = None  # "home" | "firestick" | "dtv" | "kayo" | "ambient" | "mute" | "off"
     bartv_channel: str | None = None
+    google_enabled: bool = False
+    front_door_mode: str = "unchanged"  # "unchanged" | "on" | "off" | "auto"
+    fosi_action: str = "unchanged"  # "unchanged" | "on" | "off" | "opt" | "rca" | "bt" | "aux"
+    undercounter_led: str = "unchanged"  # "unchanged" | "on" | "off"
+    bar_fans_action: str = "unchanged"  # "unchanged" | "on" | "off"
+    media_fans_action: str = "unchanged"  # "unchanged" | "on" | "off"
+    bar_floor_fans_action: str = "unchanged"  # "unchanged" | "on" | "off"
+    ac_action: str = "unchanged"  # "unchanged" | "off" | "preset" | "manual"
+    ac_preset: str | None = None
+    ac_mode: str | None = None
+    ac_temp: int | None = None
 
     @property
     def kind(self) -> str:
@@ -334,6 +345,17 @@ def _spec_to_custom_dict(spec: SceneSpec) -> dict[str, Any]:
         "bartv_channel": spec.bartv_channel,
         "yamaha_action": spec.yamaha_action,
         "yamaha_zone": spec.yamaha_zone,
+        "google_enabled": bool(spec.google_enabled) if spec.custom else True,
+        "front_door_mode": spec.front_door_mode,
+        "fosi_action": spec.fosi_action,
+        "undercounter_led": spec.undercounter_led,
+        "bar_fans_action": spec.bar_fans_action,
+        "media_fans_action": spec.media_fans_action,
+        "bar_floor_fans_action": spec.bar_floor_fans_action,
+        "ac_action": spec.ac_action,
+        "ac_preset": spec.ac_preset,
+        "ac_mode": spec.ac_mode,
+        "ac_temp": spec.ac_temp,
     }
 
 
@@ -401,6 +423,65 @@ def _custom_dict_to_spec(data: dict[str, Any], *, slug_override: str | None = No
             if str(data.get("yamaha_zone") or "zone2").strip().lower()
             in ("zone2", "main", "both")
             else "zone2"
+        ),
+        google_enabled=bool(data.get("google_enabled", False)),
+        front_door_mode=(
+            str(data.get("front_door_mode") or "unchanged").strip().lower()
+            if str(data.get("front_door_mode") or "unchanged").strip().lower()
+            in ("unchanged", "on", "off", "auto")
+            else "unchanged"
+        ),
+        fosi_action=(
+            str(data.get("fosi_action") or "unchanged").strip().lower()
+            if str(data.get("fosi_action") or "unchanged").strip().lower()
+            in ("unchanged", "on", "off", "opt", "rca", "bt", "aux")
+            else "unchanged"
+        ),
+        undercounter_led=(
+            str(data.get("undercounter_led") or "unchanged").strip().lower()
+            if str(data.get("undercounter_led") or "unchanged").strip().lower()
+            in ("unchanged", "on", "off")
+            else "unchanged"
+        ),
+        bar_fans_action=(
+            str(data.get("bar_fans_action") or "unchanged").strip().lower()
+            if str(data.get("bar_fans_action") or "unchanged").strip().lower()
+            in ("unchanged", "on", "off")
+            else "unchanged"
+        ),
+        media_fans_action=(
+            str(data.get("media_fans_action") or "unchanged").strip().lower()
+            if str(data.get("media_fans_action") or "unchanged").strip().lower()
+            in ("unchanged", "on", "off")
+            else "unchanged"
+        ),
+        bar_floor_fans_action=(
+            str(data.get("bar_floor_fans_action") or "unchanged").strip().lower()
+            if str(data.get("bar_floor_fans_action") or "unchanged").strip().lower()
+            in ("unchanged", "on", "off")
+            else "unchanged"
+        ),
+        ac_action=(
+            str(data.get("ac_action") or "unchanged").strip().lower()
+            if str(data.get("ac_action") or "unchanged").strip().lower()
+            in ("unchanged", "off", "preset", "manual")
+            else "unchanged"
+        ),
+        ac_preset=(
+            str(data.get("ac_preset") or "").strip() or None
+            if str(data.get("ac_action") or "").strip().lower() == "preset"
+            else None
+        ),
+        ac_mode=(
+            str(data.get("ac_mode") or "cool").strip().lower()
+            if str(data.get("ac_action") or "").strip().lower() == "manual"
+            and str(data.get("ac_mode") or "cool").strip().lower() in ("cool", "heat", "dry", "fan", "auto")
+            else None
+        ),
+        ac_temp=(
+            _clamp_int(data.get("ac_temp"), 16, 30, 23)
+            if str(data.get("ac_action") or "").strip().lower() == "manual"
+            else None
         ),
     )
 
@@ -547,6 +628,85 @@ class SceneEngine:
         self._publish()
         return {"deleted": clean, "label": existing.label}
 
+    async def _run_extra_scene_actions(self, spec: SceneSpec, errors: dict[str, Any]) -> None:
+        """Run optional Front Door, Broadlink (Fosi/LED/Fans), and Media Room A/C actions."""
+        # Front Door Light
+        fd = getattr(self._hw, "front_door_light", None)
+        if fd is not None and spec.front_door_mode != "unchanged":
+            try:
+                if spec.front_door_mode == "on":
+                    await asyncio.to_thread(fd.set_power, True)
+                elif spec.front_door_mode == "off":
+                    await asyncio.to_thread(fd.set_power, False)
+                elif spec.front_door_mode == "auto":
+                    await asyncio.to_thread(fd.set_auto_enabled, True)
+            except Exception as exc:
+                errors["front_door_light"] = str(exc)
+
+        # Broadlink devices
+        bl = getattr(self._hw, "broadlink", None)
+        if bl is not None:
+            if spec.fosi_action != "unchanged":
+                try:
+                    if spec.fosi_action == "on":
+                        await asyncio.to_thread(bl.ensure_power, "fosi_amp", True)
+                    elif spec.fosi_action == "off":
+                        await asyncio.to_thread(bl.ensure_power, "fosi_amp", False)
+                    else:
+                        await asyncio.to_thread(bl.ensure_power_and_input, "fosi_amp", spec.fosi_action)
+                except Exception as exc:
+                    errors["fosi_amp"] = str(exc)
+
+            if spec.undercounter_led != "unchanged":
+                try:
+                    await asyncio.to_thread(bl.ensure_power, "undercounter_led", spec.undercounter_led == "on")
+                except Exception as exc:
+                    errors["undercounter_led"] = str(exc)
+
+            if spec.bar_fans_action != "unchanged":
+                target = spec.bar_fans_action == "on"
+                for dev in ("bar_fan_left", "bar_fan_right"):
+                    try:
+                        await asyncio.to_thread(bl.ensure_power, dev, target)
+                    except Exception as exc:
+                        errors[dev] = str(exc)
+
+            if spec.media_fans_action != "unchanged":
+                target = spec.media_fans_action == "on"
+                for dev in ("media_fan_left", "media_fan_right"):
+                    try:
+                        await asyncio.to_thread(bl.ensure_power, dev, target)
+                    except Exception as exc:
+                        errors[dev] = str(exc)
+
+            if spec.bar_floor_fans_action != "unchanged":
+                try:
+                    await asyncio.to_thread(bl.ensure_power, "bar_floor_fans", spec.bar_floor_fans_action == "on")
+                except Exception as exc:
+                    errors["bar_floor_fans"] = str(exc)
+
+        # Media Room A/C
+        ac = getattr(self._hw, "aircon", None)
+        if ac is not None and spec.ac_action != "unchanged":
+            try:
+                if spec.ac_action == "off":
+                    if hasattr(ac, "set_state"):
+                        await asyncio.to_thread(ac.set_state, power=False)
+                    elif hasattr(ac, "set_power"):
+                        await asyncio.to_thread(ac.set_power, False)
+                elif spec.ac_action == "preset" and spec.ac_preset:
+                    await self.start_ac_preset(spec.ac_preset, source="scene")
+                elif spec.ac_action == "manual":
+                    if hasattr(ac, "set_state"):
+                        await asyncio.to_thread(
+                            ac.set_state,
+                            power=True,
+                            mode=spec.ac_mode or "cool",
+                            setpoint=spec.ac_temp or 23,
+                        )
+            except Exception as exc:
+                errors["aircon"] = str(exc)
+
     async def preview_custom_scene(self, data: dict[str, Any]) -> dict[str, Any]:
         payload = dict(data or {})
         if not str(payload.get("label") or "").strip():
@@ -612,6 +772,7 @@ class SceneEngine:
                 if plug_errs:
                     errors["plugs"] = plug_errs
 
+            await self._run_extra_scene_actions(spec, errors)
 
         return {"ok": len(errors) == 0, "errors": errors}
 
@@ -740,7 +901,8 @@ class SceneEngine:
                     "mutes_lightning": s.mutes_lightning,
                     "supports_seasonal_plugs": s.slug == "match_night",
                     "custom": s.custom,
-                    "config": _spec_to_custom_dict(s) if s.custom else None,
+                    "google_enabled": bool(s.google_enabled) if s.custom else True,
+                    "config": _spec_to_custom_dict(s),
                 }
                 for s in self._scenes.values()
             ],
@@ -1409,6 +1571,7 @@ class SceneEngine:
                             plug_errs[tag.split(":", 1)[1]] = str(res)
                     if plug_errs:
                         errors["plugs"] = plug_errs
+                await self._run_extra_scene_actions(spec, errors)
             elif spec.action == "servery":
                 if self._hw.bar_lights.enabled:
                     payloads = build_servery_payloads(
