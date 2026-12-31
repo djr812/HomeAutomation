@@ -291,12 +291,18 @@ class SpotifyDriver:
         data = await self._api_request("GET", "/me/player/devices")
         return list((data or {}).get("devices") or [])
 
-    async def find_yamaha_device(self, preferred_name: str | None = None) -> dict[str, Any] | None:
+    async def find_yamaha_device(
+        self,
+        preferred_name: str | None = None,
+        *,
+        force_refresh: bool = False,
+    ) -> dict[str, Any] | None:
         target = (preferred_name or self.preferred_device_name or "Media Room").lower()
-        cached_dev = getattr(self, "_cached_yamaha_device", None)
-        cached_ts = getattr(self, "_cached_yamaha_ts", 0.0)
-        if cached_dev and (time.monotonic() - cached_ts) < 300.0:
-            return cached_dev
+        if not force_refresh:
+            cached_dev = getattr(self, "_cached_yamaha_device", None)
+            cached_ts = getattr(self, "_cached_yamaha_ts", 0.0)
+            if cached_dev and (time.monotonic() - cached_ts) < 300.0:
+                return cached_dev
         devices = await self.get_devices()
         for dev in devices:
             name = str(dev.get("name") or "").lower()
@@ -414,7 +420,20 @@ class SpotifyDriver:
     async def playback_control(self, action: str, device_id: str | None = None) -> None:
         params = {"device_id": device_id} if device_id else None
         if action == "play":
-            await self._api_request("PUT", "/me/player/play", params=params)
+            try:
+                await self._api_request("PUT", "/me/player/play", params=params)
+            except RuntimeError as exc:
+                err_low = str(exc).lower()
+                if "404" in err_low or "no active device" in err_low:
+                    logger.info("Spotify play hit no active device; attempting RX-V6A recovery")
+                    dev = await self.find_yamaha_device(force_refresh=True)
+                    if dev and dev.get("id"):
+                        await self.transfer_playback(dev["id"], play=True)
+                        return
+                    raise RuntimeError(
+                        "Yamaha RX-V6A is not visible to Spotify yet — select it once in the Spotify phone app to wake Spotify Connect."
+                    ) from exc
+                raise
         elif action == "pause":
             await self._api_request("PUT", "/me/player/pause", params=params)
         elif action == "next":
