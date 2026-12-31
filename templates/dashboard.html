@@ -1318,33 +1318,45 @@ import { apiGet, apiPost, showToast } from "/static/js/api.js";
 </div>
 
 <!-- Tier 3: MC20 (Yamaha WX-021) -->
-<div id="modal-mc20" class="ha-modal" role="dialog" aria-modal="true" aria-labelledby="heading-mc20" hidden>
+<div id="modal-mc20" class="ha-modal jb-modal amp-modal amp-theme-mc20" role="dialog" aria-modal="true" aria-labelledby="heading-mc20" hidden>
   <div class="ha-modal-backdrop" data-modal-close></div>
-  <article class="card ha-modal-panel">
+  <article class="card ha-modal-panel ha-modal-panel-wide">
     <div class="dash-card-head ha-modal-head">
-      <div class="dash-card-title" style="display:flex;align-items:center;gap:8px;">
+      <div class="dash-card-title ha-modal-title-with-back">
         <button type="button" class="ha-btn ha-btn-ghost ha-modal-back-btn" data-modal-switch="modal-amps">← Amps</button>
         <h2 id="heading-mc20">MC20</h2>
       </div>
       <div class="dash-card-meta" style="display:flex;align-items:center;gap:6px;">
         <span id="mc20-wifi-pill" class="ha-pill ha-pill-muted">Wi-Fi —</span>
         <span id="mc20-link-pill" class="ha-pill ha-pill-muted">Standalone</span>
+        <button type="button" class="ha-btn ha-btn-ghost" id="mc20-refresh">Refresh</button>
         <button type="button" class="ha-btn ha-btn-ghost ha-modal-close-btn" data-modal-close aria-label="Close">✕</button>
       </div>
     </div>
-    <div class="dash-card-body ha-modal-body" style="display:flex;flex-direction:column;gap:14px;">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-        <div style="display:flex;gap:8px;">
-          <button type="button" class="ha-btn" id="mc20-power-on">Power On</button>
-          <button type="button" class="ha-btn ha-btn-ghost" id="mc20-power-off">Standby</button>
+    <div class="dash-card-body ha-modal-body jb-stack">
+      <section class="amp-card amp-hero">
+        <div class="amp-hero-left">
+          <div class="amp-hero-icon" aria-hidden="true">🔈</div>
+          <div style="min-width:0; flex:1;">
+            <div class="amp-hero-title">Office · MusicCast 20 (WX-021)</div>
+            <div class="amp-hero-pills">
+              <span id="mc20-power-pill" class="ha-pill ha-pill-muted">Power: …</span>
+              <span id="mc20-input-pill" class="ha-pill ha-pill-muted">Input: —</span>
+            </div>
+            <div class="amp-feedback" id="mc20-now-playing">Now Playing: —</div>
+          </div>
         </div>
-        <button type="button" class="ha-btn ha-btn-ghost" id="mc20-refresh">Refresh</button>
-      </div>
+        <div class="amp-hero-actions">
+          <button type="button" class="ha-btn" id="mc20-power-on">⏻ Power On</button>
+          <button type="button" class="ha-btn ha-btn-ghost" id="mc20-power-off">Standby</button>
+          <a href="/audio" class="ha-btn ha-btn-ghost" style="text-decoration:none; font-size:0.85rem;">🎛️ Audio Router</a>
+        </div>
+      </section>
 
-      <div style="display:flex;flex-direction:column;gap:6px;">
-        <div style="display:flex;justify-content:space-between;align-items:center;">
-          <span class="small muted">Volume</span>
-          <span id="mc20-vol-label" class="small">— / 60</span>
+      <section class="amp-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <div class="amp-section-title" style="margin-bottom:0;">Volume</div>
+          <span id="mc20-vol-label" class="small muted" style="font-variant-numeric:tabular-nums;">— / 60</span>
         </div>
         <div style="display:flex;align-items:center;gap:8px;">
           <button type="button" class="ha-btn ha-btn-ghost" id="mc20-vol-down">−</button>
@@ -1352,29 +1364,29 @@ import { apiGet, apiPost, showToast } from "/static/js/api.js";
           <button type="button" class="ha-btn ha-btn-ghost" id="mc20-vol-up">+</button>
           <button type="button" class="ha-btn ha-btn-ghost" id="mc20-mute-btn">Mute</button>
         </div>
-      </div>
+      </section>
 
-      <div style="display:flex;flex-direction:column;gap:6px;">
-        <span class="small muted">MusicCast Link (RX-V6A Distribution)</span>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button type="button" class="ha-btn" id="mc20-link-main">Link to Main</button>
-          <button type="button" class="ha-btn" id="mc20-link-zone2">Link to Zone 2</button>
-          <button type="button" class="ha-btn ha-btn-ghost" id="mc20-unlink">Unlink (Standalone)</button>
-        </div>
-      </div>
+      <div class="amp-grid-2">
+        <section class="amp-card">
+          <div class="amp-section-title">MusicCast Link (RX-V6A)</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="ha-btn" id="mc20-link-main">Link to Main</button>
+            <button type="button" class="ha-btn" id="mc20-link-zone2">Link to Zone 2</button>
+            <button type="button" class="ha-btn ha-btn-ghost" id="mc20-unlink">Unlink (Standalone)</button>
+          </div>
+        </section>
 
-      <div style="display:flex;flex-direction:column;gap:6px;">
-        <span class="small muted">Standalone Source</span>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button type="button" class="ha-btn ha-btn-ghost mc20-inp-btn" data-input="spotify">Spotify</button>
-          <button type="button" class="ha-btn ha-btn-ghost mc20-inp-btn" data-input="net_radio">Internet Radio</button>
-          <button type="button" class="ha-btn ha-btn-ghost mc20-inp-btn" data-input="server">Server / DLNA</button>
-          <button type="button" class="ha-btn ha-btn-ghost mc20-inp-btn" data-input="bluetooth">Bluetooth</button>
-          <button type="button" class="ha-btn ha-btn-ghost mc20-inp-btn" data-input="airplay">AirPlay</button>
-        </div>
+        <section class="amp-card">
+          <div class="amp-section-title">Standalone Source</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="ha-btn ha-btn-ghost mc20-inp-btn" data-input="spotify">Spotify</button>
+            <button type="button" class="ha-btn ha-btn-ghost mc20-inp-btn" data-input="net_radio">Internet Radio</button>
+            <button type="button" class="ha-btn ha-btn-ghost mc20-inp-btn" data-input="server">Server / DLNA</button>
+            <button type="button" class="ha-btn ha-btn-ghost mc20-inp-btn" data-input="bluetooth">Bluetooth</button>
+            <button type="button" class="ha-btn ha-btn-ghost mc20-inp-btn" data-input="airplay">AirPlay</button>
+          </div>
+        </section>
       </div>
-
-      <div class="small muted" id="mc20-now-playing">Now Playing: —</div>
     </div>
   </article>
 </div>
@@ -1400,13 +1412,40 @@ import { apiGet, apiPost, showToast } from "/static/js/api.js";
     if (volLabel) volLabel.textContent = `${st.volume ?? 0} / ${maxV}${st.mute ? " (Muted)" : ""}`;
     const muteBtn = $("mc20-mute-btn");
     if (muteBtn) muteBtn.textContent = st.mute ? "Unmute" : "Mute";
+    const modalEl = $("modal-mc20");
+    if (modalEl) modalEl.classList.toggle("mc20-linked", Boolean(st.linked));
+
+    const isOn = st.power === "on" || st.power === true;
+    const pwrPill = $("mc20-power-pill");
+    if (pwrPill) {
+      pwrPill.textContent = isOn ? "Power: ON" : "Power: Standby";
+      pwrPill.className = isOn ? "ha-pill ha-pill-ok" : "ha-pill ha-pill-muted";
+    }
+    const onBtn = $("mc20-power-on");
+    const offBtn = $("mc20-power-off");
+    if (onBtn) onBtn.classList.toggle("ha-btn-primary", isOn);
+    if (offBtn) offBtn.classList.toggle("ha-btn-primary", !isOn && st.online !== false);
+
+    const inpLabel = st.input_text || st.input || "—";
+    const inpPill = $("mc20-input-pill");
+    if (inpPill) {
+      inpPill.textContent = `Input: ${inpLabel}`;
+      inpPill.className = st.input ? "ha-pill" : "ha-pill ha-pill-muted";
+    }
+    const curInp = String(st.input || "").toLowerCase();
+    document.querySelectorAll("#modal-mc20 .mc20-inp-btn").forEach((btn) => {
+      const active = btn.dataset.input === curInp;
+      btn.classList.toggle("ha-btn-primary", active);
+      btn.classList.toggle("ha-btn-ghost", !active);
+    });
+
     const np = st.now_playing || {};
     const npEl = $("mc20-now-playing");
     if (npEl) {
       const parts = [np.track, np.artist].filter(Boolean);
       npEl.textContent = parts.length
         ? `Now Playing: ${parts.join(" — ")}`
-        : `Input: ${st.input_text || st.input || "—"}`;
+        : (st.linked ? "Linked to RX-V6A distribution" : `Ready · ${inpLabel}`);
     }
   }
 

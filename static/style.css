@@ -3460,6 +3460,19 @@ body.ha-modal-open {
   --jb-accent-rgb: 239, 68, 68;
 }
 
+.amp-theme-mc20 {
+  --accent: #06b6d4;
+  --accent-hover: #22d3ee;
+  --jb-accent-rgb: 6, 182, 212;
+}
+
+.amp-theme-mc20.mc20-linked {
+  --accent: #6366f1;
+  --accent-hover: #818cf8;
+  --jb-accent-rgb: 99, 102, 241;
+}
+
+
 
 .amp-modal .ha-modal-panel {
   background:
