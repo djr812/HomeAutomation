@@ -254,6 +254,11 @@
           <span class="picker-tile-name">Front Door Light</span>
           <span id="tile-front-door-light-status" class="ha-pill ha-pill-muted">Off</span>
         </button>
+        <button type="button" class="ha-btn picker-tile" data-modal-switch="modal-beatbox">
+          <span class="picker-tile-icon" aria-hidden="true">🎛️</span>
+          <span class="picker-tile-name">BeatBox</span>
+          <span id="tile-beatbox-status" class="ha-pill ha-pill-muted">Ready</span>
+        </button>
       </div>
     </div>
   </article>
@@ -1567,6 +1572,25 @@ import { apiGet, apiPost, showToast } from "/static/js/api.js";
   </article>
 </div>
 
+<div id="modal-beatbox" class="ha-modal" role="dialog" aria-modal="true" aria-labelledby="heading-beatbox" hidden>
+  <div class="ha-modal-backdrop" data-modal-close></div>
+  <article id="card-beatbox" class="card ha-modal-panel ha-modal-panel-wide">
+    <div class="dash-card-head ha-modal-head">
+      <div class="dash-card-title ha-modal-title-with-back">
+        <button type="button" class="ha-btn ha-btn-ghost ha-modal-back-btn" data-modal-switch="modal-lights">← Lights</button>
+        <h2 id="heading-beatbox">BeatBox</h2>
+      </div>
+      <div class="dash-card-meta">
+        <span id="beatbox-summary-badge" class="ha-pill ha-pill-muted">Standby</span>
+        <button type="button" class="ha-btn ha-btn-ghost ha-modal-close-btn" data-modal-close aria-label="Close">✕</button>
+      </div>
+    </div>
+    <div id="beatbox-body" class="dash-card-body ha-modal-body">
+      <p class="muted small dash-loading-note">Checking BeatBox…</p>
+    </div>
+  </article>
+</div>
+
 <div id="modal-lightning" class="ha-modal" role="dialog" aria-modal="true" aria-labelledby="heading-lightning" hidden>
   <div class="ha-modal-backdrop" data-modal-close></div>
   <article id="lightning-section" class="card ha-modal-panel ha-modal-panel-wide">
@@ -1695,7 +1719,7 @@ import { apiGet, apiPost, showToast } from "/static/js/api.js";
 {% endblock %}
 
 {% block scripts %}
-<script type="module" src="/static/js/app.js?v=1798760352"></script>
+<script type="module" src="/static/js/app.js?v=1798834605"></script>
 <script type="module" src="/static/js/modals.js?v=1798665860"></script>
 <script type="module" src="/static/js/navidrome.js?v=1798692188"></script>
 <script type="module" src="/static/js/bar_autofan.js?v=2"></script>

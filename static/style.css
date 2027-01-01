@@ -4971,3 +4971,113 @@ details.ha-mobile-drawer > .ha-drawer-body {
 #card-scenes .scene-quick-celebrate:hover:not(:disabled) {
   filter: brightness(1.12);
 }
+
+/* ==========================================================================
+   BeatBox Tile & Modal (#card-beatbox) — Magenta/Cyan Club Wash
+   ========================================================================== */
+#modal-lights .picker-tile[data-modal-switch="modal-beatbox"] {
+  border-color: rgba(236, 72, 153, 0.42);
+  background: linear-gradient(
+    135deg,
+    rgba(236, 72, 153, 0.22) 0%,
+    rgba(6, 182, 212, 0.14) 55%,
+    rgba(15, 23, 42, 0.44) 100%
+  );
+}
+#card-beatbox {
+  --bb-rgb: 236, 72, 153;
+  --bb-cyan: 6, 182, 212;
+  --bb-soft: #fbcfe8;
+  --bb-cyan-soft: #a5f3fc;
+  background-image: radial-gradient(
+    ellipse at top left,
+    rgba(236, 72, 153, 0.18) 0%,
+    rgba(6, 182, 212, 0.09) 42%,
+    transparent 68%
+  );
+}
+#card-beatbox #beatbox-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+}
+#card-beatbox .bb-hero,
+#card-beatbox .bb-section {
+  padding: 0.85rem 0.95rem;
+  border-radius: 14px;
+  border: 1px solid rgba(var(--bb-rgb), 0.28);
+  background: linear-gradient(
+    145deg,
+    rgba(var(--bb-rgb), 0.12) 0%,
+    rgba(var(--bb-cyan), 0.05) 55%,
+    rgba(15, 23, 42, 0.44) 100%
+  );
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 4px 14px rgba(0, 0, 0, 0.18);
+}
+#card-beatbox .bb-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+#card-beatbox .bb-power-btn {
+  width: 100%;
+  min-height: 54px;
+  border-radius: 12px;
+  border: 1px solid rgba(var(--bb-cyan), 0.55);
+  background: linear-gradient(
+    135deg,
+    rgba(var(--bb-cyan), 0.28) 0%,
+    rgba(var(--bb-rgb), 0.24) 100%
+  );
+  color: #fff;
+  font-size: 1.02rem;
+  font-weight: 800;
+}
+#card-beatbox .bb-power-btn.is-running {
+  border-color: rgba(248, 113, 113, 0.72);
+  background: linear-gradient(
+    135deg,
+    rgba(239, 68, 68, 0.34) 0%,
+    rgba(185, 28, 28, 0.26) 100%
+  );
+  color: #fecaca;
+}
+#card-beatbox .bb-stats {
+  text-align: center;
+}
+#card-beatbox .bb-section-label {
+  font-size: 0.76rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--bb-soft);
+  margin-bottom: 0.55rem;
+}
+#card-beatbox .bb-chip-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
+  gap: 0.55rem;
+}
+#card-beatbox .bb-chip {
+  min-height: 46px;
+  border-radius: 11px;
+  font-weight: 700;
+}
+#card-beatbox .bb-chip.is-active {
+  border-color: rgba(var(--bb-rgb), 0.72);
+  background: rgba(var(--bb-rgb), 0.26);
+  color: var(--bb-soft);
+  box-shadow: inset 0 1px 0 rgba(251, 207, 232, 0.28);
+}
+#card-beatbox .bb-sliders {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+#card-beatbox .bb-slider-val {
+  font-weight: 700;
+  color: var(--bb-cyan-soft);
+}
+#card-beatbox .ha-range {
+  accent-color: #f472b6;
+}

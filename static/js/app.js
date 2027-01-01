@@ -19,6 +19,7 @@ import { mountYamaha } from "./yamaha.js?v=1798758277";
 import { mountSpotify } from "./spotify.js?v=1798690978";
 import { mountFireTV } from "./firetv.js?v=1798674331";
 import { mountBroadlink } from "./broadlink.js?v=1798760352";
+import { mountBeatbox } from "./beatbox.js?v=1798834605";
 /* === CARD-IMPORTS === */
 
 const DOMAINS = ["bar_lights", "pool_table_lights", "plugs", "aircon", "yamaha", "lightning", "scenes"];
@@ -716,6 +717,7 @@ function init() {
   mountSpotify();
   mountFireTV();
   mountBroadlink();
+  mountBeatbox();
   /* === CARD-MOUNTS === */
 
   bindRefreshButton("btn-refresh-all", "/api/refresh", null, "All devices refreshed.");

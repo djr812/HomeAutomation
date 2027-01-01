@@ -3248,5 +3248,89 @@ def build_api_router(
             return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
         return {"ok": True, "navidrome": await hw.navidrome.toggle_shuffle()}
 
+    # ── BeatBox (Raspberry Pi 3B Audio-Reactive WiZ Node) ────────────────
+    _beatbox_cfg = (cfg.get("beatbox") if isinstance(locals().get("cfg"), dict) else None) or {}
+    _beatbox_url = str(_beatbox_cfg.get("url") or "http://10.1.1.161:8090").rstrip("/")
+    _beatbox_timeout = float(_beatbox_cfg.get("timeout_seconds") or 3.0)
+    _beatbox_prev_all_off = {"value": None}
+
+    async def _beatbox_call(method: str, path: str, payload: dict | None = None):
+        import httpx
+        url = f"{_beatbox_url}{path}"
+        try:
+            async with httpx.AsyncClient(timeout=_beatbox_timeout) as client:
+                if method == "GET":
+                    resp = await client.get(url)
+                else:
+                    resp = await client.post(url, json=payload or {})
+            data = resp.json()
+            return True, data, resp.status_code
+        except Exception as exc:
+            return False, {"running": False, "offline": True, "last_error": str(exc)}, 502
+
+    @router.get("/beatbox/status")
+    async def api_beatbox_status(request: Request):
+        user = _require_auth(request)
+        if not user:
+            return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
+        ok, data, _code = await _beatbox_call("GET", "/status")
+        return {"ok": ok, "beatbox": data}
+
+    @router.post("/beatbox/start")
+    async def api_beatbox_start(request: Request):
+        user = _require_auth(request)
+        if not user:
+            return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
+        body = await request.json() if (await request.body()) else {}
+        # Pause any active lightning sweep before BeatBox takes over UDP
+        try:
+            chaser.cancel(wait=False)
+        except Exception:
+            pass
+        # Remember if all bar downlights were off before starting
+        try:
+            bl_state = hw.bar_lights.get_state() or {}
+            bulbs = bl_state.get("bulbs") or []
+            if bulbs:
+                _beatbox_prev_all_off["value"] = all(not b.get("on") for b in bulbs)
+        except Exception:
+            _beatbox_prev_all_off["value"] = None
+
+        ok, data, code = await _beatbox_call("POST", "/start", body)
+        if not ok:
+            return JSONResponse({"ok": False, "beatbox": data, "error": data.get("last_error", "BeatBox unreachable")}, status_code=code)
+        return {"ok": True, "beatbox": data}
+
+    @router.post("/beatbox/config")
+    async def api_beatbox_config(request: Request):
+        user = _require_auth(request)
+        if not user:
+            return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
+        body = await request.json() if (await request.body()) else {}
+        ok, data, code = await _beatbox_call("POST", "/config", body)
+        if not ok:
+            return JSONResponse({"ok": False, "beatbox": data, "error": data.get("last_error", "BeatBox unreachable")}, status_code=code)
+        return {"ok": True, "beatbox": data}
+
+    @router.post("/beatbox/stop")
+    async def api_beatbox_stop(request: Request):
+        user = _require_auth(request)
+        if not user:
+            return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
+        body = await request.json() if (await request.body()) else {}
+        was_off = _beatbox_prev_all_off["value"]
+        _beatbox_prev_all_off["value"] = None
+        settle = bool(body.get("settle", not bool(was_off)))
+        ok, data, code = await _beatbox_call("POST", "/stop", {"settle": settle})
+        if was_off:
+            try:
+                await asyncio.to_thread(hw.bar_lights.set_power, False, None)
+            except Exception:
+                pass
+        if not ok:
+            return JSONResponse({"ok": False, "beatbox": data, "error": data.get("last_error", "BeatBox unreachable")}, status_code=code)
+        return {"ok": True, "beatbox": data}
+
+
     return router
 
