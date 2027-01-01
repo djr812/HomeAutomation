@@ -5081,3 +5081,108 @@ details.ha-mobile-drawer > .ha-drawer-body {
 #card-beatbox .ha-range {
   accent-color: #f472b6;
 }
+
+/* BeatBox Hero 2-Button Grid & Live Bass Meter */
+#card-beatbox .bb-hero-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+}
+#card-beatbox .bb-hero-actions.is-single {
+  grid-template-columns: 1fr;
+}
+#card-beatbox .bb-monitor-btn {
+  width: 100%;
+  min-height: 54px;
+  border-radius: 12px;
+  border: 1px solid rgba(245, 158, 11, 0.55);
+  background: linear-gradient(
+    135deg,
+    rgba(245, 158, 11, 0.24) 0%,
+    rgba(236, 72, 153, 0.14) 100%
+  );
+  color: #fde68a;
+  font-size: 0.98rem;
+  font-weight: 800;
+}
+#card-beatbox .bb-meter-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.45rem;
+}
+#card-beatbox .bb-meter-head .bb-section-label {
+  margin-bottom: 0;
+}
+#card-beatbox .bb-beat-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+#card-beatbox .bb-beat-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: rgba(148, 163, 184, 0.35);
+  transition: transform 0.08s ease, background 0.12s ease, box-shadow 0.12s ease;
+}
+#card-beatbox .bb-beat-dot.is-hit {
+  background: #f472b6;
+  box-shadow: 0 0 12px #f472b6, 0 0 22px rgba(244, 114, 182, 0.65);
+  transform: scale(1.25);
+}
+#card-beatbox .bb-meter-track {
+  position: relative;
+  height: 22px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  overflow: hidden;
+}
+#card-beatbox .bb-meter-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #06b6d4 0%, #a855f7 60%, #ec4899 100%);
+  transition: width 0.12s linear;
+}
+#card-beatbox .bb-meter-peak {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: #e2e8f0;
+  transition: left 0.12s linear;
+}
+#card-beatbox .bb-meter-floor {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: #fbbf24;
+  box-shadow: 0 0 6px rgba(251, 191, 36, 0.8);
+}
+#card-beatbox .bb-meter-trigger {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: #f472b6;
+  box-shadow: 0 0 6px rgba(244, 114, 182, 0.9);
+  transition: left 0.15s linear;
+}
+#card-beatbox .bb-meter-readout {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 0.45rem;
+}
+#card-beatbox .bb-meter-readout strong {
+  color: #f8fafc;
+}
+#card-beatbox .bb-meter-legend {
+  display: flex;
+  gap: 0.9rem;
+  margin-top: 0.3rem;
+  font-size: 0.74rem;
+}
+#card-beatbox .bb-leg-floor { color: #fbbf24; }
+#card-beatbox .bb-leg-trig { color: #f472b6; }
+#card-beatbox .bb-leg-peak { color: #e2e8f0; }

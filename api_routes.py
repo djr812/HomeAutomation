@@ -3281,6 +3281,14 @@ def build_api_router(
         except Exception:
             pass
 
+    @router.get("/beatbox/level")
+    async def api_beatbox_level(request: Request):
+        user = _require_auth(request)
+        if not user:
+            return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
+        ok, data, _code = await _beatbox_call("GET", "/level")
+        return {"ok": ok, "level": data}
+
     @router.get("/beatbox/status")
     async def api_beatbox_status(request: Request):
         user = _require_auth(request)
@@ -3295,18 +3303,21 @@ def build_api_router(
         if not user:
             return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
         body = await request.json() if (await request.body()) else {}
-        # Pause any active lightning sweep before BeatBox takes over UDP
-        try:
-            chaser.cancel(wait=False)
-        except Exception:
-            pass
-        # Remember if all bar downlights were off before starting
-        try:
-            bl_state = hw.bar_lights.get_state() or {}
-            bulbs = bl_state.get("bulbs") or []
-            if bulbs:
-                _beatbox_prev_all_off["value"] = all(not b.get("on") for b in bulbs)
-        except Exception:
+        if not bool(body.get("monitor_only", False)):
+            # Pause any active lightning sweep before BeatBox takes over UDP
+            try:
+                chaser.cancel(wait=False)
+            except Exception:
+                pass
+            # Remember if all bar downlights were off before starting
+            try:
+                bl_state = hw.bar_lights.get_state() or {}
+                bulbs = bl_state.get("bulbs") or []
+                if bulbs:
+                    _beatbox_prev_all_off["value"] = all(not b.get("on") for b in bulbs)
+            except Exception:
+                _beatbox_prev_all_off["value"] = None
+        else:
             _beatbox_prev_all_off["value"] = None
 
         ok, data, code = await _beatbox_call("POST", "/start", body)

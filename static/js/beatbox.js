@@ -14,6 +14,13 @@ const PALETTE_LABELS = {
   ocean: "Ocean",
 };
 
+const METER_MAX_RMS = 0.30;
+
+function rmsToPct(val) {
+  const pct = (Math.max(0, Number(val) || 0) / METER_MAX_RMS) * 100;
+  return Math.min(100, Math.max(0, pct));
+}
+
 export function mountBeatbox() {
   const modal = document.getElementById("modal-beatbox");
   const body = document.getElementById("beatbox-body");
@@ -23,29 +30,94 @@ export function mountBeatbox() {
 
   let state = null;
   let busy = false;
-  let pollTimer = null;
+  let statusTimer = null;
+  let levelTimer = null;
+  let lastSeenBeats = 0;
 
   function updateBadges(st) {
     const running = Boolean(st && st.running);
+    const monitor = Boolean(st && st.monitor_only);
     const offline = Boolean(!st || st.offline);
-    const label = offline
-      ? "Offline"
-      : running
-        ? `Running · ${MODE_LABELS[st.mode] || st.mode}`
-        : "Standby";
-    const cls = offline
-      ? "ha-pill ha-pill-muted"
-      : running
-        ? "ha-pill ha-pill-accent"
-        : "ha-pill ha-pill-ok";
+
+    let label = "Standby";
+    let cls = "ha-pill ha-pill-ok";
+    if (offline) {
+      label = "Offline";
+      cls = "ha-pill ha-pill-muted";
+    } else if (running && monitor) {
+      label = "Mic Monitor";
+      cls = "ha-pill ha-pill-warn";
+    } else if (running) {
+      label = `Running · ${MODE_LABELS[st.mode] || st.mode}`;
+      cls = "ha-pill ha-pill-accent";
+    }
 
     if (modalBadge) {
       modalBadge.textContent = label;
       modalBadge.className = cls;
     }
     if (tilePill) {
-      tilePill.textContent = running ? "Live" : offline ? "Offline" : "Ready";
+      tilePill.textContent = offline ? "Offline" : running ? (monitor ? "Monitor" : "Live") : "Ready";
       tilePill.className = cls;
+    }
+  }
+
+  function syncLevelPolling() {
+    const shouldPoll = !modal.hidden && Boolean(state && state.running && !state.offline);
+    if (shouldPoll && !levelTimer) {
+      fetchLevel();
+      levelTimer = window.setInterval(fetchLevel, 250);
+    } else if (!shouldPoll && levelTimer) {
+      window.clearInterval(levelTimer);
+      levelTimer = null;
+    }
+  }
+
+  function applyLevelToDom(lvl) {
+    const fill = document.getElementById("bb-meter-fill");
+    const peak = document.getElementById("bb-meter-peak");
+    const floorMark = document.getElementById("bb-meter-floor");
+    const trigMark = document.getElementById("bb-meter-trigger");
+    const dot = document.getElementById("bb-beat-dot");
+    const readRms = document.getElementById("bb-read-rms");
+    const readTrig = document.getElementById("bb-read-trig");
+    const readBeats = document.getElementById("bb-read-beats");
+
+    if (!fill) return;
+
+    const rms = Number(lvl?.rms || 0);
+    const peakRms = Number(lvl?.peak_rms || 0);
+    const floor = Number(lvl?.floor ?? state?.floor ?? 0.04);
+    const trig = Number(lvl?.trigger_level || floor);
+    const beats = Number(lvl?.beat_count || 0);
+    const age = lvl?.last_beat_age_s;
+
+    fill.style.width = `${rmsToPct(rms).toFixed(1)}%`;
+    if (peak) peak.style.left = `${rmsToPct(peakRms).toFixed(1)}%`;
+    if (floorMark) floorMark.style.left = `${rmsToPct(floor).toFixed(1)}%`;
+    if (trigMark) trigMark.style.left = `${rmsToPct(trig).toFixed(1)}%`;
+
+    if (readRms) readRms.textContent = rms.toFixed(3);
+    if (readTrig) readTrig.textContent = trig.toFixed(3);
+    if (readBeats) readBeats.textContent = String(beats);
+
+    if (dot) {
+      const freshBeat = (age !== null && age !== undefined && Number(age) < 0.35) || beats > lastSeenBeats;
+      dot.classList.toggle("is-hit", Boolean(freshBeat));
+    }
+    lastSeenBeats = beats;
+  }
+
+  async function fetchLevel() {
+    try {
+      const resp = await fetch("/api/beatbox/level", { credentials: "same-origin" });
+      if (!resp.ok) return;
+      const data = await resp.json();
+      if (data && data.ok && data.level) {
+        applyLevelToDom(data.level);
+      }
+    } catch {
+      // Ignore transient poll errors
     }
   }
 
@@ -55,16 +127,19 @@ export function mountBeatbox() {
       if (!resp.ok) {
         state = { running: false, offline: true, last_error: `HTTP ${resp.status} from /api/beatbox/status` };
         updateBadges(state);
+        syncLevelPolling();
         if (!modal.hidden) render();
         return;
       }
       const data = await resp.json();
       state = data.beatbox || { running: false, offline: true };
       updateBadges(state);
+      syncLevelPolling();
       if (!modal.hidden) render();
     } catch {
       state = { running: false, offline: true, last_error: "Could not reach HA backend" };
       updateBadges(state);
+      syncLevelPolling();
       if (!modal.hidden) render();
     }
   }
@@ -78,6 +153,7 @@ export function mountBeatbox() {
       if (res && res.beatbox) {
         state = res.beatbox;
         updateBadges(state);
+        syncLevelPolling();
       }
       if (res && res.ok) {
         if (okMsg) showToast(okMsg, "ok");
@@ -124,6 +200,7 @@ export function mountBeatbox() {
 
     const offline = Boolean(state.offline);
     const running = Boolean(state.running);
+    const monitor = Boolean(state.monitor_only);
     const source = state.source || "mic";
     const mode = state.mode || "colour_step";
     const palette = state.palette || "club";
@@ -149,27 +226,81 @@ export function mountBeatbox() {
       );
     }
 
-    // Hero Start / Stop card
-    const toggleBtn = createEl("button", {
-      type: "button",
-      className: `ha-btn bb-power-btn${running ? " is-running" : ""}`,
-      disabled: busy || offline,
-      text: running ? "⏹ Stop BeatBox" : "▶ Start BeatBox",
-    });
-    toggleBtn.addEventListener("click", () => {
-      if (running) {
-        sendAction("/api/beatbox/stop", {}, "BeatBox stopped.");
-      } else {
+    // Hero Controls: Start / Stop + Silent Mic Monitor
+    const actionRow = createEl("div", { className: "bb-hero-actions" });
+
+    if (running && monitor) {
+      const stopMonBtn = createEl("button", {
+        type: "button",
+        className: "ha-btn bb-power-btn is-running",
+        disabled: busy || offline,
+        text: "⏹ Stop Monitor",
+      });
+      stopMonBtn.addEventListener("click", () => {
+        sendAction("/api/beatbox/stop", { settle: false }, "Mic Monitor stopped.");
+      });
+
+      const goLiveBtn = createEl("button", {
+        type: "button",
+        className: "ha-btn bb-power-btn",
+        disabled: busy || offline,
+        text: "▶ Go Live (Lights)",
+      });
+      goLiveBtn.addEventListener("click", () => {
         sendAction(
           "/api/beatbox/start",
-          { source, mode, palette, sensitivity: sens, floor },
+          { source, mode, palette, sensitivity: sens, floor, monitor_only: false },
+          `BeatBox live (${MODE_LABELS[mode] || mode}).`
+        );
+      });
+      actionRow.append(stopMonBtn, goLiveBtn);
+    } else if (running) {
+      const stopBtn = createEl("button", {
+        type: "button",
+        className: "ha-btn bb-power-btn is-running",
+        disabled: busy || offline,
+        text: "⏹ Stop BeatBox",
+      });
+      stopBtn.addEventListener("click", () => {
+        sendAction("/api/beatbox/stop", {}, "BeatBox stopped.");
+      });
+      actionRow.classList.add("is-single");
+      actionRow.append(stopBtn);
+    } else {
+      const startBtn = createEl("button", {
+        type: "button",
+        className: "ha-btn bb-power-btn",
+        disabled: busy || offline,
+        text: "▶ Start BeatBox",
+      });
+      startBtn.addEventListener("click", () => {
+        sendAction(
+          "/api/beatbox/start",
+          { source, mode, palette, sensitivity: sens, floor, monitor_only: false },
           `BeatBox started (${MODE_LABELS[mode] || mode}).`
         );
-      }
-    });
+      });
+
+      const monitorBtn = createEl("button", {
+        type: "button",
+        className: "ha-btn bb-monitor-btn",
+        disabled: busy || offline,
+        text: "🎚️ Mic Monitor",
+      });
+      monitorBtn.addEventListener("click", () => {
+        sendAction(
+          "/api/beatbox/start",
+          { source, mode, palette, sensitivity: sens, floor, monitor_only: true },
+          "Mic Monitor started (lights untouched)."
+        );
+      });
+      actionRow.append(startBtn, monitorBtn);
+    }
 
     const statsText = running
-      ? `Beats: ${state.beat_count || 0} · ${state.bulbs || 7} WiZ bulbs · ${source === "wav" ? "Test WAV" : "USB Mic"}`
+      ? monitor
+        ? `Silent calibration · Lights untouched · ${source === "wav" ? "Test WAV" : "USB Mic"}`
+        : `${state.bulbs || 7} WiZ bulbs live · ${source === "wav" ? "Test WAV" : "USB Mic"}`
       : devs.length > 0
         ? `Mic ready: ${devs[0].name}`
         : "No USB mic detected yet — use Test WAV to preview";
@@ -178,9 +309,61 @@ export function mountBeatbox() {
       createEl(
         "div",
         { className: "bb-hero" },
-        toggleBtn,
+        actionRow,
         createEl("div", { className: "muted small bb-stats", text: statsText })
       )
+    );
+
+    // Live Bass Level Meter (40–140 Hz)
+    const meterTrack = createEl(
+      "div",
+      { className: "bb-meter-track" },
+      createEl("div", { id: "bb-meter-fill", className: "bb-meter-fill", style: "width: 0%" }),
+      createEl("div", { id: "bb-meter-peak", className: "bb-meter-peak", style: "left: 0%" }),
+      createEl("div", {
+        id: "bb-meter-floor",
+        className: "bb-meter-floor",
+        title: "Noise Floor",
+        style: `left: ${rmsToPct(floor).toFixed(1)}%`,
+      }),
+      createEl("div", {
+        id: "bb-meter-trigger",
+        className: "bb-meter-trigger",
+        title: "Dynamic Beat Trigger",
+        style: `left: ${rmsToPct(floor).toFixed(1)}%`,
+      })
+    );
+
+    const meterHead = createEl(
+      "div",
+      { className: "bb-meter-head" },
+      createEl("div", { className: "bb-section-label", text: "Live Bass Meter (40–140 Hz)" }),
+      createEl(
+        "div",
+        { className: "bb-beat-indicator" },
+        createEl("span", { id: "bb-beat-dot", className: "bb-beat-dot" }),
+        createEl("span", { className: "muted small", text: "Beat" })
+      )
+    );
+
+    const meterReadout = createEl(
+      "div",
+      { className: "bb-meter-readout small muted" },
+      createEl("span", {}, "RMS: ", createEl("strong", { id: "bb-read-rms", text: "0.000" })),
+      createEl("span", {}, "Trigger: ", createEl("strong", { id: "bb-read-trig", text: floor.toFixed(3) })),
+      createEl("span", {}, "Beats: ", createEl("strong", { id: "bb-read-beats", text: String(state.beat_count || 0) }))
+    );
+
+    const meterLegend = createEl(
+      "div",
+      { className: "bb-meter-legend small muted" },
+      createEl("span", { className: "bb-leg-floor", text: "│ Floor" }),
+      createEl("span", { className: "bb-leg-trig", text: "│ Trigger" }),
+      createEl("span", { className: "bb-leg-peak", text: "│ Peak" })
+    );
+
+    children.push(
+      createEl("div", { className: "bb-section bb-meter-card" }, meterHead, meterTrack, meterReadout, meterLegend)
     );
 
     // Source selector
@@ -197,7 +380,7 @@ export function mountBeatbox() {
           if (running) {
             sendAction(
               "/api/beatbox/start",
-              { source: nextSource, mode, palette, sensitivity: sens, floor },
+              { source: nextSource, mode, palette, sensitivity: sens, floor, monitor_only: monitor },
               `Switched to ${nextSource === "wav" ? "Test WAV" : "USB Mic"}.`
             );
           } else {
@@ -262,7 +445,10 @@ export function mountBeatbox() {
       disabled: busy || offline,
     });
     floorInput.addEventListener("input", () => {
-      floorVal.textContent = Number(floorInput.value).toFixed(3);
+      const val = Number(floorInput.value);
+      floorVal.textContent = val.toFixed(3);
+      const floorMark = document.getElementById("bb-meter-floor");
+      if (floorMark) floorMark.style.left = `${rmsToPct(val).toFixed(1)}%`;
     });
     floorInput.addEventListener("change", () => {
       const val = Number(floorInput.value);
@@ -293,20 +479,26 @@ export function mountBeatbox() {
     body.replaceChildren(...children);
   }
 
-  // Poll every 2.5s only while the BeatBox modal is visible
+  // Poll status every 3s and level every 250ms only while modal is visible
   const observer = new MutationObserver(() => {
     if (!modal.hidden) {
       fetchStatus();
-      if (!pollTimer) {
-        pollTimer = window.setInterval(fetchStatus, 2500);
+      if (!statusTimer) {
+        statusTimer = window.setInterval(fetchStatus, 3000);
       }
-    } else if (pollTimer) {
-      window.clearInterval(pollTimer);
-      pollTimer = null;
+      syncLevelPolling();
+    } else {
+      if (statusTimer) {
+        window.clearInterval(statusTimer);
+        statusTimer = null;
+      }
+      if (levelTimer) {
+        window.clearInterval(levelTimer);
+        levelTimer = null;
+      }
     }
   });
   observer.observe(modal, { attributes: true, attributeFilter: ["hidden"] });
 
-  // Initial badge check
   fetchStatus();
 }
