@@ -4729,3 +4729,107 @@ details.ha-mobile-drawer > .ha-drawer-body {
   color: var(--ac-soft);
   cursor: pointer;
 }
+
+/* ==========================================================================
+   Smart Plugs & Relays Modal (#card-plugs) — Unified Wash & Touch Targets
+   ========================================================================== */
+#card-plugs {
+  --pl-rgb: 245, 158, 11;
+  --pl-on-rgb: 16, 185, 129;
+  --pl-soft: #fde68a;
+  --pl-on-soft: #a7f3d0;
+  background-image: radial-gradient(
+    ellipse at top left,
+    rgba(245, 158, 11, 0.14) 0%,
+    transparent 55%
+  );
+}
+#card-plugs .plugs-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+#card-plugs .plugs-toolbar {
+  padding: 0.8rem 0.95rem;
+  border-radius: 14px;
+  border: 1px solid rgba(var(--pl-rgb), 0.28);
+  background: linear-gradient(
+    135deg,
+    rgba(var(--pl-rgb), 0.16) 0%,
+    rgba(var(--pl-rgb), 0.05) 60%,
+    rgba(15, 23, 42, 0.42) 100%
+  );
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 4px 14px rgba(0, 0, 0, 0.16);
+}
+#card-plugs .plugs-group-ctrl {
+  padding: 0.35rem 0.55rem;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(15, 23, 42, 0.36);
+}
+#card-plugs .plugs-group-btn,
+#card-plugs .plugs-all-off-btn {
+  min-height: 44px;
+  border-radius: 10px;
+  font-weight: 700;
+}
+#card-plugs .plugs-grid {
+  gap: 0.75rem;
+}
+#card-plugs .plug-tile {
+  border-radius: 14px;
+  padding: 0.9rem 0.95rem;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.05) 0%,
+    rgba(15, 23, 42, 0.44) 72%
+  );
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 4px 14px rgba(0, 0, 0, 0.18);
+  transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+}
+#card-plugs .plug-tile.is-on {
+  border-color: rgba(var(--pl-on-rgb), 0.48);
+  background: linear-gradient(
+    145deg,
+    rgba(var(--pl-on-rgb), 0.18) 0%,
+    rgba(var(--pl-on-rgb), 0.06) 55%,
+    rgba(15, 23, 42, 0.44) 100%
+  );
+  box-shadow: inset 0 1px 0 rgba(167, 243, 208, 0.2), 0 6px 18px rgba(0, 0, 0, 0.22);
+}
+#card-plugs .plug-tile.is-on .plug-name {
+  color: var(--pl-on-soft);
+}
+#card-plugs .plug-tile.is-offline {
+  border-color: rgba(248, 113, 113, 0.32);
+  opacity: 0.82;
+}
+#card-plugs .plug-power-btn {
+  min-height: 52px;
+  border-radius: 12px;
+  font-weight: 700;
+}
+#card-plugs .plug-power-btn.ha-btn-on:not(.is-confirm-off) {
+  border-color: rgba(var(--pl-on-rgb), 0.58);
+  background: rgba(var(--pl-on-rgb), 0.24);
+  color: var(--pl-on-soft);
+}
+#card-plugs .plug-power-btn.ha-btn-on:not(.is-confirm-off):hover {
+  background: rgba(var(--pl-on-rgb), 0.34);
+}
+#card-plugs .plug-metric {
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(15, 23, 42, 0.38);
+}
+#card-plugs .plug-drawer summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+#card-plugs .plug-cd-chip {
+  min-height: 40px;
+  border-radius: 9px;
+}
