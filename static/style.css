@@ -4833,3 +4833,141 @@ details.ha-mobile-drawer > .ha-drawer-body {
   min-height: 40px;
   border-radius: 9px;
 }
+
+/* ==========================================================================
+   Scenes Modal (#card-scenes) — Rose/Violet Mood Wash & 44px+ Touch Targets
+   ========================================================================== */
+#card-scenes {
+  --sc-rgb: 236, 72, 153;
+  --sc-accent: #f472b6;
+  --sc-soft: #fbcfe8;
+  --sc-pin-rgb: 245, 158, 11;
+  --sc-pin-soft: #fde68a;
+  max-width: 780px;
+  background-image: radial-gradient(
+    ellipse at top left,
+    rgba(236, 72, 153, 0.16) 0%,
+    rgba(139, 92, 246, 0.08) 38%,
+    transparent 65%
+  );
+}
+#card-scenes .sb-open-btn {
+  min-height: 40px;
+  padding: 0 0.85rem;
+  border-radius: 10px;
+  border: 1px solid rgba(var(--sc-rgb), 0.42);
+  background: rgba(var(--sc-rgb), 0.16);
+  color: var(--sc-soft);
+  font-weight: 700;
+}
+#card-scenes .sb-open-btn:hover {
+  background: rgba(var(--sc-rgb), 0.28);
+  border-color: rgba(var(--sc-rgb), 0.68);
+}
+#card-scenes .scenes-modal-section-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  color: var(--sc-soft);
+  margin: 0.95rem 0 0.5rem;
+}
+#card-scenes .scenes-modal-section-label:first-child {
+  margin-top: 0.15rem;
+  color: var(--sc-pin-soft);
+}
+#card-scenes .scenes-compact-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+  gap: 0.65rem;
+}
+#card-scenes .scene-compact-tile {
+  min-height: 88px;
+  padding: 0.85rem 0.65rem;
+  gap: 0.4rem;
+  border-radius: 14px;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  background: linear-gradient(
+    145deg,
+    rgba(139, 92, 246, 0.12) 0%,
+    rgba(15, 23, 42, 0.44) 72%
+  );
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 4px 14px rgba(0, 0, 0, 0.18);
+  transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+#card-scenes .scenes-modal-section-label:first-child + .scenes-compact-grid .scene-compact-tile {
+  border-color: rgba(var(--sc-pin-rgb), 0.34);
+  background: linear-gradient(
+    145deg,
+    rgba(var(--sc-pin-rgb), 0.18) 0%,
+    rgba(var(--sc-rgb), 0.07) 55%,
+    rgba(15, 23, 42, 0.44) 100%
+  );
+}
+#card-scenes .scene-compact-tile:hover:not(:disabled) {
+  filter: brightness(1.1);
+  border-color: rgba(var(--sc-rgb), 0.5);
+}
+#card-scenes .scene-compact-tile:active:not(:disabled) {
+  transform: scale(0.98);
+}
+#card-scenes .scene-compact-icon {
+  font-size: 1.55rem;
+  line-height: 1;
+}
+#card-scenes .scene-compact-name {
+  font-size: 0.9rem;
+  font-weight: 750;
+  line-height: 1.2;
+}
+#card-scenes .scene-compact-tile.is-active {
+  border-color: rgba(var(--sc-rgb), 0.78);
+  background: linear-gradient(
+    135deg,
+    rgba(var(--sc-rgb), 0.32) 0%,
+    rgba(139, 92, 246, 0.22) 60%,
+    rgba(15, 23, 42, 0.46) 100%
+  );
+  box-shadow: inset 0 1px 0 rgba(251, 207, 232, 0.32), 0 0 18px rgba(var(--sc-rgb), 0.28);
+  color: #fff;
+}
+#card-scenes .scene-compact-tile.is-active .scene-compact-name {
+  color: var(--sc-soft);
+}
+#card-scenes .scene-active-strip {
+  margin-top: 0.9rem;
+  padding: 0.8rem 0.95rem;
+  border-radius: 14px;
+  border: 1px solid rgba(var(--sc-rgb), 0.48);
+  background: linear-gradient(
+    135deg,
+    rgba(var(--sc-rgb), 0.2) 0%,
+    rgba(15, 23, 42, 0.46) 100%
+  );
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 4px 14px rgba(0, 0, 0, 0.2);
+}
+#card-scenes .scene-active-strip .ha-btn {
+  min-height: 44px;
+  border-radius: 10px;
+}
+#card-scenes .scene-quick-strip {
+  margin-top: 0.85rem;
+}
+#card-scenes .scene-quick-celebrate {
+  width: 100%;
+  min-height: 48px;
+  border-radius: 12px;
+  border: 1px solid rgba(var(--sc-pin-rgb), 0.58);
+  background: linear-gradient(
+    135deg,
+    rgba(var(--sc-pin-rgb), 0.28) 0%,
+    rgba(var(--sc-rgb), 0.22) 100%
+  );
+  color: var(--sc-pin-soft);
+  font-weight: 800;
+}
+#card-scenes .scene-quick-celebrate:hover:not(:disabled) {
+  filter: brightness(1.12);
+}
