@@ -4612,3 +4612,120 @@ details.ha-mobile-drawer > .ha-drawer-body {
 #lightning-section .ha-range {
   accent-color: var(--lt-accent);
 }
+
+/* ==========================================================================
+   Mitsubishi A/C Modal (#card-aircon) — Ice-Blue Climate Wash & Touch Targets
+   ========================================================================== */
+#card-aircon {
+  --ac-rgb: 14, 165, 233;
+  --ac-accent: #38bdf8;
+  --ac-soft: #bae6fd;
+  background-image: radial-gradient(
+    ellipse at top left,
+    rgba(14, 165, 233, 0.16) 0%,
+    transparent 58%
+  );
+}
+#card-aircon .ac-controls-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+#card-aircon .ac-hero {
+  padding: 0.85rem 0.95rem;
+  border-radius: 14px;
+  border: 1px solid rgba(var(--ac-rgb), 0.36);
+  background: linear-gradient(
+    135deg,
+    rgba(var(--ac-rgb), 0.2) 0%,
+    rgba(var(--ac-rgb), 0.06) 60%,
+    rgba(15, 23, 42, 0.42) 100%
+  );
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 4px 14px rgba(0, 0, 0, 0.18);
+}
+#card-aircon .ac-power-btn {
+  min-height: 54px;
+  border-radius: 12px;
+}
+#card-aircon .ac-reading {
+  border-radius: 12px;
+  border: 1px solid rgba(var(--ac-rgb), 0.22);
+  background: rgba(15, 23, 42, 0.38);
+}
+#card-aircon .ac-reading-val,
+#card-aircon .ac-setpoint-val {
+  color: var(--ac-soft);
+}
+#card-aircon .ac-stepper {
+  padding: 0.85rem 0.95rem;
+  border-radius: 14px;
+  border: 1px solid rgba(var(--ac-rgb), 0.26);
+  background: linear-gradient(
+    145deg,
+    rgba(var(--ac-rgb), 0.12) 0%,
+    rgba(15, 23, 42, 0.38) 72%
+  );
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 4px 14px rgba(0, 0, 0, 0.16);
+}
+#card-aircon .ac-step-btn {
+  min-width: 52px;
+  min-height: 52px;
+  border-radius: 12px;
+  border: 1px solid rgba(var(--ac-rgb), 0.42);
+  background: rgba(var(--ac-rgb), 0.16);
+  color: var(--ac-soft);
+  font-weight: 800;
+}
+#card-aircon .ac-step-btn:hover {
+  background: rgba(var(--ac-rgb), 0.28);
+  border-color: rgba(var(--ac-rgb), 0.65);
+}
+#card-aircon .ac-section,
+#card-aircon .ac-telemetry {
+  padding: 0.85rem 0.95rem;
+  border-radius: 14px;
+  border: 1px solid rgba(var(--ac-rgb), 0.22);
+  background: linear-gradient(
+    145deg,
+    rgba(var(--ac-rgb), 0.09) 0%,
+    rgba(15, 23, 42, 0.38) 72%
+  );
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 4px 14px rgba(0, 0, 0, 0.15);
+}
+#card-aircon .ac-preset-banner {
+  border-radius: 14px;
+  border: 1px solid rgba(var(--ac-rgb), 0.44);
+  background: rgba(var(--ac-rgb), 0.16);
+}
+#card-aircon .ac-chip-btn,
+#card-aircon .ac-eco-btn,
+#card-aircon .ac-preset-btn {
+  min-height: 44px;
+  border-radius: 11px;
+}
+#card-aircon .ac-chip-btn.is-active,
+#card-aircon .ac-eco-btn.is-active,
+#card-aircon .ac-preset-btn.is-active {
+  border-color: rgba(var(--ac-rgb), 0.62);
+  background: rgba(var(--ac-rgb), 0.24);
+  color: var(--ac-soft);
+}
+#card-aircon .ha-drawer {
+  border-radius: 14px;
+  padding: 0.7rem 0.95rem;
+  border: 1px solid rgba(var(--ac-rgb), 0.22);
+  background: linear-gradient(
+    145deg,
+    rgba(var(--ac-rgb), 0.08) 0%,
+    rgba(15, 23, 42, 0.38) 72%
+  );
+}
+#card-aircon .ha-drawer summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 700;
+  color: var(--ac-soft);
+  cursor: pointer;
+}
