@@ -867,6 +867,7 @@ def build_api_router(
         if err is not None:
             return err
         assert user is not None
+        await _stop_beatbox_quietly()
         try:
             data = await _read_json(request, allowed={"restore"}, allow_empty=True)
             restore = bool(_opt_bool(data, "restore", default=True))
@@ -1025,6 +1026,7 @@ def build_api_router(
         if err is not None:
             return err
         assert user is not None
+        await _stop_beatbox_quietly()
         clean = slug.strip().lower()
         if clean not in scenes.scene_slugs:
             return _err(f"Unknown scene: {slug!r}.", 404)
@@ -3267,6 +3269,17 @@ def build_api_router(
             return True, data, resp.status_code
         except Exception as exc:
             return False, {"running": False, "offline": True, "last_error": str(exc)}, 502
+
+
+    async def _stop_beatbox_quietly() -> None:
+        """Stop BeatBox UDP output without settling so the incoming scene/All Off owns the lights."""
+        import httpx
+        _beatbox_prev_all_off["value"] = None
+        try:
+            async with httpx.AsyncClient(timeout=1.0) as client:
+                await client.post(f"{_beatbox_url}/stop", json={"settle": False})
+        except Exception:
+            pass
 
     @router.get("/beatbox/status")
     async def api_beatbox_status(request: Request):
