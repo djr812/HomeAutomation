@@ -28,6 +28,7 @@ import yaml
 
 from admin_routes import build_admin_router
 from api_routes import build_api_router
+from darts_routes import build_darts_router
 from auth import AuthDB, MIN_PASSWORD_LENGTH, is_ip_in_lan, resolve_db_path
 from drivers.manager import HardwareManager
 from bar_autofan import BarAutoFan
@@ -637,6 +638,15 @@ def create_app(
             client_ip=client_ip,
         )
     )
+    if scope == "lan":
+        app.include_router(
+            build_darts_router(
+                scope=scope,
+                lan_cidr=settings.lan_cidr,
+                peer_ip=peer_ip,
+                is_ip_in_lan=is_ip_in_lan,
+            )
+        )
 
     return app
 
