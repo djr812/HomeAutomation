@@ -474,7 +474,7 @@ def build_webhook_ws_router(
             or os.environ.get("BEATBOX_URL", "http://10.1.1.161:8090")
         ).rstrip("/")
         last_sent: dict[WebSocket, float] = {}
-        async with httpx.AsyncClient(timeout=1.0) as client:
+        async with httpx.AsyncClient(timeout=0.35) as client:
             while _spec_clients:
                 if shutdown_event is not None and shutdown_event.is_set():
                     break
@@ -489,18 +489,24 @@ def build_webhook_ws_router(
                     }
 
                 now = time.monotonic()
-                dead: list[WebSocket] = []
-                for ws, interval_s in list(_spec_clients.items()):
-                    if now - last_sent.get(ws, 0.0) < interval_s:
-                        continue
-                    try:
-                        await ws.send_json(frame)
-                        last_sent[ws] = now
-                    except Exception:
-                        dead.append(ws)
-                for ws in dead:
-                    _spec_clients.pop(ws, None)
-                    last_sent.pop(ws, None)
+                due = [
+                    ws for ws, interval_s in list(_spec_clients.items())
+                    if (now - last_sent.get(ws, 0.0)) >= (interval_s * 0.85)
+                ]
+                if due:
+                    async def _push(sock: WebSocket) -> WebSocket | None:
+                        try:
+                            await asyncio.wait_for(sock.send_json(frame), timeout=0.25)
+                            last_sent[sock] = now
+                            return None
+                        except Exception:
+                            return sock
+
+                    results = await asyncio.gather(*(_push(s) for s in due))
+                    for sock in results:
+                        if sock is not None:
+                            _spec_clients.pop(sock, None)
+                            last_sent.pop(sock, None)
 
                 elapsed = time.monotonic() - t0
                 await asyncio.sleep(max(0.01, 0.04 - elapsed))
