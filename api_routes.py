@@ -2938,7 +2938,7 @@ def build_api_router(
         try:
             data = await _read_json(request, allowed={"mode", "sync_fosi"}, allow_empty=False)
             mode = str(data.get("mode", "")).strip().lower()
-            sync_fosi = bool(data.get("sync_fosi", True))
+            sync_fosi = bool(data.get("sync_fosi", False))
             if mode not in {"home", "firestick", "dtv"}:
                 return _err(f"Unsupported mode: {mode}", 400)
             if mode == "firestick":

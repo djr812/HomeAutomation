@@ -137,7 +137,7 @@ class BarTVDriver:
                     "last_error": repr(exc),
                 }
 
-    async def set_power(self, on: bool, sync_fosi: bool = True) -> dict[str, Any]:
+    async def set_power(self, on: bool, sync_fosi: bool = False) -> dict[str, Any]:
         async with self._lock:
             has_ir = bool(self._broadlink and getattr(self._broadlink, "enabled", False))
             attempts = 1 if has_ir else 2
