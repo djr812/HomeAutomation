@@ -5186,3 +5186,26 @@ details.ha-mobile-drawer > .ha-drawer-body {
 #card-beatbox .bb-leg-floor { color: #fbbf24; }
 #card-beatbox .bb-leg-trig { color: #f472b6; }
 #card-beatbox .bb-leg-peak { color: #e2e8f0; }
+
+/* Live BeatBox spectrum inside Music Modals (falls back to CSS spans when stopped) */
+.jb-spec {
+  cursor: pointer;
+}
+.jb-spec-canvas {
+  display: none;
+  width: 92px;
+  height: 36px;
+  border-radius: 6px;
+  background: rgba(2, 6, 23, 0.55);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+}
+.jb-spec.jb-spec-live {
+  padding: 0;
+  gap: 0;
+}
+.jb-spec.jb-spec-live span {
+  display: none !important;
+}
+.jb-spec.jb-spec-live .jb-spec-canvas {
+  display: block;
+}

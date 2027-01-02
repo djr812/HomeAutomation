@@ -323,6 +323,20 @@ def create_app(
             },
         )
 
+    @app.get("/spectrum", response_class=HTMLResponse)
+    async def spectrum_page(request: Request):
+        user = current_user(request)
+        if not user:
+            return RedirectResponse(url="/login?next=/spectrum", status_code=303)
+        return render(
+            request,
+            "spectrum.html",
+            {
+                "user": user,
+                "client_ip": client_ip(request),
+            },
+        )
+
     @app.get("/scenes", response_class=HTMLResponse)
     async def scenes_studio(request: Request):
         user = current_user(request)

@@ -3289,6 +3289,24 @@ def build_api_router(
         ok, data, _code = await _beatbox_call("GET", "/level")
         return {"ok": ok, "level": data}
 
+    _beatbox_spec_client = {"client": None}
+
+    @router.get("/beatbox/spectrum")
+    async def api_beatbox_spectrum(request: Request):
+        user = _require_auth(request)
+        if not user:
+            return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
+        import httpx
+        client = _beatbox_spec_client["client"]
+        if client is None or client.is_closed:
+            client = httpx.AsyncClient(timeout=1.0)
+            _beatbox_spec_client["client"] = client
+        try:
+            resp = await client.get(f"{_beatbox_url}/spectrum")
+            return {"ok": True, "spectrum": resp.json()}
+        except Exception as exc:
+            return {"ok": False, "spectrum": {"running": False, "offline": True, "last_error": str(exc)}}
+
     @router.get("/beatbox/status")
     async def api_beatbox_status(request: Request):
         user = _require_auth(request)
