@@ -1,5 +1,10 @@
-// Reusable 10-band LED Spectrum Analyser driven by BeatBox FFT (60 FPS interpolated)
-import { apiGet, apiPost, showToast } from "/static/js/api.js";
+const IS_LOW_POWER_TABLET = /Android|Fully Kiosk|Silk/i.test(navigator.userAgent || "");
+const SPEC_POLL_MS = IS_LOW_POWER_TABLET ? 100 : 40;
+const SPEC_MAX_DPR = IS_LOW_POWER_TABLET ? 1 : 2;
+const SPEC_RECONNECT_MS = 2000;
+
+// Reusable 10-band LED Spectrum Analyser driven by BeatBox FFT (60 FPS interpolated over WebSocket)
+import { apiPost, showToast } from "/static/js/api.js";
 
 export const SPEC_THEMES = {
   classic: { low: "#22c55e", mid: "#facc15", high: "#ef4444", peak: "#ef4444", bg: "rgba(15,23,42,0.75)" },
@@ -8,6 +13,11 @@ export const SPEC_THEMES = {
   ocean:   { low: "#2563eb", mid: "#38bdf8", high: "#67e8f9", peak: "#ef4444", bg: "rgba(15,23,42,0.75)" },
 };
 
+function buildSpectrumWsUrl(intervalMs) {
+  const proto = location.protocol === "https:" ? "wss:" : "ws:";
+  return `${proto}//${location.host}/ws/spectrum?interval=${Math.round(intervalMs)}`;
+}
+
 export class BeatboxSpectrum {
   constructor(canvas, opts = {}) {
     this.canvas = canvas;
@@ -15,7 +25,7 @@ export class BeatboxSpectrum {
     this.theme = opts.theme || "classic";
     this.showLabels = opts.showLabels !== false;
     this.segments = opts.segments || 16;
-    this.pollMs = opts.pollMs || 33; // ~30 Hz data fetch
+    this.pollMs = opts.pollMs || SPEC_POLL_MS;
     this.autoPoll = opts.autoPoll !== false;
 
     this.bands = new Array(10).fill(0);
@@ -25,10 +35,19 @@ export class BeatboxSpectrum {
     this.labels = ["32", "64", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"];
     this.running = false;
 
-    this._timer = null;
+    this._ws = null;
+    this._reconnectTimer = null;
+    this._active = false;
+    this._lastFrameAt = 0;
     this._raf = null;
-    this._inFlight = false;
     this._onData = opts.onData || null;
+    this._onVisChange = () => {
+      if (!this._active || !this.autoPoll) return;
+      if (document.hidden) this._closeWs();
+      else this._connectWs();
+    };
+    document.addEventListener("visibilitychange", this._onVisChange);
+
     this._resizeObserver = new ResizeObserver(() => this.resize());
     this._resizeObserver.observe(canvas);
     this.resize();
@@ -49,7 +68,7 @@ export class BeatboxSpectrum {
   }
 
   resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, SPEC_MAX_DPR);
     const rect = this.canvas.getBoundingClientRect();
     if (rect.width > 0 && rect.height > 0) {
       this.canvas.width = Math.round(rect.width * dpr);
@@ -60,6 +79,7 @@ export class BeatboxSpectrum {
   }
 
   start() {
+    this._active = true;
     if (!this._raf) {
       const tick = () => {
         this._stepFrame();
@@ -68,20 +88,64 @@ export class BeatboxSpectrum {
       };
       this._raf = requestAnimationFrame(tick);
     }
-    if (this.autoPoll && !this._timer) {
-      this._poll();
-      this._timer = setInterval(() => this._poll(), this.pollMs);
+    if (this.autoPoll && !document.hidden) {
+      this._connectWs();
     }
   }
 
   stop() {
-    if (this._timer) {
-      clearInterval(this._timer);
-      this._timer = null;
-    }
+    this._active = false;
+    this._closeWs();
     if (this._raf) {
       cancelAnimationFrame(this._raf);
       this._raf = null;
+    }
+  }
+
+  _connectWs() {
+    if (this._ws || !this._active || document.hidden) return;
+    clearTimeout(this._reconnectTimer);
+    this._reconnectTimer = null;
+
+    const ws = new WebSocket(buildSpectrumWsUrl(this.pollMs));
+    this._ws = ws;
+    this._lastFrameAt = performance.now();
+
+    ws.onmessage = (ev) => {
+      try {
+        const res = JSON.parse(ev.data);
+        if (res && res.ok && res.spectrum) {
+          const now = performance.now();
+          const dt = Math.round(now - this._lastFrameAt);
+          this._lastFrameAt = now;
+          const s = res.spectrum;
+          this.setTargets(s.running, s.bands, s.peaks);
+          if (Array.isArray(s.labels) && s.labels.length === 10) this.labels = s.labels;
+          if (this._onData) this._onData(s, dt);
+        }
+      } catch (_) {}
+    };
+
+    ws.onclose = () => {
+      if (this._ws === ws) this._ws = null;
+      if (this._active && !document.hidden) {
+        this._reconnectTimer = setTimeout(() => this._connectWs(), SPEC_RECONNECT_MS);
+      }
+    };
+
+    ws.onerror = () => {
+      try { ws.close(); } catch (_) {}
+    };
+  }
+
+  _closeWs() {
+    clearTimeout(this._reconnectTimer);
+    this._reconnectTimer = null;
+    if (this._ws) {
+      const ws = this._ws;
+      this._ws = null;
+      ws.onclose = null;
+      try { ws.close(); } catch (_) {}
     }
   }
 
@@ -89,32 +153,12 @@ export class BeatboxSpectrum {
     for (let i = 0; i < 10; i++) {
       const tb = this.running ? (this.targetBands[i] || 0) : 0;
       const tp = this.running ? (this.targetPeaks[i] || 0) : 0;
-      // Snappy rise (65%), fluid fall (32%) at 60 FPS
       const bRate = tb > this.bands[i] ? 0.65 : 0.32;
       const pRate = tp > this.peaks[i] ? 0.75 : 0.28;
       this.bands[i] += (tb - this.bands[i]) * bRate;
       this.peaks[i] += (tp - this.peaks[i]) * pRate;
       if (this.bands[i] < 0.002) this.bands[i] = 0;
       if (this.peaks[i] < 0.002) this.peaks[i] = 0;
-    }
-  }
-
-  async _poll() {
-    if (this._inFlight || document.hidden) return;
-    this._inFlight = true;
-    const t0 = performance.now();
-    try {
-      const res = await apiGet("/api/beatbox/spectrum");
-      if (res && res.ok && res.spectrum) {
-        const s = res.spectrum;
-        this.setTargets(s.running, s.bands, s.peaks);
-        if (Array.isArray(s.labels) && s.labels.length === 10) this.labels = s.labels;
-        if (this._onData) this._onData(s, Math.round(performance.now() - t0));
-      }
-    } catch (_) {
-      // ignore transient network blips
-    } finally {
-      this._inFlight = false;
     }
   }
 
@@ -194,7 +238,7 @@ if (document.getElementById("spec-main-canvas")) {
     theme: "spotify",
     showLabels: false,
     segments: 10,
-    autoPoll: false, // mirrored from mainSpec, still animates at 60 FPS
+    autoPoll: false,
   });
   miniSpec.start();
 
@@ -202,13 +246,13 @@ if (document.getElementById("spec-main-canvas")) {
     theme: "classic",
     showLabels: true,
     segments: 18,
-    pollMs: 33,
+    pollMs: SPEC_POLL_MS,
     onData: (s, ms) => {
       statusEl.textContent = s.running
         ? (s.monitor_only ? "Mic Monitor (Lights Off)" : "Live (Lights Active)")
         : "Stopped";
       statusEl.className = "spec-pill " + (s.running ? (s.monitor_only ? "is-mon" : "is-live") : "is-off");
-      latencyEl.textContent = `${ms} ms`;
+      latencyEl.textContent = `WS ${ms} ms`;
 
       if (!syncedSliders && typeof s.spec_gain === "number") {
         gainInput.value = s.spec_gain;
@@ -273,18 +317,15 @@ if (document.getElementById("spec-main-canvas")) {
   if (tiltInput) tiltInput.addEventListener("input", pushTuning);
 }
 
-
-// === Music Modal Live Spectrum Manager ===
-// Upgrades any visible .jb-spec in open Music Modals to live 60 FPS BeatBox audio
-// (green bars + red peak cap), falls back to fake CSS bars when BeatBox is stopped,
-// and stops polling immediately when no Music Modal is open.
+// === Music Modal Live Spectrum Manager (WebSocket) ===
 export function mountModalSpectrum() {
   if (window.__haModalSpecMounted) return;
   window.__haModalSpecMounted = true;
 
-  let timer = null;
+  let ws = null;
+  let reconnectTimer = null;
+  let active = false;
   let raf = null;
-  let inFlight = false;
   let running = false;
   let targetBands = new Array(10).fill(0);
   let targetPeaks = new Array(10).fill(0);
@@ -310,7 +351,7 @@ export function mountModalSpectrum() {
       cv.className = "jb-spec-canvas";
       el.appendChild(cv);
     }
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, SPEC_MAX_DPR);
     const w = 92;
     const h = 36;
     if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
@@ -364,31 +405,54 @@ export function mountModalSpectrum() {
     ctx.globalAlpha = 1.0;
   }
 
-  async function pollOnce() {
-    if (inFlight || document.hidden) return;
-    const specs = getVisibleSpecs();
-    if (!specs.length) {
-      stopLoop();
-      return;
-    }
-    inFlight = true;
-    try {
-      const res = await apiGet("/api/beatbox/spectrum");
-      if (res && res.ok && res.spectrum) {
-        running = !!res.spectrum.running;
-        if (Array.isArray(res.spectrum.bands) && res.spectrum.bands.length === 10) {
-          targetBands = res.spectrum.bands;
+  function connectWs() {
+    if (ws || !active || document.hidden) return;
+    clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+
+    const sock = new WebSocket(buildSpectrumWsUrl(SPEC_POLL_MS));
+    ws = sock;
+
+    sock.onmessage = (ev) => {
+      try {
+        const res = JSON.parse(ev.data);
+        if (res && res.ok && res.spectrum) {
+          running = !!res.spectrum.running;
+          if (Array.isArray(res.spectrum.bands) && res.spectrum.bands.length === 10) {
+            targetBands = res.spectrum.bands;
+          }
+          if (Array.isArray(res.spectrum.peaks) && res.spectrum.peaks.length === 10) {
+            targetPeaks = res.spectrum.peaks;
+          }
+        } else {
+          running = false;
         }
-        if (Array.isArray(res.spectrum.peaks) && res.spectrum.peaks.length === 10) {
-          targetPeaks = res.spectrum.peaks;
-        }
-      } else {
+      } catch (_) {
         running = false;
       }
-    } catch (_) {
+    };
+
+    sock.onclose = () => {
+      if (ws === sock) ws = null;
       running = false;
-    } finally {
-      inFlight = false;
+      if (active && !document.hidden) {
+        reconnectTimer = setTimeout(connectWs, SPEC_RECONNECT_MS);
+      }
+    };
+
+    sock.onerror = () => {
+      try { sock.close(); } catch (_) {}
+    };
+  }
+
+  function closeWs() {
+    clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+    if (ws) {
+      const sock = ws;
+      ws = null;
+      sock.onclose = null;
+      try { sock.close(); } catch (_) {}
     }
   }
 
@@ -419,29 +483,22 @@ export function mountModalSpectrum() {
   }
 
   function startLoop() {
-    if (!timer) {
-      pollOnce();
-      timer = setInterval(pollOnce, 33);
-    }
-    if (!raf) {
-      raf = requestAnimationFrame(stepAndDraw);
-    }
+    active = true;
+    connectWs();
+    if (!raf) raf = requestAnimationFrame(stepAndDraw);
   }
 
   function stopLoop() {
-    if (timer) { clearInterval(timer); timer = null; }
+    active = false;
+    closeWs();
     if (raf) { cancelAnimationFrame(raf); raf = null; }
   }
 
   function checkActive() {
-    if (!document.hidden && getVisibleSpecs().length > 0) {
-      startLoop();
-    } else {
-      stopLoop();
-    }
+    if (!document.hidden && getVisibleSpecs().length > 0) startLoop();
+    else stopLoop();
   }
 
-  // Tap any Music Modal spectrum bar to open /spectrum
   document.addEventListener("click", (e) => {
     const spec = e.target.closest(".jb-spec");
     if (spec) {
@@ -451,7 +508,6 @@ export function mountModalSpectrum() {
     }
   });
 
-  // Watch modal open/close transitions and tab visibility
   const mo = new MutationObserver(() => checkActive());
   document.querySelectorAll(".ha-modal").forEach((m) => {
     mo.observe(m, { attributes: true, attributeFilter: ["hidden"] });

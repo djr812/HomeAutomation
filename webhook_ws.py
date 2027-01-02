@@ -457,4 +457,89 @@ def build_webhook_ws_router(
             hw.hub.unsubscribe(queue)
             active_ws = max(0, active_ws - 1)
 
+
+    _spec_clients: dict[WebSocket, float] = {}
+    _spec_task: asyncio.Task[Any] | None = None
+
+    async def _spectrum_broadcaster() -> None:
+        import os
+        import time
+        import logging
+        import httpx
+        logging.getLogger("httpx").setLevel(logging.WARNING)
+        logging.getLogger("httpcore").setLevel(logging.WARNING)
+
+        beatbox_url = (
+            getattr(settings, "beatbox_url", None)
+            or os.environ.get("BEATBOX_URL", "http://10.1.1.161:8090")
+        ).rstrip("/")
+        last_sent: dict[WebSocket, float] = {}
+        async with httpx.AsyncClient(timeout=1.0) as client:
+            while _spec_clients:
+                if shutdown_event is not None and shutdown_event.is_set():
+                    break
+                t0 = time.monotonic()
+                try:
+                    resp = await client.get(f"{beatbox_url}/spectrum")
+                    frame = {"ok": True, "spectrum": resp.json()}
+                except Exception as exc:
+                    frame = {
+                        "ok": False,
+                        "spectrum": {"running": False, "offline": True, "last_error": str(exc)},
+                    }
+
+                now = time.monotonic()
+                dead: list[WebSocket] = []
+                for ws, interval_s in list(_spec_clients.items()):
+                    if now - last_sent.get(ws, 0.0) < interval_s:
+                        continue
+                    try:
+                        await ws.send_json(frame)
+                        last_sent[ws] = now
+                    except Exception:
+                        dead.append(ws)
+                for ws in dead:
+                    _spec_clients.pop(ws, None)
+                    last_sent.pop(ws, None)
+
+                elapsed = time.monotonic() - t0
+                await asyncio.sleep(max(0.01, 0.04 - elapsed))
+
+    @router.websocket("/ws/spectrum")
+    async def spectrum_stream(websocket: WebSocket):
+        nonlocal _spec_task
+        if shutdown_event is not None and shutdown_event.is_set():
+            await websocket.close(code=1001)
+            return
+
+        raw_peer = _normalize_ip(peer_ip(websocket))
+        if not _is_origin_allowed(websocket, scope, settings, raw_peer):
+            await websocket.close(code=4403)
+            return
+
+        raw_token = websocket.cookies.get(session_cookie)
+        if not raw_token:
+            await websocket.close(code=4401)
+            return
+
+        try:
+            req_ms = int(websocket.query_params.get("interval", "40"))
+        except ValueError:
+            req_ms = 40
+        interval_s = max(0.04, min(0.5, req_ms / 1000.0))
+
+        await websocket.accept()
+        _spec_clients[websocket] = interval_s
+        if _spec_task is None or _spec_task.done():
+            _spec_task = asyncio.create_task(_spectrum_broadcaster(), name=f"ha-ws-{scope}-spectrum")
+
+        try:
+            while True:
+                await websocket.receive_text()
+        except (WebSocketDisconnect, RuntimeError, OSError):
+            pass
+        finally:
+            _spec_clients.pop(websocket, None)
+
     return router
+
