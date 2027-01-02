@@ -61,6 +61,10 @@
         <label><span>Noise Floor</span><strong id="spec-floor-val">-55 dB</strong></label>
         <input id="spec-floor" type="range" min="-75" max="-25" step="1" value="-55">
       </div>
+        <label class="spec-ctrl">
+          <span>Treble Tilt <strong id="spec-tilt-val">1.0x</strong></span>
+          <input id="spec-tilt" type="range" min="0" max="2.0" step="0.1" value="1.0" />
+        </label>
     </div>
   </div>
 
@@ -75,5 +79,5 @@
   </div>
 </div>
 
-<script type="module" src="/static/js/spectrum.js?v=1798847793"></script>
+<script type="module" src="/static/js/spectrum.js?v=1798851505"></script>
 {% endblock %}

@@ -186,6 +186,8 @@ if (document.getElementById("spec-main-canvas")) {
   const gainVal = document.getElementById("spec-gain-val");
   const floorInput = document.getElementById("spec-floor");
   const floorVal = document.getElementById("spec-floor-val");
+  const tiltInput = document.getElementById("spec-tilt");
+  const tiltVal = document.getElementById("spec-tilt-val");
 
   let syncedSliders = false;
   const miniSpec = new BeatboxSpectrum(miniCanvas, {
@@ -213,6 +215,10 @@ if (document.getElementById("spec-main-canvas")) {
         gainVal.textContent = `${s.spec_gain.toFixed(1)}x`;
         floorInput.value = s.spec_floor_db;
         floorVal.textContent = `${Math.round(s.spec_floor_db)} dB`;
+        if (tiltInput && typeof s.spec_tilt === "number") {
+          tiltInput.value = s.spec_tilt;
+          tiltVal.textContent = `${s.spec_tilt.toFixed(1)}x`;
+        }
         syncedSliders = true;
       }
 
@@ -252,16 +258,19 @@ if (document.getElementById("spec-main-canvas")) {
   function pushTuning() {
     gainVal.textContent = `${parseFloat(gainInput.value).toFixed(1)}x`;
     floorVal.textContent = `${Math.round(parseFloat(floorInput.value))} dB`;
+    if (tiltInput) tiltVal.textContent = `${parseFloat(tiltInput.value).toFixed(1)}x`;
     clearTimeout(cfgTimer);
     cfgTimer = setTimeout(() => {
       apiPost("/api/beatbox/config", {
         spec_gain: parseFloat(gainInput.value),
         spec_floor_db: parseFloat(floorInput.value),
+        spec_tilt: tiltInput ? parseFloat(tiltInput.value) : 1.0,
       });
     }, 150);
   }
   gainInput.addEventListener("input", pushTuning);
   floorInput.addEventListener("input", pushTuning);
+  if (tiltInput) tiltInput.addEventListener("input", pushTuning);
 }
 
 
